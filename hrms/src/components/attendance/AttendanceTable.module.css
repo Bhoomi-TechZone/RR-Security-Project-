@@ -3,38 +3,47 @@
   overflow-y: visible;
   min-height: 280px;
   padding-bottom: 70px;
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-xs);
-  background: var(--surface);
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #ffffff;
 }
 
 .table {
   width: 100%;
   border-collapse: collapse;
-  background: var(--surface);
-  font-size: var(--text-base);
+  background: #ffffff;
+  font-size: 13px;
 }
 
 .table thead tr {
-  background: var(--surface-alt);
+  background: #f8fafc;
 }
 
 .table th {
-  padding: 11px 14px;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--text-secondary);
+  padding: 10px 12px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #475569;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
   text-align: left;
-  border-bottom: 1px solid var(--border-light);
+  border-bottom: 1px solid #cbd5e1;
+  border-right: 1px solid #e2e8f0;
   white-space: nowrap;
 }
 
 .table td {
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--border-light);
+  padding: 9px 12px;
+  border-bottom: 1px solid #e2e8f0;
+  border-right: 1px solid #e2e8f0;
   vertical-align: middle;
-  color: var(--text-primary);
+  color: #0f172a;
+  font-size: 14px;
+}
+
+.table th:last-child,
+.table td:last-child {
+  border-right: none;
 }
 
 .table tbody tr:last-child td {
@@ -51,11 +60,12 @@
 }
 
 .actionsCol {
-  width: 40px;
+  width: 110px;
+  text-align: center !important;
 }
 
 .actionsCell {
-  text-align: right;
+  text-align: center;
   white-space: nowrap;
 }
 
@@ -81,31 +91,37 @@
 
 .empName {
   font-weight: 600;
-  font-size: var(--text-base);
+  font-size: 14px;
   color: var(--text-primary);
   white-space: nowrap;
 }
 
 .empId {
-  font-size: var(--text-xs);
-  color: var(--text-muted);
+  display: inline-block;
+  margin-top: 3px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #1e293b;
+  background: #f1f5f9;
+  padding: 1px 6px;
+  border-radius: 4px;
 }
 
 .dateText {
-  font-size: var(--text-sm);
+  font-size: 14px;
   font-weight: 600;
   color: var(--text-primary);
   white-space: nowrap;
 }
 
 .fatherNameText {
-  font-size: var(--text-sm);
+  font-size: 14px;
   color: var(--text-secondary);
   white-space: nowrap;
 }
 
 .monthText {
-  font-size: var(--text-sm);
+  font-size: 14px;
   font-weight: 600;
   color: #334155;
   white-space: nowrap;
@@ -118,7 +134,7 @@
   padding: 3px 8px;
   border-radius: 6px;
   border: 1px solid #bbf7d0;
-  font-size: 13px;
+  font-size: 14px;
   display: inline-block;
   min-width: 28px;
   text-align: center;
@@ -127,18 +143,18 @@
 .weekOffText {
   font-weight: 600;
   color: #1d4ed8;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .holidaysText {
   font-weight: 600;
   color: #b45309;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .leaveVal {
   font-weight: 600;
-  font-size: 13px;
+  font-size: 14px;
   display: inline-block;
   min-width: 16px;
 }
@@ -150,7 +166,7 @@
   border: 1px solid #86efac;
   padding: 4px 10px;
   border-radius: 6px;
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -196,8 +212,13 @@
   font-weight: 500;
 }
 
-.lateTime { color: #c2410c; }
-.earlyTime { color: #d97706; }
+.lateTime {
+  color: #c2410c;
+}
+
+.earlyTime {
+  color: #d97706;
+}
 
 .lateTag {
   display: inline-block;
@@ -306,6 +327,7 @@
   .tableWrap {
     display: none;
   }
+
   .cards {
     display: flex;
   }
@@ -388,6 +410,7 @@
   from {
     transform: rotate(0deg);
   }
+
   to {
     transform: rotate(360deg);
   }
@@ -398,9 +421,9 @@
     opacity: 0;
     transform: translateY(4px);
   }
+
   to {
     opacity: 1;
     transform: translateY(0);
   }
 }
-

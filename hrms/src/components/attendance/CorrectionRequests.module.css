@@ -4,16 +4,58 @@
   gap: 16px;
 }
 
-/* Filter Tab Bar */
-.tabBar {
+/* Source & Status Filter Dropdowns */
+.filtersBar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.filtersGroup {
   display: flex;
   align-items: center;
-  gap: 8px;
-  background: var(--surface, #ffffff);
-  border: 1px solid var(--border-light, #e2e8f0);
-  border-radius: 8px;
-  padding: 6px 10px;
-  width: fit-content;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.filterField {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 190px;
+}
+
+.filterLabel {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.statusSelect {
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #1e293b;
+  font-size: 13px;
+  font-weight: 500;
+  font-family: inherit;
+  outline: none;
+  cursor: pointer;
+}
+
+.statusSelect:focus {
+  border-color: #b84a39;
+}
+
+.countNote {
+  font-size: 12.5px;
+  color: #64748b;
+  font-weight: 500;
+  padding-bottom: 6px;
 }
 
 .tabBtn {
@@ -78,40 +120,47 @@
 /* Table */
 .tableWrap {
   overflow-x: auto;
-  border: 1px solid var(--border-light, #e2e8f0);
-  border-radius: var(--radius-md, 10px);
-  box-shadow: var(--shadow-xs);
-  background: var(--surface, #ffffff);
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #ffffff;
 }
 
 .table {
   width: 100%;
   border-collapse: collapse;
-  background: var(--surface, #ffffff);
-  font-size: var(--text-base, 13px);
+  background: #ffffff;
+  font-size: 14px;
 }
 
 .table thead tr {
-  background: var(--surface-alt, #f8fafc);
+  background: #f8fafc;
 }
 
 .table th {
   padding: 11px 14px;
-  font-size: 11px;
+  font-size: 12.5px;
   font-weight: 700;
-  color: var(--text-secondary, #475569);
+  color: #0f172a;
   text-align: left;
-  border-bottom: 1px solid var(--border-light, #e2e8f0);
+  border-bottom: 1px solid #cbd5e1;
+  border-right: 1px solid #e2e8f0;
   white-space: nowrap;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
 }
 
 .table td {
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--border-light, #f1f5f9);
+  padding: 10px 14px;
+  border-bottom: 1px solid #e2e8f0;
+  border-right: 1px solid #e2e8f0;
   vertical-align: middle;
-  color: var(--text-primary, #0f172a);
+  color: #0f172a;
+  font-size: 14px;
+}
+
+.table th:last-child,
+.table td:last-child {
+  border-right: none;
 }
 
 .table tbody tr:last-child td {
@@ -148,20 +197,26 @@
 
 .empName {
   font-weight: 600;
-  font-size: 13px;
-  color: var(--text-primary, #0f172a);
+  font-size: 14px;
+  color: #0f172a;
   white-space: nowrap;
 }
 
 .empId {
-  font-size: 11px;
-  color: var(--text-muted, #64748b);
+  display: inline-block;
+  margin-top: 3px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #1e293b;
+  background: #f1f5f9;
+  padding: 1px 6px;
+  border-radius: 4px;
 }
 
 .dateCell {
   white-space: nowrap;
-  font-size: 12px;
-  color: var(--text-secondary, #475569);
+  font-size: 14px;
+  color: #0f172a;
   font-weight: 600;
 }
 
@@ -182,17 +237,18 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: 12px;
+  font-size: 14px;
+  font-weight: 500;
   white-space: nowrap;
-  color: var(--text-secondary, #64748b);
+  color: #334155;
 }
 
 .timeSep {
-  color: var(--text-muted, #94a3b8);
+  color: #94a3b8;
 }
 
 .requested {
-  color: var(--primary, #2563eb);
+  color: #b84a39;
   font-weight: 600;
 }
 
@@ -216,8 +272,8 @@
 
 .reasonText {
   margin: 0;
-  font-size: 12px;
-  color: var(--text-secondary, #475569);
+  font-size: 14px;
+  color: #334155;
   line-height: 1.4;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -237,20 +293,22 @@
 }
 
 .reviewBtn {
-  padding: 6px 14px;
-  font-size: 12px;
+  height: 30px;
+  padding: 0 12px;
+  font-size: 12.5px;
   font-weight: 600;
-  background: var(--primary, #2563eb);
-  color: #fff;
+  background: #b84a39;
+  color: #ffffff;
   border: none;
   border-radius: 6px;
   cursor: pointer;
   transition: background 0.15s ease;
   white-space: nowrap;
+  font-family: inherit;
 }
 
 .reviewBtn:hover {
-  background: var(--primary-dark, #1d4ed8);
+  background: #9f3c2d;
 }
 
 .approvedPill {
@@ -339,4 +397,7 @@
   .tableWrap { display: none; }
   .cards { display: flex; }
   .tabBar { width: 100%; overflow-x: auto; }
+  .filtersBar { flex-direction: column; align-items: stretch; }
+  .filtersGroup { width: 100%; }
+  .filterField { flex: 1; min-width: 140px; }
 }

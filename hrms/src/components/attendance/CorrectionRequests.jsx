@@ -6,7 +6,7 @@ import { formatTime } from '../../data/attendanceData';
 import { formatCorrectionDateTime } from '../../data/attendanceCorrectionData';
 import styles from './CorrectionRequests.module.css';
 
-function CorrectionRequests({ requests = [], onReview }) {
+function CorrectionRequests({ requests = [], onReview, sourceFilter, onSourceChange }) {
   const [activeFilter, setActiveFilter] = useState('pending');
 
   const pendingRequests = requests.filter(
@@ -30,24 +30,48 @@ function CorrectionRequests({ requests = [], onReview }) {
 
   return (
     <div className={styles.container}>
-      {/* Filter Tabs */}
-      <div className={styles.tabBar}>
-        {[
-          { key: 'pending', label: 'Pending Review', count: pendingRequests.length, tone: 'warning' },
-          { key: 'approved', label: 'Approved', count: approvedRequests.length, tone: 'success' },
-          { key: 'rejected', label: 'Rejected', count: rejectedRequests.length, tone: 'danger' },
-          { key: 'all', label: 'All Requests', count: requests.length, tone: 'default' }
-        ].map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            className={`${styles.tabBtn} ${activeFilter === tab.key ? styles.tabBtnActive : ''}`}
-            onClick={() => setActiveFilter(tab.key)}
-          >
-            <span>{tab.label}</span>
-            <span className={`${styles.badge} ${styles[tab.tone]}`}>{tab.count}</span>
-          </button>
-        ))}
+      {/* Source & Status Filter Dropdowns */}
+      <div className={styles.filtersBar}>
+        <div className={styles.filtersGroup}>
+          {onSourceChange && (
+            <div className={styles.filterField}>
+              <label htmlFor="correction-source-filter" className={styles.filterLabel}>
+                Source
+              </label>
+              <select
+                id="correction-source-filter"
+                className={styles.statusSelect}
+                value={sourceFilter || 'all'}
+                onChange={(e) => onSourceChange(e.target.value)}
+              >
+                <option value="all">All Sources</option>
+                <option value="manual">Manual Attendance</option>
+                <option value="biometric">Biometric Attendance</option>
+              </select>
+            </div>
+          )}
+
+          <div className={styles.filterField}>
+            <label htmlFor="correction-status-filter" className={styles.filterLabel}>
+              Status
+            </label>
+            <select
+              id="correction-status-filter"
+              className={styles.statusSelect}
+              value={activeFilter}
+              onChange={(e) => setActiveFilter(e.target.value)}
+            >
+              <option value="pending">Pending Review ({pendingRequests.length})</option>
+              <option value="approved">Approved ({approvedRequests.length})</option>
+              <option value="rejected">Rejected ({rejectedRequests.length})</option>
+              <option value="all">All Requests ({requests.length})</option>
+            </select>
+          </div>
+        </div>
+
+        <span className={styles.countNote}>
+          Showing {displayedRequests.length} request{displayedRequests.length === 1 ? '' : 's'}
+        </span>
       </div>
 
       {displayedRequests.length === 0 ? (
@@ -73,11 +97,9 @@ function CorrectionRequests({ requests = [], onReview }) {
                 <tr>
                   <th>Employee</th>
                   <th>Date</th>
-                  <th>Client / Site</th>
                   <th>Original In / Out</th>
                   <th>Requested In / Out</th>
                   <th>Reason</th>
-                  <th>Submitted</th>
                   <th>Status</th>
                   <th>Action</th>
                 </tr>
@@ -104,12 +126,6 @@ function CorrectionRequests({ requests = [], onReview }) {
                       </td>
                       <td className={styles.dateCell}>{req.date}</td>
                       <td>
-                        <div className={styles.companyCell}>
-                          <span>{req.companyName || req.clientName || 'General'}</span>
-                          <span className={styles.site}>{req.site || 'Main Site'}</span>
-                        </div>
-                      </td>
-                      <td>
                         <div className={styles.timeCell}>
                           <span>{formatTime(req.originalCheckIn)}</span>
                           <span className={styles.timeSep}>→</span>
@@ -135,9 +151,6 @@ function CorrectionRequests({ requests = [], onReview }) {
                             </span>
                           )}
                         </div>
-                      </td>
-                      <td className={styles.submittedCell}>
-                        {formatCorrectionDateTime(req.submittedAt || req.createdAt)}
                       </td>
                       <td>
                         {isPending && (
