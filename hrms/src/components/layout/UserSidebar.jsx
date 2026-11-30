@@ -119,8 +119,12 @@ const USER_NAV_GROUPS = [
         moduleKey: 'attendance',
         hasDropdown: true,
         subItems: [
+          { path: '/user/daily-punches', name: 'Daily Punches' },
+          { path: '/user/biometric-attendance?tab=daily', name: 'Daily Attendance' },
+          { path: '/user/biometric-attendance?tab=weekly', name: 'Weekly Attendance' },
+          { path: '/user/biometric-attendance?tab=monthly', name: 'Monthly Attendance' },
           { path: '/user/attendance', name: 'Manual Attendance' },
-          { path: '/user/biometric-attendance', name: 'Biometric Attendance' },
+          { path: '/user/correction-requests', name: 'Correction Requests' },
         ]
       },
       { 
@@ -358,7 +362,7 @@ function UserSidebar({ isCollapsed, isDrawerOpen, setIsDrawerOpen, onLogout }) {
     '/user/onboarding': location.pathname.startsWith('/user/onboarding'),
     '/user/clients': location.pathname.startsWith('/user/clients'),
     '/user/hr-management': location.pathname.startsWith('/user/hr-management') || location.pathname.startsWith('/user/employees/transfer') || location.pathname.startsWith('/user/letter-management') || location.pathname.startsWith('/user/letters') || location.pathname.startsWith('/user/greetings') || (location.pathname.startsWith('/user/notifications') && location.search.includes('tab=announcements')),
-    '/user/attendance': location.pathname.startsWith('/user/attendance') || location.pathname.startsWith('/user/biometric-attendance'),
+    '/user/attendance': location.pathname.startsWith('/user/attendance') || location.pathname.startsWith('/user/biometric-attendance') || location.pathname.startsWith('/user/daily-punches') || location.pathname.startsWith('/user/correction-requests'),
     '/user/shifts': location.pathname.startsWith('/user/shifts'),
     '/user/payroll': location.pathname.startsWith('/user/payroll') && !isSeparationRoute,
     '/user/payroll-setup': location.pathname.startsWith('/user/payroll-setup'),
@@ -391,7 +395,7 @@ function UserSidebar({ isCollapsed, isDrawerOpen, setIsDrawerOpen, onLogout }) {
         location.pathname === key ||
         location.pathname.startsWith(key + '/') ||
         location.pathname.startsWith(key + '?') ||
-        (key === '/user/attendance' && location.pathname.startsWith('/user/biometric-attendance')) ||
+        (key === '/user/attendance' && (location.pathname.startsWith('/user/biometric-attendance') || location.pathname.startsWith('/user/daily-punches') || location.pathname.startsWith('/user/correction-requests'))) ||
         (key === '/user/clients' && location.pathname === '/user/masters' && location.search.includes('tab=clients')) ||
         (key === '/user/payroll-setup' && location.pathname === '/user/masters' && location.search.includes('tab=salary-components'))
       ) {

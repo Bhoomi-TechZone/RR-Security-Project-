@@ -123,7 +123,7 @@ function AttendanceTable({
   onDelete,
 }) {
   const isDaily = activeTab !== 'overview';
-  const totalCols = isDaily ? 6 : 13;
+  const totalCols = isDaily ? 5 : 11;
 
   const handleAction = (action, rec) => {
     if (action === 'view') {
@@ -155,18 +155,15 @@ function AttendanceTable({
             {isDaily ? (
               <tr>
                 <th>Employee</th>
-                <th>Father Name</th>
                 <th>Client / Company</th>
                 <th>Date</th>
                 <th>Status</th>
-                <th className={styles.actionsCol}></th>
+                <th className={styles.actionsCol}>Actions</th>
               </tr>
             ) : (
               <tr>
                 <th>Employee</th>
-                <th>Father Name</th>
                 <th>Client / Company</th>
-                <th>Month / Year</th>
                 <th style={{ color: '#16a34a' }}>Present</th>
                 <th style={{ color: '#2563eb' }}>Week Off</th>
                 <th style={{ color: '#d97706' }}>Holidays</th>
@@ -175,7 +172,7 @@ function AttendanceTable({
                 <th style={{ color: '#0d9488' }} title="Earn Leave">EL</th>
                 <th style={{ color: '#dc2626' }} title="Leave Without Pay">LWP</th>
                 <th>Working Days</th>
-                <th className={styles.actionsCol}></th>
+                <th className={styles.actionsCol}>Actions</th>
               </tr>
             )}
           </thead>
@@ -230,9 +227,6 @@ function AttendanceTable({
                       </div>
                     </td>
                     <td>
-                      <span className={styles.fatherNameText}>{rec.fatherName || '—'}</span>
-                    </td>
-                    <td>
                       <span style={{ fontWeight: 600, color: '#0f172a' }}>
                         {rec.companyName || rec.clientName || '—'}
                       </span>
@@ -275,15 +269,9 @@ function AttendanceTable({
                     </div>
                   </td>
                   <td>
-                    <span className={styles.fatherNameText}>{rec.fatherName || '—'}</span>
-                  </td>
-                  <td>
                     <span style={{ fontWeight: 600, color: '#0f172a' }}>
                       {rec.companyName || rec.clientName || '—'}
                     </span>
-                  </td>
-                  <td>
-                    <span className={styles.monthText}>{formatMonthYearDisplay(rec)}</span>
                   </td>
                   <td>
                     <span className={styles.presentBadge}>{present}</span>
@@ -367,9 +355,7 @@ function AttendanceTable({
                     </div>
                     <div>
                       <div className={styles.empName}>{rec.employeeName}</div>
-                      <div className={styles.empId}>
-                        {rec.employeeId} {rec.fatherName ? `· S/O: ${rec.fatherName}` : ''}
-                      </div>
+                      <div className={styles.empId}>{rec.employeeId}</div>
                     </div>
                   </div>
                   <StatusBadge status={rec.status || 'present'}>
@@ -430,10 +416,6 @@ function AttendanceTable({
                 <div className={styles.cardRow}>
                   <span>Client</span>
                   <span style={{ fontWeight: 600 }}>{rec.companyName || rec.clientName || '—'}</span>
-                </div>
-                <div className={styles.cardRow}>
-                  <span>Month / Year</span>
-                  <span className={styles.monthText}>{formatMonthYearDisplay(rec)}</span>
                 </div>
                 <div className={styles.cardRow}>
                   <span>Present / Week Off / Holidays</span>

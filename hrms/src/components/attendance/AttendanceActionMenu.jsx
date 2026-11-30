@@ -1,12 +1,12 @@
 import React from 'react';
-import { Eye, Edit2, CheckSquare, Trash2, MoreVertical } from 'lucide-react';
+import { Eye, Edit2, CheckSquare, Trash2, ChevronDown } from 'lucide-react';
 import Dropdown from '../common/Dropdown';
 import styles from './AttendanceActionMenu.module.css';
 import { usePermissions } from '../../context/PermissionContext';
 
 /**
  * AttendanceActionMenu Component
- * Renders the three-dot dropdown action menu for attendance records.
+ * Renders the Options dropdown action menu for attendance records.
  */
 function AttendanceActionMenu({ record, onAction }) {
   const { canEdit, canDelete, canApprove } = usePermissions();
@@ -19,8 +19,9 @@ function AttendanceActionMenu({ record, onAction }) {
     <Dropdown
       align="right"
       trigger={
-        <button className={styles.actionBtn} aria-label="Attendance actions">
-          <MoreVertical size={16} />
+        <button type="button" className={styles.actionBtn} aria-label="Attendance actions">
+          <span>Options</span>
+          <ChevronDown size={14} />
         </button>
       }
     >

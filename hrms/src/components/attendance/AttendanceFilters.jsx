@@ -2,18 +2,8 @@ import React from 'react';
 import {
   Search,
   RotateCcw,
-  Calendar,
-  Building2,
-  MapPin,
-  Briefcase,
-  ShieldCheck,
   ChevronLeft,
   ChevronRight,
-  CalendarDays,
-  CalendarRange,
-  Clock,
-  Globe,
-  User,
 } from 'lucide-react';
 import styles from './AttendanceFilters.module.css';
 
@@ -56,14 +46,7 @@ const formatDisplayMonth = (monthStr) => {
   if (!monthStr) return '—';
   const [y, m] = monthStr.split('-').map(Number);
   const d = new Date(y, (m || 1) - 1, 1);
-  return d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-};
-
-const formatDisplayDate = (dateStr) => {
-  if (!dateStr) return '—';
-  const d = new Date(dateStr + 'T00:00:00');
-  if (isNaN(d.getTime())) return dateStr;
-  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  return d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
 };
 
 const addMonths = (monthStr, n) => {
@@ -75,9 +58,13 @@ const addMonths = (monthStr, n) => {
 };
 
 const addDays = (dateStr, n) => {
-  const d = new Date((dateStr || new Date().toISOString().slice(0, 10)) + 'T00:00:00');
-  d.setDate(d.getDate() + n);
-  return d.toISOString().split('T')[0];
+  const base = dateStr || `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-${String(new Date().getDate()).padStart(2, '0')}`;
+  const [y, m, day] = base.split('-').map(Number);
+  const d = new Date(y, (m || 1) - 1, (day || 1) + n);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
 };
 
 const formatDisplayWeek = (startStr, endStr) => {
@@ -87,7 +74,7 @@ const formatDisplayWeek = (startStr, endStr) => {
   if (isNaN(d1.getTime()) || isNaN(d2.getTime())) return `${startStr} - ${endStr}`;
   const p1 = d1.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
   const p2 = d2.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-  return `${p1} - ${p2}`;
+  return `${p1} – ${p2}`;
 };
 
 function AttendanceFilters({
@@ -119,7 +106,6 @@ function AttendanceFilters({
 }) {
   const handleChange = (key, value) => onChange({ ...filters, [key]: value });
 
-  // Merge dynamic options from master list and current records
   const dynamicClients = Array.from(
     new Set([
       ...clients.map((c) => c.clientName || c.name || c),
@@ -220,228 +206,14 @@ function AttendanceFilters({
     }
   };
 
-  const getTimeframeIcon = () => {
-    switch (timeframe) {
-      case 'date': return <CalendarDays size={15} color="#1e40af" />;
-      case 'range': return <CalendarRange size={15} color="#1e40af" />;
-      case 'year': return <Clock size={15} color="#1e40af" />;
-      case 'all': return <Globe size={15} color="#1e40af" />;
-      default: return <Calendar size={15} color="#1e40af" />;
-    }
-  };
-
   return (
     <div className={styles.filterContainer}>
-      <div className={styles.bar}>
-        {/* Search */}
-        <div className={styles.searchWrap}>
-          <Search size={15} className={styles.searchIcon} />
-          <input
-            className={styles.search}
-            placeholder="Search employee name or ID…"
-            value={filters.search || ''}
-            onChange={(e) => handleChange('search', e.target.value)}
-          />
-        </div>
-
-        {/* Timeframe Controls — Context-sensitive based on activeTab */}
-        {activeTab ? (
-          <>
-            {activeTab === 'daily' && (
-              <div className={styles.selectWrap} style={{ minWidth: '160px' }}>
-                <span className={styles.filterIcon}>
-                  <Calendar size={14} />
-                </span>
-                <input
-                  type="date"
-                  className={styles.selectWithIcon}
-                  value={selectedDate || ''}
-                  onChange={(e) => onDateChange(e.target.value)}
-                  title="Filter by Date (Default: Current Date)"
-                  aria-label="Filter by Date"
-                  style={{ cursor: 'pointer' }}
-                />
-              </div>
-            )}
-
-            {activeTab === 'weekly' && (
-              <div className={styles.timeframeGroup}>
-                <span style={{ display: 'flex', alignItems: 'center', marginLeft: '4px' }}>
-                  <CalendarDays size={15} color="#1e40af" />
-                </span>
-                <div className={styles.dateNavControl}>
-                  <button
-                    type="button"
-                    className={styles.navArrowBtn}
-                    onClick={onPrevWeek}
-                    title="Previous week"
-                  >
-                    <ChevronLeft size={14} />
-                  </button>
-                  <span className={styles.dateDisplayLabel}>
-                    {formatDisplayWeek(weekRange?.start, weekRange?.end)}
-                  </span>
-                  <button
-                    type="button"
-                    className={styles.navArrowBtn}
-                    onClick={onNextWeek}
-                    title="Next week"
-                  >
-                    <ChevronRight size={14} />
-                  </button>
-                  <input
-                    type="date"
-                    className={styles.inputControl}
-                    value={selectedWeekDate || weekRange?.start || ''}
-                    onChange={(e) => onWeekDateChange && onWeekDateChange(e.target.value)}
-                    title="Select date for week of any month and year"
-                    aria-label="Select date for weekly filter"
-                    style={{ width: '130px', padding: '4px 6px', cursor: 'pointer' }}
-                  />
-                </div>
-              </div>
-            )}
-
-            {activeTab === 'overview' && (
-              <div className={styles.timeframeGroup}>
-                <span style={{ display: 'flex', alignItems: 'center', marginLeft: '4px' }}>
-                  <CalendarRange size={15} color="#1e40af" />
-                </span>
-                <div className={styles.dateNavControl}>
-                  <button
-                    type="button"
-                    className={styles.navArrowBtn}
-                    onClick={() => onMonthChange(addMonths(selectedMonth, -1))}
-                    title="Previous month"
-                  >
-                    <ChevronLeft size={14} />
-                  </button>
-                  <span className={styles.dateDisplayLabel}>{formatDisplayMonth(selectedMonth)}</span>
-                  <button
-                    type="button"
-                    className={styles.navArrowBtn}
-                    onClick={() => onMonthChange(addMonths(selectedMonth, 1))}
-                    title="Next month"
-                  >
-                    <ChevronRight size={14} />
-                  </button>
-                  <input
-                    type="month"
-                    className={styles.inputControl}
-                    value={selectedMonth}
-                    onChange={(e) => onMonthChange(e.target.value)}
-                    style={{ width: '130px', padding: '4px 6px' }}
-                  />
-                </div>
-              </div>
-            )}
-          </>
-        ) : (
-          <div className={styles.timeframeGroup}>
-            <span style={{ display: 'flex', alignItems: 'center', marginLeft: '4px' }}>
-              {getTimeframeIcon()}
-            </span>
-            <select
-              className={styles.timeframeSelect}
-              value={timeframe}
-              onChange={(e) => onTimeframeChange(e.target.value)}
-              title="Filter by Timeframe"
-            >
-              {TIMEFRAME_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>{opt.label}</option>
-              ))}
-            </select>
-
-            {timeframe === 'month' && (
-              <div className={styles.dateNavControl}>
-                <button
-                  type="button"
-                  className={styles.navArrowBtn}
-                  onClick={() => onMonthChange(addMonths(selectedMonth, -1))}
-                  title="Previous month"
-                >
-                  <ChevronLeft size={14} />
-                </button>
-                <span className={styles.dateDisplayLabel}>{formatDisplayMonth(selectedMonth)}</span>
-                <button
-                  type="button"
-                  className={styles.navArrowBtn}
-                  onClick={() => onMonthChange(addMonths(selectedMonth, 1))}
-                  title="Next month"
-                >
-                  <ChevronRight size={14} />
-                </button>
-                <input
-                  type="month"
-                  className={styles.inputControl}
-                  value={selectedMonth}
-                  onChange={(e) => onMonthChange(e.target.value)}
-                  style={{ width: '130px', padding: '4px 6px' }}
-                />
-              </div>
-            )}
-
-            {timeframe === 'date' && (
-              <div className={styles.selectWrap} style={{ minWidth: '160px' }}>
-                <span className={styles.filterIcon}>
-                  <Calendar size={14} />
-                </span>
-                <input
-                  type="date"
-                  className={styles.selectWithIcon}
-                  value={selectedDate || ''}
-                  onChange={(e) => onDateChange(e.target.value)}
-                  title="Filter by Date (Default: Current Date)"
-                  aria-label="Filter by Date"
-                  style={{ cursor: 'pointer' }}
-                />
-              </div>
-            )}
-
-            {timeframe === 'range' && (
-              <div className={styles.rangeInputs}>
-                <span className={styles.rangeText}>From:</span>
-                <input
-                  type="date"
-                  className={styles.inputControl}
-                  value={fromDate || ''}
-                  onChange={(e) => onRangeChange({ fromDate: e.target.value, toDate })}
-                  style={{ width: '125px', padding: '4px 6px' }}
-                />
-                <span className={styles.rangeText}>To:</span>
-                <input
-                  type="date"
-                  className={styles.inputControl}
-                  value={toDate || ''}
-                  onChange={(e) => onRangeChange({ fromDate, toDate: e.target.value })}
-                  style={{ width: '125px', padding: '4px 6px' }}
-                />
-              </div>
-            )}
-
-            {timeframe === 'year' && (
-              <div className={styles.dateNavControl}>
-                <select
-                  className={styles.inputControl}
-                  value={selectedYear}
-                  onChange={(e) => onYearChange(e.target.value)}
-                >
-                  {yearsList.map((y) => (
-                    <option key={y} value={y}>{y}</option>
-                  ))}
-                </select>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Client Dropdown with SVG Icon */}
-        <div className={styles.selectWrap}>
-          <span className={styles.filterIcon}>
-            <Building2 size={14} />
-          </span>
+      {/* Row 1: Labeled Dropdown Grid matching Biometric Attendance */}
+      <div className={styles.dropdownsRow}>
+        <div className={styles.filterField}>
+          <label>Client</label>
           <select
-            className={styles.selectWithIcon}
+            className={styles.filterSelect}
             value={filters.companyId || ''}
             onChange={(e) => handleChange('companyId', e.target.value)}
           >
@@ -452,13 +224,10 @@ function AttendanceFilters({
           </select>
         </div>
 
-        {/* Site Dropdown with SVG Icon */}
-        <div className={styles.selectWrap}>
-          <span className={styles.filterIcon}>
-            <MapPin size={14} />
-          </span>
+        <div className={styles.filterField}>
+          <label>Site</label>
           <select
-            className={styles.selectWithIcon}
+            className={styles.filterSelect}
             value={filters.site || ''}
             onChange={(e) => handleChange('site', e.target.value)}
           >
@@ -469,13 +238,192 @@ function AttendanceFilters({
           </select>
         </div>
 
-        {/* All Employees Filter Dropdown (just beside All Sites) */}
-        <div className={styles.selectWrap}>
-          <span className={styles.filterIcon}>
-            <User size={14} />
-          </span>
+        <div className={styles.filterField}>
+          <label>Department</label>
           <select
-            className={styles.selectWithIcon}
+            className={styles.filterSelect}
+            value={filters.department || ''}
+            onChange={(e) => handleChange('department', e.target.value)}
+          >
+            <option value="">All Departments</option>
+            {dynamicDepts.map((d) => (
+              <option key={d} value={d}>{d}</option>
+            ))}
+          </select>
+        </div>
+
+        <div className={styles.filterField}>
+          <label>Status</label>
+          <select
+            className={styles.filterSelect}
+            value={filters.status || ''}
+            onChange={(e) => handleChange('status', e.target.value)}
+          >
+            {STATUS_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>{o.label}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {/* Row 2: Stepper + Employee Filter + Search + Reset */}
+      <div className={styles.controlsRow}>
+        {/* Timeframe Stepper */}
+        <div className={styles.controlsLeft}>
+          {activeTab === 'daily' && (
+            <div className={styles.stepperGroup}>
+              <button
+                type="button"
+                className={styles.stepperBtn}
+                onClick={() => onDateChange && onDateChange(addDays(selectedDate, -1))}
+                title="Previous day"
+              >
+                <ChevronLeft size={15} />
+              </button>
+              <input
+                type="date"
+                className={styles.dateInput}
+                value={selectedDate || ''}
+                onChange={(e) => onDateChange(e.target.value)}
+                aria-label="Filter by Date"
+              />
+              <button
+                type="button"
+                className={styles.stepperBtn}
+                onClick={() => onDateChange && onDateChange(addDays(selectedDate, 1))}
+                title="Next day"
+              >
+                <ChevronRight size={15} />
+              </button>
+            </div>
+          )}
+
+          {activeTab === 'weekly' && (
+            <div className={styles.stepperGroup}>
+              <button
+                type="button"
+                className={styles.stepperBtn}
+                onClick={onPrevWeek}
+                title="Previous week"
+              >
+                <ChevronLeft size={15} />
+              </button>
+              <span className={styles.rangeLabel}>
+                {formatDisplayWeek(weekRange?.start, weekRange?.end)}
+              </span>
+              <button
+                type="button"
+                className={styles.stepperBtn}
+                onClick={onNextWeek}
+                title="Next week"
+              >
+                <ChevronRight size={15} />
+              </button>
+            </div>
+          )}
+
+          {(activeTab === 'overview' || activeTab === 'monthly') && (
+            <div className={styles.stepperGroup}>
+              <button
+                type="button"
+                className={styles.stepperBtn}
+                onClick={() => onMonthChange(addMonths(selectedMonth, -1))}
+                title="Previous month"
+              >
+                <ChevronLeft size={15} />
+              </button>
+              <input
+                type="month"
+                className={styles.dateInput}
+                value={selectedMonth}
+                onChange={(e) => onMonthChange(e.target.value)}
+                aria-label="Select month"
+              />
+              <button
+                type="button"
+                className={styles.stepperBtn}
+                onClick={() => onMonthChange(addMonths(selectedMonth, 1))}
+                title="Next month"
+              >
+                <ChevronRight size={15} />
+              </button>
+            </div>
+          )}
+
+          {!activeTab && (
+            <div className={styles.stepperGroup}>
+              <select
+                className={styles.timeframeSelect}
+                value={timeframe}
+                onChange={(e) => onTimeframeChange(e.target.value)}
+              >
+                {TIMEFRAME_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>{opt.label}</option>
+                ))}
+              </select>
+              {timeframe === 'month' && (
+                <>
+                  <button
+                    type="button"
+                    className={styles.stepperBtn}
+                    onClick={() => onMonthChange(addMonths(selectedMonth, -1))}
+                  >
+                    <ChevronLeft size={15} />
+                  </button>
+                  <span className={styles.rangeLabel}>{formatDisplayMonth(selectedMonth)}</span>
+                  <button
+                    type="button"
+                    className={styles.stepperBtn}
+                    onClick={() => onMonthChange(addMonths(selectedMonth, 1))}
+                  >
+                    <ChevronRight size={15} />
+                  </button>
+                </>
+              )}
+              {timeframe === 'date' && (
+                <input
+                  type="date"
+                  className={styles.dateInput}
+                  value={selectedDate || ''}
+                  onChange={(e) => onDateChange(e.target.value)}
+                />
+              )}
+              {timeframe === 'range' && (
+                <div className={styles.rangeInputs}>
+                  <input
+                    type="date"
+                    className={styles.inlineDatePicker}
+                    value={fromDate || ''}
+                    onChange={(e) => onRangeChange({ fromDate: e.target.value, toDate })}
+                  />
+                  <span className={styles.rangeText}>to</span>
+                  <input
+                    type="date"
+                    className={styles.inlineDatePicker}
+                    value={toDate || ''}
+                    onChange={(e) => onRangeChange({ fromDate, toDate: e.target.value })}
+                  />
+                </div>
+              )}
+              {timeframe === 'year' && (
+                <select
+                  className={styles.timeframeSelect}
+                  value={selectedYear}
+                  onChange={(e) => onYearChange(e.target.value)}
+                >
+                  {yearsList.map((y) => (
+                    <option key={y} value={y}>{y}</option>
+                  ))}
+                </select>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Employee Dropdown + Search + Reset */}
+        <div className={styles.searchGroup}>
+          <select
+            className={styles.empSelect}
             value={filters.employeeId || ''}
             onChange={(e) => handleChange('employeeId', e.target.value)}
             title="Filter by Employee"
@@ -487,86 +435,27 @@ function AttendanceFilters({
               </option>
             ))}
           </select>
-        </div>
 
-        {/* Month & Year Filter Dropdowns - Shown in Monthly Tab */}
-        {activeTab === 'monthly' && (
-          <>
-            {/* Month Filter Dropdown */}
-            <div className={styles.selectWrap}>
-              <span className={styles.filterIcon}>
-                <Calendar size={14} />
-              </span>
-              <select
-                className={styles.selectWithIcon}
-                value={selectedMonthNum}
-                onChange={(e) => handleMonthSelect(e.target.value)}
-                title="Filter by Month"
-              >
-                {MONTH_OPTIONS.map((m) => (
-                  <option key={m.value} value={m.value}>{m.label}</option>
-                ))}
-              </select>
-            </div>
+          <div className={styles.searchWrap}>
+            <Search size={14} className={styles.searchIcon} />
+            <input
+              className={styles.search}
+              placeholder="Search name or ID..."
+              value={filters.search || ''}
+              onChange={(e) => handleChange('search', e.target.value)}
+            />
+          </div>
 
-            {/* Year Filter Dropdown */}
-            <div className={styles.selectWrap}>
-              <span className={styles.filterIcon}>
-                <CalendarRange size={14} />
-              </span>
-              <select
-                className={styles.selectWithIcon}
-                value={selectedYearVal}
-                onChange={(e) => handleYearSelect(e.target.value)}
-                title="Filter by Year"
-              >
-                <option value="">All Years</option>
-                {yearsList.map((y) => (
-                  <option key={y} value={y}>{y}</option>
-                ))}
-              </select>
-            </div>
-          </>
-        )}
-
-        {/* Department Dropdown with SVG Icon */}
-        <div className={styles.selectWrap}>
-          <span className={styles.filterIcon}>
-            <Briefcase size={14} />
-          </span>
-          <select
-            className={styles.selectWithIcon}
-            value={filters.department || ''}
-            onChange={(e) => handleChange('department', e.target.value)}
+          <button
+            type="button"
+            className={styles.resetBtn}
+            onClick={onReset}
+            title="Reset all filters"
           >
-            <option value="">All Departments</option>
-            {dynamicDepts.map((d) => (
-              <option key={d} value={d}>{d}</option>
-            ))}
-          </select>
+            <RotateCcw size={14} />
+            <span>Reset</span>
+          </button>
         </div>
-
-        {/* Status Dropdown with SVG Icon */}
-        <div className={styles.selectWrap}>
-          <span className={styles.filterIcon}>
-            <ShieldCheck size={14} />
-          </span>
-          <select
-            className={styles.selectWithIcon}
-            value={filters.status || ''}
-            onChange={(e) => handleChange('status', e.target.value)}
-          >
-            {STATUS_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>{o.label}</option>
-            ))}
-          </select>
-        </div>
-
-        {/* Reset Button */}
-        <button className={styles.resetBtn} onClick={onReset} title="Reset all filters">
-          <RotateCcw size={14} />
-          Reset
-        </button>
       </div>
     </div>
   );

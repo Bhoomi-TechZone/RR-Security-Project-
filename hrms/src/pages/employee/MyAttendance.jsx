@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useEffect, useCallback } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { CalendarDays, Clock, Plus, RefreshCw } from 'lucide-react';
+import { useSearchParams, Link } from 'react-router-dom';
+import { CalendarDays, Clock, Plus } from 'lucide-react';
 import EmployeeAttendanceSummary from '../../components/employee/EmployeeAttendanceSummary';
 import EmployeeAttendanceCalendar from '../../components/employee/EmployeeAttendanceCalendar';
 import EmployeeAttendanceTable from '../../components/employee/EmployeeAttendanceTable';
@@ -241,10 +241,21 @@ function MyAttendance() {
         {/* Page Header */}
         <header className={styles.pageHeader}>
           <div>
-            <p className={styles.eyebrow}>Self-Service Portal</p>
+            <nav className={styles.breadcrumb} aria-label="Breadcrumb">
+              <Link to="/employee">Home</Link>
+              <span>/</span>
+              <span>Self-Service</span>
+              <span>/</span>
+              <span className={styles.activeBreadcrumb}>
+                {activeTab === 'corrections' ? 'My Correction Requests' : 'Attendance Register'}
+              </span>
+            </nav>
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
               <RequestBackButton />
-              <h1>{activeTab === 'corrections' ? 'My Correction Requests' : 'Attendance Register'}</h1>
+              <h1>
+                <CalendarDays size={18} />
+                <span>{activeTab === 'corrections' ? 'My Correction Requests' : 'Attendance Register'}</span>
+              </h1>
             </div>
             <p>
               {activeTab === 'corrections'
@@ -255,21 +266,28 @@ function MyAttendance() {
 
           <div className={styles.headerActions}>
             {activeTab === 'attendance' && (
-              <label className={styles.monthSelector}>
-                Month
-                <select
-                  value={monthKey}
-                  onChange={(event) => {
-                    setMonthKey(event.target.value);
-                    setDraftMonth(event.target.value);
-                  }}
-                >
-                  {availableMonths.map((m) => (
-                    <option key={m.key} value={m.key}>{m.label}</option>
-                  ))}
-                </select>
-              </label>
+              <select
+                className={styles.monthSelect}
+                value={monthKey}
+                aria-label="Select Month"
+                onChange={(event) => {
+                  setMonthKey(event.target.value);
+                  setDraftMonth(event.target.value);
+                }}
+              >
+                {availableMonths.map((m) => (
+                  <option key={m.key} value={m.key}>{m.label}</option>
+                ))}
+              </select>
             )}
+            <button
+              type="button"
+              className={styles.requestBtn}
+              onClick={() => handleOpenCorrection(null)}
+            >
+              <Plus size={15} />
+              <span>Request Correction</span>
+            </button>
           </div>
         </header>
 

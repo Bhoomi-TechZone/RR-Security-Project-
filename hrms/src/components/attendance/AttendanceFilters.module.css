@@ -2,213 +2,266 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  background: var(--surface, #ffffff);
-  border: 1px solid var(--border, #e2e8f0);
-  border-radius: var(--radius-md, 8px);
-  padding: 14px 16px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
 
-.bar {
+.dropdownsRow {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(150px, 210px));
+  gap: 12px;
+}
+
+@media (max-width: 900px) {
+  .dropdownsRow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .dropdownsRow {
+    grid-template-columns: 1fr;
+  }
+}
+
+.filterField {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.filterField label {
+  font-size: 12px;
+  font-weight: 500;
+  color: #475569;
+}
+
+.filterSelect {
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #1e293b;
+  font-size: 13px;
+  outline: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.filterSelect:focus {
+  border-color: #b84a39;
+}
+
+.controlsRow {
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: flex-start;
+  gap: 12px;
   flex-wrap: wrap;
 }
 
-.searchWrap {
-  position: relative;
-  flex: 1;
-  min-width: 220px;
-}
-
-.searchIcon {
-  position: absolute;
-  left: 11px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--text-muted, #94a3b8);
-  pointer-events: none;
-}
-
-.search {
-  width: 100%;
-  padding: 8px 12px 8px 34px;
-  font-size: 13px;
-  border: 1px solid var(--border, #e2e8f0);
-  border-radius: var(--radius-sm, 6px);
-  background: var(--surface, #ffffff);
-  color: var(--text-primary, #0f172a);
-  outline: none;
-  transition: all 0.15s ease;
-  font-family: inherit;
-}
-
-.search:focus {
-  border-color: var(--primary, #1e40af);
-  box-shadow: 0 0 0 3px rgba(30, 64, 175, 0.08);
-}
-
-.search::placeholder {
-  color: var(--text-muted, #94a3b8);
-}
-
-.timeframeGroup {
+.controlsLeft {
   display: flex;
   align-items: center;
-  gap: 6px;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 6px;
-  padding: 3px 8px;
-  transition: border-color 0.15s ease;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
-.timeframeGroup:hover {
-  border-color: #cbd5e1;
-}
-
-.selectWrap {
-  position: relative;
+.stepperGroup {
   display: inline-flex;
   align-items: center;
-}
-
-.filterIcon {
-  position: absolute;
-  left: 10px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--text-muted, #64748b);
-  pointer-events: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.selectWithIcon {
-  padding: 8px 12px 8px 32px;
-  font-size: 13px;
-  border: 1px solid var(--border, #e2e8f0);
-  border-radius: var(--radius-sm, 6px);
-  background: var(--surface, #ffffff);
-  color: var(--text-primary, #0f172a);
-  cursor: pointer;
-  outline: none;
-  transition: all 0.15s ease;
-  font-family: inherit;
-  min-width: 140px;
-}
-
-.selectWithIcon:focus {
-  border-color: var(--primary, #1e40af);
-  box-shadow: 0 0 0 3px rgba(30, 64, 175, 0.08);
-}
-
-.timeframeSelect {
-  padding: 6px 8px;
-  font-size: 13px;
-  font-weight: 600;
-  border: none;
-  background: transparent;
-  color: var(--primary, #1e40af);
-  cursor: pointer;
-  outline: none;
-  font-family: inherit;
-}
-
-.dateNavControl {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.navArrowBtn {
-  width: 28px;
-  height: 28px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  overflow: hidden;
   background: #ffffff;
-  border-radius: 4px;
+  height: 38px;
+}
+
+.stepperBtn {
+  width: 34px;
+  height: 100%;
+  border: none;
+  background: #6c7a89;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
-  color: #475569;
-  transition: all 0.15s ease;
+  transition: background 0.15s ease;
 }
 
-.navArrowBtn:hover {
-  border-color: #1e40af;
-  color: #1e40af;
-  background: #eff6ff;
+.stepperBtn:hover {
+  background: #5b6876;
 }
 
-.dateDisplayLabel {
+.dateInput {
+  border: none;
+  padding: 0 10px;
   font-size: 13px;
+  font-weight: 500;
+  color: #1e293b;
+  background: #ffffff;
+  outline: none;
+  height: 100%;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.rangeLabel {
+  padding: 0 12px;
+  font-size: 12.5px;
   font-weight: 600;
-  color: #0f172a;
-  padding: 0 6px;
+  color: #1e293b;
   white-space: nowrap;
 }
 
-.inputControl {
-  padding: 6px 10px;
-  font-size: 13px;
-  border: 1px solid #cbd5e1;
-  border-radius: 4px;
-  background: #ffffff;
-  color: #0f172a;
+.inlineDatePicker {
+  border: none;
+  border-left: 1px solid #e2e8f0;
+  padding: 0 8px;
+  font-size: 12.5px;
+  color: #334155;
+  background: #f8fafc;
   outline: none;
+  height: 100%;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.timeframeSelect {
+  border: none;
+  padding: 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #1e293b;
+  background: #f8fafc;
+  outline: none;
+  height: 100%;
+  font-family: inherit;
   cursor: pointer;
 }
 
 .rangeInputs {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
+  height: 100%;
 }
 
 .rangeText {
   font-size: 12px;
   font-weight: 600;
   color: #64748b;
+  padding: 0 6px;
+}
+
+.searchGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.empSelect {
+  height: 38px;
+  min-width: 190px;
+  padding: 0 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #1e293b;
+  font-size: 13px;
+  outline: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.empSelect:focus {
+  border-color: #b84a39;
+}
+
+.searchWrap {
+  position: relative;
+  width: 210px;
+}
+
+.searchIcon {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #94a3b8;
+  pointer-events: none;
+}
+
+.search {
+  width: 100%;
+  height: 38px;
+  padding: 0 10px 0 32px;
+  font-size: 13px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #0f172a;
+  outline: none;
+  font-family: inherit;
+}
+
+.search:focus {
+  border-color: #b84a39;
+}
+
+.search::placeholder {
+  color: #94a3b8;
 }
 
 .resetBtn {
-  display: flex;
+  height: 38px;
+  display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 14px;
+  padding: 0 14px;
   font-size: 13px;
   font-weight: 600;
-  border: 1px solid var(--border, #e2e8f0);
-  border-radius: var(--radius-sm, 6px);
-  background: var(--surface, #ffffff);
-  color: var(--text-secondary, #64748b);
+  border: none;
+  border-radius: 6px;
+  background: #6c7a89;
+  color: #ffffff;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background 0.15s ease;
   white-space: nowrap;
   font-family: inherit;
 }
 
 .resetBtn:hover {
-  border-color: var(--danger, #dc2626);
-  color: var(--danger, #dc2626);
-  background: #fef2f2;
+  background: #5b6876;
 }
 
-@media (max-width: 900px) {
-  .searchWrap {
-    min-width: 100%;
-    flex: 1 1 100%;
+@media (max-width: 640px) {
+  .controlsRow {
+    flex-direction: column;
+    align-items: stretch;
   }
 
-  .selectWrap {
-    min-width: calc(50% - 5px);
-    flex: 1 1 calc(50% - 5px);
-  }
-
-  .selectWithIcon {
+  .controlsLeft,
+  .stepperGroup,
+  .searchGroup {
     width: 100%;
+  }
+
+  .dateInput,
+  .rangeLabel {
+    flex: 1;
+    min-width: 0;
+    text-align: center;
+  }
+
+  .empSelect {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .searchWrap {
+    flex: 1;
+    width: auto;
+    min-width: 0;
   }
 }

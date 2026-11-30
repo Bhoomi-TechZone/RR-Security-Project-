@@ -1,15 +1,12 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { useLocation, useSearchParams } from 'react-router-dom';
-import { Download, CheckCircle, Clock, AlertCircle, FileSpreadsheet, UploadCloud, Trash2, Loader2, AlertTriangle, RefreshCw, CalendarDays, CalendarRange, LayoutDashboard, ClipboardCheck } from 'lucide-react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useLocation, useSearchParams, Link } from 'react-router-dom';
+import { Download, CheckCircle, Clock, AlertCircle, FileSpreadsheet, UploadCloud, Trash2, Loader2, AlertTriangle, RefreshCw, CalendarDays, CalendarRange, LayoutDashboard, ClipboardCheck, ChevronDown } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import AdminLayout from '../../components/layout/AdminLayout';
-import AttendanceSummaryCards from '../../components/attendance/AttendanceSummaryCards';
-import AttendanceDistribution from '../../components/attendance/AttendanceDistribution';
 import AttendanceFilters from '../../components/attendance/AttendanceFilters';
 import AttendanceTable from '../../components/attendance/AttendanceTable';
 import AttendanceDetailsDrawer from '../../components/attendance/AttendanceDetailsDrawer';
 import AttendanceCorrectionModal from '../../components/attendance/AttendanceCorrectionModal';
-import CorrectionRequests from '../../components/attendance/CorrectionRequests';
 import CorrectionReviewDrawer from '../../components/attendance/CorrectionReviewDrawer';
 import AttendanceExportModal from '../../components/attendance/AttendanceExportModal';
 import AttendanceImportModal from '../../components/attendance/AttendanceImportModal';
@@ -259,9 +256,13 @@ const sanitizeRecords = (list) => {
 };
 
 const addDays = (dateStr, n) => {
-  const d = new Date((dateStr || new Date().toISOString().slice(0, 10)) + 'T00:00:00');
-  d.setDate(d.getDate() + n);
-  return d.toISOString().split('T')[0];
+  const base = dateStr || getLocalDateStr();
+  const [y, m, day] = base.split('-').map(Number);
+  const d = new Date(y, (m || 1) - 1, (day || 1) + n);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
 };
 
 const addMonths = (monthStr, n) => {
@@ -308,6 +309,7 @@ function Attendance() {
 
   // --- Granular Filter View Mode & Date States ---
   const location = useLocation();
+  const isUserView = location.pathname.startsWith('/user/');
   const isFromRequestsHub = Boolean(location.state?.fromRequestsHub);
   const [searchParams, setSearchParams] = useSearchParams();
   const todayStr = getLocalDateStr();
@@ -326,11 +328,10 @@ function Attendance() {
 
   const [activeTab, setActiveTab] = useState(() => {
     const t = searchParams.get('tab');
-    if (t === 'corrections') return 'corrections';
+    if (t === 'daily') return 'daily';
     if (t === 'weekly') return 'weekly';
     if (t === 'monthly') return 'monthly';
-    if (t === 'overview') return 'overview';
-    return 'daily';
+    return 'overview';
   });
 
   const [selectedWeekDate, setSelectedWeekDate] = useState(todayStr);
@@ -353,6 +354,18 @@ function Attendance() {
   const [showExportModal, setShowExportModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
   const [toast, setToast] = useState(null);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const optionsRef = useRef(null);
+
+  useEffect(() => {
+    const handleOutside = (e) => {
+      if (optionsRef.current && !optionsRef.current.contains(e.target)) {
+        setOptionsOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
 
   const showToast = (message, type = 'success') => {
     setToast({ message, type });
@@ -466,11 +479,12 @@ function Attendance() {
     setCurrentPage(1);
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
-      if (tabKey === 'daily') {
+      if (tabKey === 'overview') {
         next.delete('tab');
+        next.delete('date');
       } else {
         next.set('tab', tabKey);
-        next.delete('date');
+        if (tabKey !== 'daily') next.delete('date');
       }
       return next;
     }, { state: location.state });
@@ -557,16 +571,14 @@ function Attendance() {
   // Sync URL search params for tabs and dates
   useEffect(() => {
     const tab = searchParams.get('tab');
-    if (tab === 'corrections') {
-      setActiveTab('corrections');
+    if (tab === 'daily') {
+      setActiveTab('daily');
     } else if (tab === 'weekly') {
       setActiveTab('weekly');
     } else if (tab === 'monthly') {
       setActiveTab('monthly');
-    } else if (tab === 'overview') {
-      setActiveTab('overview');
     } else {
-      setActiveTab('daily');
+      setActiveTab('overview');
     }
 
     const dateParam = searchParams.get('date');
@@ -1058,46 +1070,79 @@ function Attendance() {
         {/* Page Header */}
         <div className={styles.pageHeader}>
           <div>
-            <div className={styles.breadcrumb}>
-              <span>Home</span> / <span>Workforce</span> / <span className={styles.activeBreadcrumb}>Attendance</span>
-            </div>
+            <nav className={styles.breadcrumb} aria-label="Breadcrumb">
+              <Link to={isUserView ? '/user/dashboard' : '/admin/dashboard'}>Home</Link>
+              <span>/</span>
+              <span>Workforce</span>
+              <span>/</span>
+              <span className={styles.activeBreadcrumb}>
+                {activeTab === 'corrections' ? 'Correction Requests' : 'Manual Attendance'}
+              </span>
+            </nav>
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
               <RequestBackButton />
               <h1 className={styles.pageTitle}>
                 <ClipboardCheck size={18} />
-                <span>{activeTab === 'corrections' ? 'Correction Requests' : 'Attendance Management'}</span>
+                <span>{activeTab === 'corrections' ? 'Correction Requests' : 'Manual Attendance'}</span>
               </h1>
             </div>
+            <p className={styles.pageSubtitle}>
+              {activeTab === 'corrections'
+                ? 'Review and approve or reject employee attendance correction requests.'
+                : 'View and manage overview, daily, weekly, and monthly employee attendance records.'}
+            </p>
           </div>
 
-          <div className={styles.headerActions}>
+          <div className={styles.optionsWrap} ref={optionsRef}>
             <button
               type="button"
-              className={styles.importBtn}
-              onClick={fetchRecords}
-              title="Refresh database records"
-              style={{ background: '#f8fafc', color: '#334155', border: '1px solid #cbd5e1' }}
+              className={styles.optionsBtn}
+              onClick={() => setOptionsOpen((prev) => !prev)}
             >
-              <RefreshCw size={15} />
-              <span>Refresh</span>
+              <span>Options</span>
+              <ChevronDown size={15} />
             </button>
-            {!isFromRequestsHub && canAdd('attendance') && (
-              <button
-                className={styles.importBtn}
-                onClick={() => setShowImportModal(true)}
-              >
-                <UploadCloud size={16} />
-                <span>Import Records</span>
-              </button>
-            )}
-            {canExport('attendance') && (
-              <button
-                className={styles.exportBtn}
-                onClick={() => setShowExportModal(true)}
-              >
-                <Download size={16} />
-                <span>Export Report</span>
-              </button>
+
+            {optionsOpen && (
+              <div className={styles.optionsMenu}>
+                {!isFromRequestsHub && canAdd('attendance') && (
+                  <button
+                    type="button"
+                    className={styles.optionsMenuItem}
+                    onClick={() => {
+                      setOptionsOpen(false);
+                      setShowImportModal(true);
+                    }}
+                  >
+                    <UploadCloud size={15} />
+                    <span>Import Records</span>
+                  </button>
+                )}
+                {canExport('attendance') && (
+                  <button
+                    type="button"
+                    className={styles.optionsMenuItem}
+                    onClick={() => {
+                      setOptionsOpen(false);
+                      setShowExportModal(true);
+                    }}
+                  >
+                    <Download size={15} />
+                    <span>Export Report</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={styles.optionsMenuItem}
+                  onClick={() => {
+                    setOptionsOpen(false);
+                    fetchRecords();
+                  }}
+                >
+                  <RefreshCw size={15} />
+                  <span>Refresh</span>
+                </button>
+              </div>
             )}
           </div>
         </div>
@@ -1107,10 +1152,19 @@ function Attendance() {
           <div className={styles.tabsRow}>
           <button
             type="button"
+            className={`${styles.tabBtn} ${activeTab === 'overview' ? styles.activeTab : ''}`}
+            onClick={() => handleTabChange('overview')}
+          >
+            <LayoutDashboard size={15} />
+            <span>Overview</span>
+          </button>
+
+          <button
+            type="button"
             className={`${styles.tabBtn} ${activeTab === 'daily' ? styles.activeTab : ''}`}
             onClick={() => handleTabChange('daily')}
           >
-            <Clock size={16} />
+            <Clock size={15} />
             <span>Daily</span>
           </button>
 
@@ -1119,7 +1173,7 @@ function Attendance() {
             className={`${styles.tabBtn} ${activeTab === 'weekly' ? styles.activeTab : ''}`}
             onClick={() => handleTabChange('weekly')}
           >
-            <CalendarDays size={16} />
+            <CalendarDays size={15} />
             <span>Weekly</span>
           </button>
 
@@ -1128,42 +1182,14 @@ function Attendance() {
             className={`${styles.tabBtn} ${activeTab === 'monthly' ? styles.activeTab : ''}`}
             onClick={() => handleTabChange('monthly')}
           >
-            <CalendarRange size={16} />
+            <CalendarRange size={15} />
             <span>Monthly</span>
-          </button>
-
-          <button
-            type="button"
-            className={`${styles.tabBtn} ${activeTab === 'overview' ? styles.activeTab : ''}`}
-            onClick={() => handleTabChange('overview')}
-          >
-            <LayoutDashboard size={16} />
-            <span>Overview</span>
-          </button>
-
-          <button
-            type="button"
-            className={`${styles.tabBtn} ${activeTab === 'corrections' ? styles.activeTab : ''}`}
-            onClick={() => handleTabChange('corrections')}
-          >
-            <AlertCircle size={16} />
-            <span>Correction Requests</span>
-            {pendingCorrectionsCount > 0 && (
-              <span className={styles.badgeCount}>{pendingCorrectionsCount}</span>
-            )}
           </button>
           </div>
         )}
 
-        {/* TAB CONTENT: DAILY / WEEKLY / MONTHLY */}
-        {activeTab !== 'corrections' && (
-          <div className={styles.tabContent}>
-            {/* Summary Cards */}
-            <AttendanceSummaryCards records={filteredRecords} />
-
-            {/* Visual Distribution Chart */}
-            <AttendanceDistribution records={filteredRecords} />
-
+        {/* TAB CONTENT: OVERVIEW / DAILY / WEEKLY / MONTHLY */}
+        <div className={styles.tabContent}>
             {/* Unified Filter Bar with Integrated Timeframe Selector */}
             <AttendanceFilters
               filters={filters}
@@ -1218,26 +1244,6 @@ function Attendance() {
               />
             )}
           </div>
-        )}
-
-        {/* TAB 2: CORRECTION REQUESTS */}
-        {activeTab === 'corrections' && (
-          <div className={styles.tabContent}>
-            <div className={styles.correctionsHeader}>
-              <div>
-                <h2 className={styles.sectionHeading}>Attendance Correction Requests</h2>
-                <p className={styles.sectionSub}>
-                  Review and approve or reject employee check-in / check-out correction requests.
-                </p>
-              </div>
-            </div>
-
-            <CorrectionRequests
-              requests={corrections}
-              onReview={(req) => setReviewRequest(req)}
-            />
-          </div>
-        )}
 
         {/* Drawers & Modals */}
         <AttendanceDetailsDrawer

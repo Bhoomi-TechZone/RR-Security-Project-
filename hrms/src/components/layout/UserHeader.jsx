@@ -57,6 +57,8 @@ function UserHeader({ onToggleSidebar, onLogout }) {
     if (path.startsWith('/user/notifications')) {
       return location.search.includes('tab=announcements') ? 'Workforce / HR Management / Announcements' : 'Settings / Notifications';
     }
+    if (path.startsWith('/user/daily-punches')) return 'Workforce / Daily Punches';
+    if (path.startsWith('/user/correction-requests')) return 'Workforce / Correction Requests';
     if (path.startsWith('/user/biometric-attendance')) return 'Workforce / Biometric Attendance';
     if (path.startsWith('/user/attendance')) return 'Workforce / Attendance';
     if (path.startsWith('/user/shifts')) return 'Workforce / Shift Management';

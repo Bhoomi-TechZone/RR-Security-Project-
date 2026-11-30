@@ -28,18 +28,31 @@ function CorrectionReviewDrawer({ request, onClose, onApprove, onReject }) {
         <div className={styles.header}>
           <div>
             <h3 className={styles.title}>Review Correction</h3>
-            <p className={styles.subtitle}>ID: {request.id}</p>
+            <p className={styles.subtitle}>ID: {targetId || '—'}</p>
           </div>
-          <button className={styles.closeBtn} onClick={onClose}><X size={18} /></button>
+          <button type="button" className={styles.closeBtn} onClick={onClose} aria-label="Close">
+            <X size={18} />
+          </button>
         </div>
 
         {/* Employee */}
         <div className={styles.empSection}>
-          <div className={styles.avatar}>{request.initials}</div>
+          <div className={styles.avatar}>{request.initials || 'EM'}</div>
           <div>
-            <div className={styles.empName}>{request.employeeName}</div>
-            <div className={styles.empMeta}>{request.companyName} · {request.site}</div>
-            <div className={styles.empMeta}>Date: {request.date}</div>
+            <div className={styles.empNameRow}>
+              <span className={styles.empName}>{request.employeeName}</span>
+              {(request.employeeId || request.employeeCode) && (
+                <span className={styles.empCodeBadge}>
+                  {request.employeeId || request.employeeCode}
+                </span>
+              )}
+            </div>
+            <div className={styles.empMeta}>
+              {[request.companyName || request.clientName, request.site || 'Main Site']
+                .filter(Boolean)
+                .join(' · ')}
+            </div>
+            <div className={styles.empMeta}>Date: {request.date || '—'}</div>
           </div>
         </div>
 
@@ -58,7 +71,7 @@ function CorrectionReviewDrawer({ request, onClose, onApprove, onReject }) {
                 Out: <strong>{formatTime(request.originalCheckOut)}</strong>
               </div>
               <div className={styles.compareRow}>
-                Status: <strong>{request.originalStatus}</strong>
+                Status: <strong>{request.originalStatus || 'Pending'}</strong>
               </div>
             </div>
             <div className={styles.arrowCol}>
@@ -81,18 +94,18 @@ function CorrectionReviewDrawer({ request, onClose, onApprove, onReject }) {
         {/* Reason */}
         <div className={styles.section}>
           <div className={styles.sectionTitle}>Employee's Reason</div>
-          <div className={styles.reasonBox}>{request.reason}</div>
+          <div className={styles.reasonBox}>{request.reason || 'No reason provided.'}</div>
         </div>
 
         {/* Submitted info */}
         <div className={styles.section}>
           <div className={styles.metaRow}>
             <span>Submitted by</span>
-            <span>{request.submittedBy}</span>
+            <span>{request.submittedBy || request.employeeName || 'Employee'}</span>
           </div>
           <div className={styles.metaRow}>
             <span>Submitted at</span>
-            <span>{formatCorrectionDateTime(request.submittedAt)}</span>
+            <span>{formatCorrectionDateTime(request.submittedAt || request.createdAt)}</span>
           </div>
         </div>
 

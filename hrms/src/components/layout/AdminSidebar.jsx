@@ -101,12 +101,12 @@ const NAV_GROUPS = [
         moduleKey: 'attendance',
         hasDropdown: true,
         subItems: [
-          { path: '/admin/attendance', name: 'Manual Attendance' },
+          { path: '/admin/daily-punches', name: 'Daily Punches' },
           { path: '/admin/biometric-attendance?tab=daily', name: 'Daily Attendance' },
           { path: '/admin/biometric-attendance?tab=weekly', name: 'Weekly Attendance' },
           { path: '/admin/biometric-attendance?tab=monthly', name: 'Monthly Attendance' },
-          { path: '/admin/daily-punches', name: 'Daily Punches' },
-          { path: '/admin/biometric-attendance?tab=corrections', name: 'Correction Requests' },
+          { path: '/admin/attendance', name: 'Manual Attendance' },
+          { path: '/admin/correction-requests', name: 'Correction Requests' },
         ]
       },
       {

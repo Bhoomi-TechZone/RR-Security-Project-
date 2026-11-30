@@ -2,20 +2,25 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: var(--radius-sm);
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--text-secondary);
+  gap: 5px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 6px;
+  border: 1px solid #b84a39;
+  background: #b84a39;
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 600;
+  font-family: inherit;
   cursor: pointer;
   transition: all var(--transition-fast);
+  white-space: nowrap;
 }
 
 .actionBtn:hover {
-  background-color: var(--background);
-  border-color: var(--border);
-  color: var(--text-primary);
+  background-color: #9f3c2d;
+  border-color: #9f3c2d;
+  color: #ffffff;
 }
 
 .menuList {

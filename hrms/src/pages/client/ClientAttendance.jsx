@@ -458,7 +458,6 @@ function ClientAttendance() {
               {viewMode === 'date' ? (
                 <tr>
                   <th>Employee</th>
-                  <th>Father Name</th>
                   <th>Client / Company</th>
                   <th>Date</th>
                   <th>Status</th>
@@ -466,7 +465,6 @@ function ClientAttendance() {
               ) : (
                 <tr>
                   <th>Employee</th>
-                  <th>Father Name</th>
                   <th>Client / Company</th>
                   <th>Month / Year</th>
                   <th style={{ color: '#16a34a', textAlign: 'center' }}>Present</th>
@@ -484,13 +482,13 @@ function ClientAttendance() {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={viewMode === 'date' ? 5 : 13} className={styles.emptyCell}>
+                  <td colSpan={viewMode === 'date' ? 4 : 12} className={styles.emptyCell}>
                     Fetching assigned attendance records...
                   </td>
                 </tr>
               ) : filteredRecords.length === 0 ? (
                 <tr>
-                  <td colSpan={viewMode === 'date' ? 5 : 13} className={styles.emptyCell}>
+                  <td colSpan={viewMode === 'date' ? 4 : 12} className={styles.emptyCell}>
                     No attendance records found for {clientCompany?.name || 'your assigned workforce'} on {viewMode === 'date' ? selectedDate : selectedMonth}.
                   </td>
                 </tr>
@@ -536,12 +534,7 @@ function ClientAttendance() {
                           </div>
                         </td>
 
-                        {/* 2. Father Name */}
-                        <td>
-                          <span className={styles.fatherNameText}>{rec.fatherName || '—'}</span>
-                        </td>
-
-                        {/* 3. Client / Company */}
+                        {/* 2. Client / Company */}
                         <td>
                           <span className={styles.companyText}>
                             {rec.companyName || rec.clientName || clientCompany?.name || '—'}
@@ -586,12 +579,7 @@ function ClientAttendance() {
                         </div>
                       </td>
 
-                      {/* 2. Father Name */}
-                      <td>
-                        <span className={styles.fatherNameText}>{rec.fatherName || '—'}</span>
-                      </td>
-
-                      {/* 3. Client / Company */}
+                      {/* 2. Client / Company */}
                       <td>
                         <span className={styles.companyText}>
                           {rec.companyName || rec.clientName || clientCompany?.name || '—'}
