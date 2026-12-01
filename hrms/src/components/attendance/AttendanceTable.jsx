@@ -1,5 +1,5 @@
-import React from 'react';
-import { Loader2 } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Loader2, Save, Trash2 } from 'lucide-react';
 import EmptyState from '../common/EmptyState';
 import StatusBadge from '../common/StatusBadge';
 import AttendanceActionMenu from './AttendanceActionMenu';
@@ -117,13 +117,73 @@ function AttendanceTable({
   records,
   activeTab = 'daily',
   isLoading = false,
+  startIndex = 0,
   onView,
   onEdit,
+  onInlineSave,
   onReview,
   onDelete,
 }) {
   const isDaily = activeTab !== 'overview';
-  const totalCols = isDaily ? 5 : 11;
+  const totalCols = isDaily ? 5 : 13;
+  const [drafts, setDrafts] = useState({});
+  const [savingKey, setSavingKey] = useState(null);
+
+  useEffect(() => {
+    setDrafts({});
+  }, [records, activeTab]);
+
+  const getRowKey = (rec) => rec.id || rec._id || `${rec.employeeId}-${rec.date || rec.month || ''}`;
+
+  const getFieldVal = (rec, key, field, fallback) => {
+    const val = drafts[key]?.[field];
+    return val !== undefined ? val : fallback;
+  };
+
+  const handleNumChange = (key, field, value) => {
+    const num = value === '' ? '' : Math.max(0, Number(value) || 0);
+    setDrafts((prev) => ({
+      ...prev,
+      [key]: {
+        ...(prev[key] || {}),
+        [field]: num,
+      },
+    }));
+  };
+
+  const handleSaveRow = async (rec, key, baseValues) => {
+    if (!onInlineSave) return;
+    const p = Number(getFieldVal(rec, key, 'present', baseValues.present)) || 0;
+    const w = Number(getFieldVal(rec, key, 'weekOff', baseValues.weekOff)) || 0;
+    const h = Number(getFieldVal(rec, key, 'holidays', baseValues.holidays)) || 0;
+    const clVal = Number(getFieldVal(rec, key, 'cl', baseValues.cl)) || 0;
+    const slVal = Number(getFieldVal(rec, key, 'sl', baseValues.sl)) || 0;
+    const elVal = Number(getFieldVal(rec, key, 'el', baseValues.el)) || 0;
+    const absentVal = Number(getFieldVal(rec, key, 'absent', baseValues.absent)) || 0;
+    const lwpVal = Number(getFieldVal(rec, key, 'lwp', baseValues.lwp)) || 0;
+    const otVal = Number(getFieldVal(rec, key, 'overtimeHours', baseValues.overtimeHours)) || 0;
+    const paid = p + w + h + clVal + slVal + elVal;
+
+    setSavingKey(key);
+    try {
+      await onInlineSave({
+        ...rec,
+        present: p,
+        weekOff: w,
+        holidays: h,
+        cl: clVal,
+        sl: slVal,
+        el: elVal,
+        absent: absentVal,
+        lwp: lwpVal,
+        overtimeHours: otVal,
+        totalPaidDays: paid,
+        workingDays: rec.workingDays && Number(rec.workingDays) > 1 ? rec.workingDays : paid,
+      });
+    } finally {
+      setSavingKey(null);
+    }
+  };
 
   const handleAction = (action, rec) => {
     if (action === 'view') {
@@ -162,17 +222,19 @@ function AttendanceTable({
               </tr>
             ) : (
               <tr>
+                <th className={styles.snCol}>SN</th>
                 <th>Employee</th>
-                <th>Client / Company</th>
-                <th style={{ color: '#16a34a' }}>Present</th>
-                <th style={{ color: '#2563eb' }}>Week Off</th>
-                <th style={{ color: '#d97706' }}>Holidays</th>
-                <th style={{ color: '#7c3aed' }} title="Casual Leave">CL</th>
-                <th style={{ color: '#0284c7' }} title="Sick Leave">SL</th>
-                <th style={{ color: '#0d9488' }} title="Earn Leave">EL</th>
-                <th style={{ color: '#dc2626' }} title="Leave Without Pay">LWP</th>
-                <th>Working Days</th>
-                <th className={styles.actionsCol}>Actions</th>
+                <th className={styles.numHead} title="Present">P</th>
+                <th className={styles.numHead} title="Absent">A</th>
+                <th className={styles.numHead} title="Holidays">H</th>
+                <th className={styles.numHead} title="Week Off">W</th>
+                <th className={styles.numHead} title="Casual Leave">CL</th>
+                <th className={styles.numHead} title="Earn Leave">EL</th>
+                <th className={styles.numHead} title="Sick Leave">SL</th>
+                <th className={styles.numHead} title="Leave Without Pay">LWP</th>
+                <th className={styles.numHead} title="Overtime Hours">OT (Hrs)</th>
+                <th className={styles.numHead} title="Total Paid Days">Total</th>
+                <th className={styles.actionsCol}></th>
               </tr>
             )}
           </thead>
@@ -194,7 +256,7 @@ function AttendanceTable({
                 </td>
               </tr>
             ) : (
-              records.map((rec) => {
+              records.map((rec, idx) => {
               const present = rec.present !== undefined ? rec.present : (rec.status === 'present' ? 1 : 0);
               const weekOff = rec.weekOff !== undefined ? rec.weekOff : 0;
               const holidays = rec.holidays !== undefined ? rec.holidays : 0;
@@ -252,9 +314,31 @@ function AttendanceTable({
                 );
               }
 
+              const absentCount = rec.absent !== undefined ? rec.absent : (rec.status === 'absent' ? 1 : 0);
+              const overtimeHours = rec.overtimeHours !== undefined ? rec.overtimeHours : (rec.otHours !== undefined ? rec.otHours : 0);
+              const rowKey = getRowKey(rec);
+              const baseVals = { present, weekOff, holidays, cl, sl, el, absent: absentCount, lwp, overtimeHours };
+              const pVal = getFieldVal(rec, rowKey, 'present', present);
+              const aVal = getFieldVal(rec, rowKey, 'absent', absentCount);
+              const hVal = getFieldVal(rec, rowKey, 'holidays', holidays);
+              const wVal = getFieldVal(rec, rowKey, 'weekOff', weekOff);
+              const clVal = getFieldVal(rec, rowKey, 'cl', cl);
+              const elVal = getFieldVal(rec, rowKey, 'el', el);
+              const slVal = getFieldVal(rec, rowKey, 'sl', sl);
+              const lwpVal = getFieldVal(rec, rowKey, 'lwp', lwp);
+              const otVal = getFieldVal(rec, rowKey, 'overtimeHours', overtimeHours);
+              const rowTotal =
+                (Number(pVal) || 0) +
+                (Number(hVal) || 0) +
+                (Number(wVal) || 0) +
+                (Number(clVal) || 0) +
+                (Number(elVal) || 0) +
+                (Number(slVal) || 0);
+
               return (
-                <tr key={rec.id || rec._id || `${rec.employeeId}-${rec.date}`} className={styles.row} onClick={() => onView(rec)}>
-                  <td>
+                <tr key={rowKey} className={styles.row}>
+                  <td className={styles.snCell}>{startIndex + idx + 1}</td>
+                  <td onClick={() => onView(rec)} style={{ cursor: 'pointer' }}>
                     <div className={styles.empCell}>
                       <div
                         className={styles.avatar}
@@ -268,45 +352,128 @@ function AttendanceTable({
                       </div>
                     </div>
                   </td>
-                  <td>
-                    <span style={{ fontWeight: 600, color: '#0f172a' }}>
-                      {rec.companyName || rec.clientName || '—'}
-                    </span>
-                  </td>
-                  <td>
-                    <span className={styles.presentBadge}>{present}</span>
-                  </td>
-                  <td>
-                    <span className={styles.weekOffText}>{weekOff}</span>
-                  </td>
-                  <td>
-                    <span className={styles.holidaysText}>{holidays}</span>
-                  </td>
-                  <td>
-                    <span className={styles.leaveVal} style={{ color: '#6d28d9' }}>{cl}</span>
-                  </td>
-                  <td>
-                    <span className={styles.leaveVal} style={{ color: '#0369a1' }}>{sl}</span>
-                  </td>
-                  <td>
-                    <span className={styles.leaveVal} style={{ color: '#0f766e' }}>{el}</span>
-                  </td>
-                  <td>
-                    <span className={styles.leaveVal} style={{ color: '#dc2626' }}>{lwp}</span>
-                  </td>
-                  <td>
-                    <span className={styles.totalPaidBadge}>
-                      {workingDays} Days
-                    </span>
-                  </td>
-                  <td
-                    className={styles.actionsCell}
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <AttendanceActionMenu
-                      record={rec}
-                      onAction={handleAction}
+                  <td className={styles.numCell}>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.5"
+                      className={styles.numInput}
+                      value={pVal}
+                      onChange={(e) => handleNumChange(rowKey, 'present', e.target.value)}
+                      aria-label="Present"
                     />
+                  </td>
+                  <td className={styles.numCell}>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.5"
+                      className={styles.numInput}
+                      value={aVal}
+                      onChange={(e) => handleNumChange(rowKey, 'absent', e.target.value)}
+                      aria-label="Absent"
+                    />
+                  </td>
+                  <td className={styles.numCell}>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.5"
+                      className={styles.numInput}
+                      value={hVal}
+                      onChange={(e) => handleNumChange(rowKey, 'holidays', e.target.value)}
+                      aria-label="Holidays"
+                    />
+                  </td>
+                  <td className={styles.numCell}>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.5"
+                      className={styles.numInput}
+                      value={wVal}
+                      onChange={(e) => handleNumChange(rowKey, 'weekOff', e.target.value)}
+                      aria-label="Week Off"
+                    />
+                  </td>
+                  <td className={styles.numCell}>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.5"
+                      className={styles.numInput}
+                      value={clVal}
+                      onChange={(e) => handleNumChange(rowKey, 'cl', e.target.value)}
+                      aria-label="Casual Leave"
+                    />
+                  </td>
+                  <td className={styles.numCell}>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.5"
+                      className={styles.numInput}
+                      value={elVal}
+                      onChange={(e) => handleNumChange(rowKey, 'el', e.target.value)}
+                      aria-label="Earned Leave"
+                    />
+                  </td>
+                  <td className={styles.numCell}>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.5"
+                      className={styles.numInput}
+                      value={slVal}
+                      onChange={(e) => handleNumChange(rowKey, 'sl', e.target.value)}
+                      aria-label="Sick Leave"
+                    />
+                  </td>
+                  <td className={styles.numCell}>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.5"
+                      className={styles.numInput}
+                      value={lwpVal}
+                      onChange={(e) => handleNumChange(rowKey, 'lwp', e.target.value)}
+                      aria-label="Leave Without Pay"
+                    />
+                  </td>
+                  <td className={styles.numCell}>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.5"
+                      className={styles.numInput}
+                      value={otVal}
+                      onChange={(e) => handleNumChange(rowKey, 'overtimeHours', e.target.value)}
+                      aria-label="Overtime Hours"
+                    />
+                  </td>
+                  <td className={styles.totalCell}>{rowTotal}</td>
+                  <td className={styles.actionsCell}>
+                    <div className={styles.circleActionGroup}>
+                      <button
+                        type="button"
+                        className={styles.saveCircleBtn}
+                        onClick={() => handleSaveRow(rec, rowKey, baseVals)}
+                        disabled={savingKey === rowKey}
+                        title="Save attendance"
+                        aria-label="Save attendance"
+                      >
+                        <Save size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.deleteCircleBtn}
+                        onClick={() => onDelete && onDelete(rec)}
+                        title="Delete attendance"
+                        aria-label="Delete attendance"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               );

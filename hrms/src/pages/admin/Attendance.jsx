@@ -30,11 +30,22 @@ const getLocalDateStr = () => {
   return `${year}-${month}-${day}`;
 };
 
+function formatPeriodBadge(monthVal, fallbackDate) {
+  const raw = monthVal || (fallbackDate ? fallbackDate.slice(0, 7) : '');
+  if (/^\d{4}-\d{2}$/.test(raw)) {
+    const [y, m] = raw.split('-').map(Number);
+    const d = new Date(y, (m || 1) - 1, 1);
+    if (!isNaN(d.getTime())) {
+      return `${d.toLocaleDateString('en-US', { month: 'short' }).toUpperCase()}-${y}`;
+    }
+  }
+  return raw || fallbackDate || 'this month';
+}
+
 function DeleteAttendanceConfirmModal({ isOpen, record, isDeleting, onClose, onConfirm, activeTab, selectedMonth }) {
   if (!isOpen || !record) return null;
 
-  const isMonthlyDelete = activeTab === 'overview' || Boolean(record.workingDays && record.workingDays > 1);
-  const monthDisplay = record.month || selectedMonth || (record.date ? record.date.slice(0, 7) : 'this month');
+  const periodDisplay = formatPeriodBadge(record.month || selectedMonth, record.date);
 
   return (
     <div
@@ -42,7 +53,7 @@ function DeleteAttendanceConfirmModal({ isOpen, record, isDeleting, onClose, onC
         position: 'fixed',
         inset: 0,
         background: 'rgba(15, 23, 42, 0.45)',
-        backdropFilter: 'blur(4px)',
+        backdropFilter: 'blur(3px)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -51,123 +62,47 @@ function DeleteAttendanceConfirmModal({ isOpen, record, isDeleting, onClose, onC
       }}
       role="dialog"
       aria-modal="true"
+      onClick={() => !isDeleting && onClose()}
     >
       <div
+        onClick={(e) => e.stopPropagation()}
         style={{
-          background: 'var(--surface, #ffffff)',
-          border: '1px solid var(--border, #e2e8f0)',
-          borderRadius: 'var(--radius-lg, 12px)',
-          boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1)',
+          background: '#ffffff',
+          border: '1px solid #e2e8f0',
+          borderRadius: 10,
+          boxShadow: '0 20px 25px -5px rgba(15, 23, 42, 0.16)',
           width: '100%',
-          maxWidth: 500,
+          maxWidth: 440,
           overflow: 'hidden',
         }}
       >
         <div
           style={{
+            padding: '22px 24px 18px',
             display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: '16px 20px',
-            borderBottom: '1px solid #fee2e2',
-            background: '#fff5f5',
+            flexDirection: 'column',
+            gap: 14,
+            fontSize: 14,
+            color: '#1e293b',
+            lineHeight: 1.5,
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div
-              style={{
-                width: 36,
-                height: 36,
-                borderRadius: 8,
-                background: '#fef2f2',
-                color: '#dc2626',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Trash2 size={18} />
+          <p style={{ margin: 0 }}>
+            You are about to delete attendance of this employee:
+          </p>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+            <div>
+              Employee Name: <strong style={{ color: '#0f172a' }}>{record.employeeName || record.employeeId}</strong>
             </div>
             <div>
-              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#991b1b' }}>
-                {isMonthlyDelete ? 'Delete Monthly Attendance' : 'Delete Attendance Record'}
-              </h3>
-              <p style={{ margin: '2px 0 0', fontSize: 11, color: '#b91c1c' }}>
-                {isMonthlyDelete ? 'Permanent removal of all daily records for this month' : 'Permanent removal from database'}
-              </p>
+              Period: <strong style={{ color: '#0f172a' }}>{periodDisplay}</strong>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isDeleting}
-            style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer', padding: 4, fontSize: 16 }}
-          >
-            ✕
-          </button>
-        </div>
 
-        <div style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {isMonthlyDelete ? (
-            <p style={{ margin: 0, fontSize: 13, color: 'var(--text-primary, #0f172a)', lineHeight: 1.5 }}>
-              Are you sure you want to permanently delete all attendance records for <strong>{record.employeeName}</strong> (<code>{record.employeeId}</code>) for <strong>{monthDisplay}</strong>?
-              <br />
-              <span style={{ color: '#b91c1c', fontWeight: 600, display: 'inline-block', marginTop: 4 }}>
-                This will delete all {record.workingDays || 30} individual daily attendance records of this month from the database.
-              </span>
-            </p>
-          ) : (
-            <p style={{ margin: 0, fontSize: 13, color: 'var(--text-primary, #0f172a)', lineHeight: 1.5 }}>
-              Are you sure you want to permanently delete the attendance record for <strong>{record.employeeName}</strong> (<code>{record.employeeId}</code>) on <strong>{record.date}</strong>?
-            </p>
-          )}
-
-          <div
-            style={{
-              background: '#f8fafc',
-              border: '1px solid #e2e8f0',
-              borderRadius: 6,
-              padding: '10px 12px',
-              fontSize: 12,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 4,
-            }}
-          >
-            <div><strong>Client / Site:</strong> {record.companyName || record.clientName} · {record.site || 'Main Site'}</div>
-            {isMonthlyDelete ? (
-              <>
-                <div><strong>Month / Year:</strong> {monthDisplay}</div>
-                <div><strong>Breakdown:</strong> Present: {record.present || 0}d · Off/Hol: {(Number(record.weekOff) || 0) + (Number(record.holidays) || 0)}d · Leaves: {(Number(record.cl) || 0) + (Number(record.sl) || 0) + (Number(record.el) || 0)}d</div>
-                <div><strong>Total Days:</strong> <strong>{record.workingDays || 30} Days</strong></div>
-              </>
-            ) : (
-              <>
-                <div><strong>Timing:</strong> In: {record.checkIn || '—'} | Out: {record.checkOut || '—'} ({record.workingHours || '—'})</div>
-                <div><strong>Current Status:</strong> <span style={{ textTransform: 'capitalize', fontWeight: 600 }}>{record.status}</span></div>
-              </>
-            )}
-          </div>
-
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              fontSize: 12,
-              color: '#dc2626',
-              background: '#fef2f2',
-              padding: '8px 10px',
-              borderRadius: 6,
-            }}
-          >
-            <AlertTriangle size={16} style={{ flexShrink: 0 }} />
-            <span>
-              {isMonthlyDelete
-                ? 'All daily records for this employee for this month will be permanently wiped.'
-                : 'This action is immediate and permanently removes this record from database.'}
-            </span>
-          </div>
+          <p style={{ margin: 0 }}>
+            Are you sure you want to delete?
+          </p>
         </div>
 
         <div
@@ -175,10 +110,9 @@ function DeleteAttendanceConfirmModal({ isOpen, record, isDeleting, onClose, onC
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'flex-end',
-            gap: 10,
-            padding: '14px 20px',
-            borderTop: '1px solid var(--border-light, #f1f5f9)',
-            background: 'var(--surface-alt, #f8fafc)',
+            gap: 14,
+            padding: '14px 24px 18px',
+            borderTop: '1px solid #e2e8f0',
           }}
         >
           <button
@@ -186,14 +120,14 @@ function DeleteAttendanceConfirmModal({ isOpen, record, isDeleting, onClose, onC
             onClick={onClose}
             disabled={isDeleting}
             style={{
-              padding: '8px 16px',
-              border: '1px solid #cbd5e1',
-              background: '#ffffff',
+              padding: '8px 12px',
+              border: 'none',
+              background: 'transparent',
               borderRadius: 6,
-              fontSize: 13,
+              fontSize: 13.5,
               fontWeight: 600,
-              cursor: 'pointer',
-              color: '#475569',
+              cursor: isDeleting ? 'not-allowed' : 'pointer',
+              color: '#64748b',
             }}
           >
             Cancel
@@ -206,19 +140,19 @@ function DeleteAttendanceConfirmModal({ isOpen, record, isDeleting, onClose, onC
               display: 'inline-flex',
               alignItems: 'center',
               gap: 6,
-              padding: '8px 18px',
+              padding: '9px 18px',
               border: 'none',
-              background: '#dc2626',
-              color: '#ffffff',
+              background: '#f3c68f',
+              color: '#0f172a',
               borderRadius: 6,
-              fontSize: 13,
+              fontSize: 13.5,
               fontWeight: 600,
               cursor: isDeleting ? 'not-allowed' : 'pointer',
               opacity: isDeleting ? 0.7 : 1,
             }}
           >
-            {isDeleting ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
-            <span>{isDeleting ? 'Deleting...' : 'Delete Permanently'}</span>
+            {isDeleting && <Loader2 size={14} className="animate-spin" />}
+            <span>{isDeleting ? 'Deleting...' : 'Yes, Delete'}</span>
           </button>
         </div>
       </div>
@@ -355,6 +289,7 @@ function Attendance() {
   const [showImportModal, setShowImportModal] = useState(false);
   const [toast, setToast] = useState(null);
   const [optionsOpen, setOptionsOpen] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const optionsRef = useRef(null);
 
   useEffect(() => {
@@ -369,6 +304,18 @@ function Attendance() {
 
   const showToast = (message, type = 'success') => {
     setToast({ message, type });
+  };
+
+  const handleManualRefresh = async () => {
+    if (isRefreshing) return;
+    setIsRefreshing(true);
+    const minSpin = new Promise((resolve) => setTimeout(resolve, 700));
+    try {
+      await Promise.all([fetchRecords(), minSpin]);
+      showToast('Attendance records refreshed.', 'info');
+    } finally {
+      setIsRefreshing(false);
+    }
   };
 
   // Fetch Master Clients & Employees
@@ -680,7 +627,8 @@ function Attendance() {
         const clCount = Number(r.cl) || 0;
         const slCount = Number(r.sl) || 0;
         const elCount = Number(r.el) || 0;
-        const lwpCount = Number(r.lwp) || (r.status === 'absent' && !clCount && !slCount && !elCount ? 1 : 0);
+        const absentCount = r.absent !== undefined ? Number(r.absent) || 0 : (r.status === 'absent' ? 1 : 0);
+        const lwpCount = Number(r.lwp) || 0;
 
         if (!empMap.has(key)) {
           empMap.set(key, {
@@ -691,6 +639,7 @@ function Attendance() {
             cl: clCount,
             sl: slCount,
             el: elCount,
+            absent: absentCount,
             lwp: lwpCount,
             _totalDaysCount: 1,
             _hasSummary: (r.present && Number(r.present) > 1) || (r.workingDays && Number(r.workingDays) > 1),
@@ -706,6 +655,7 @@ function Attendance() {
               cl: Number(r.cl) || 0,
               sl: Number(r.sl) || 0,
               el: Number(r.el) || 0,
+              absent: Number(r.absent) || 0,
               lwp: Number(r.lwp) || 0,
               workingDays: Number(r.workingDays) || 30,
               _hasSummary: true,
@@ -717,6 +667,7 @@ function Attendance() {
             acc.cl += clCount;
             acc.sl += slCount;
             acc.el += elCount;
+            acc.absent += absentCount;
             acc.lwp += lwpCount;
             acc._totalDaysCount += 1;
             acc.workingDays = acc._totalDaysCount;
@@ -839,7 +790,9 @@ function Attendance() {
         cl,
         sl,
         el,
+        absent: Number(formData.absent) || 0,
         lwp,
+        overtimeHours: Number(formData.overtimeHours ?? formData.otHours ?? 0) || 0,
         totalPaidDays,
         workingDays,
         clientName: formData.clientName || formData.companyName || 'RR Security',
@@ -1087,108 +1040,67 @@ function Attendance() {
               </h1>
             </div>
             <p className={styles.pageSubtitle}>
-              {activeTab === 'corrections'
-                ? 'Review and approve or reject employee attendance correction requests.'
-                : 'View and manage overview, daily, weekly, and monthly employee attendance records.'}
+              Capture total days present, absent, leaves, week offs, and holidays directly for the month without tracking time punches.
             </p>
           </div>
 
-          <div className={styles.optionsWrap} ref={optionsRef}>
+          <div className={styles.headerActions}>
             <button
               type="button"
-              className={styles.optionsBtn}
-              onClick={() => setOptionsOpen((prev) => !prev)}
+              className={styles.refreshIconBtn}
+              onClick={handleManualRefresh}
+              disabled={isRefreshing}
+              title="Refresh"
+              aria-label="Refresh"
             >
-              <span>Options</span>
-              <ChevronDown size={15} />
+              <RefreshCw size={16} className={isRefreshing ? styles.spinIcon : ''} />
             </button>
 
-            {optionsOpen && (
-              <div className={styles.optionsMenu}>
-                {!isFromRequestsHub && canAdd('attendance') && (
-                  <button
-                    type="button"
-                    className={styles.optionsMenuItem}
-                    onClick={() => {
-                      setOptionsOpen(false);
-                      setShowImportModal(true);
-                    }}
-                  >
-                    <UploadCloud size={15} />
-                    <span>Import Records</span>
-                  </button>
-                )}
-                {canExport('attendance') && (
-                  <button
-                    type="button"
-                    className={styles.optionsMenuItem}
-                    onClick={() => {
-                      setOptionsOpen(false);
-                      setShowExportModal(true);
-                    }}
-                  >
-                    <Download size={15} />
-                    <span>Export Report</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className={styles.optionsMenuItem}
-                  onClick={() => {
-                    setOptionsOpen(false);
-                    fetchRecords();
-                  }}
-                >
-                  <RefreshCw size={15} />
-                  <span>Refresh</span>
-                </button>
-              </div>
-            )}
+            <div className={styles.optionsWrap} ref={optionsRef}>
+              <button
+                type="button"
+                className={styles.optionsBtn}
+                onClick={() => setOptionsOpen((prev) => !prev)}
+              >
+                <span>Options</span>
+                <ChevronDown size={15} />
+              </button>
+
+              {optionsOpen && (
+                <div className={styles.optionsMenu}>
+                  {!isFromRequestsHub && canAdd('attendance') && (
+                    <button
+                      type="button"
+                      className={styles.optionsMenuItem}
+                      onClick={() => {
+                        setOptionsOpen(false);
+                        setShowImportModal(true);
+                      }}
+                    >
+                      <UploadCloud size={15} />
+                      <span>Upload</span>
+                    </button>
+                  )}
+                  {canExport('attendance') && (
+                    <button
+                      type="button"
+                      className={styles.optionsMenuItem}
+                      onClick={() => {
+                        setOptionsOpen(false);
+                        setShowExportModal(true);
+                      }}
+                    >
+                      <Download size={15} />
+                      <span>Download</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
-        {/* Tabs Navigation (hidden when opened directly from Request Hub card) */}
-        {!isFromRequestsHub && (
-          <div className={styles.tabsRow}>
-          <button
-            type="button"
-            className={`${styles.tabBtn} ${activeTab === 'overview' ? styles.activeTab : ''}`}
-            onClick={() => handleTabChange('overview')}
-          >
-            <LayoutDashboard size={15} />
-            <span>Overview</span>
-          </button>
-
-          <button
-            type="button"
-            className={`${styles.tabBtn} ${activeTab === 'daily' ? styles.activeTab : ''}`}
-            onClick={() => handleTabChange('daily')}
-          >
-            <Clock size={15} />
-            <span>Daily</span>
-          </button>
-
-          <button
-            type="button"
-            className={`${styles.tabBtn} ${activeTab === 'weekly' ? styles.activeTab : ''}`}
-            onClick={() => handleTabChange('weekly')}
-          >
-            <CalendarDays size={15} />
-            <span>Weekly</span>
-          </button>
-
-          <button
-            type="button"
-            className={`${styles.tabBtn} ${activeTab === 'monthly' ? styles.activeTab : ''}`}
-            onClick={() => handleTabChange('monthly')}
-          >
-            <CalendarRange size={15} />
-            <span>Monthly</span>
-          </button>
-          </div>
-        )}
-
-        {/* TAB CONTENT: OVERVIEW / DAILY / WEEKLY / MONTHLY */}
+        {/* MONTHLY MANUAL ATTENDANCE CONTENT */}
         <div className={styles.tabContent}>
             {/* Unified Filter Bar with Integrated Timeframe Selector */}
             <AttendanceFilters
@@ -1220,8 +1132,10 @@ function Attendance() {
               records={paginatedRecords}
               activeTab={activeTab}
               isLoading={isLoading}
+              startIndex={(currentPage - 1) * pageSize}
               onView={(rec) => setViewDrawerRecord(rec)}
               onEdit={(rec) => setEditModalRecord(rec)}
+              onInlineSave={handleEditRecordSubmit}
               onDelete={(rec) => handleDeleteRecord(rec)}
               onReview={(rec) => {
                 const matchedReq = corrections.find((c) => c.attendanceId === rec.id || c.employeeId === rec.employeeId);
@@ -1279,6 +1193,10 @@ function Attendance() {
           onClose={() => setShowExportModal(false)}
           onExport={handleExport}
           currentDate={selectedDate}
+          currentMonth={selectedMonth}
+          records={records}
+          clients={clientsList}
+          activeCompanyName={activeCompany?.companyName || activeCompany?.name || 'RR Security'}
         />
 
         <AttendanceImportModal

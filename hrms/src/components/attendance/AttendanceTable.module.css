@@ -1,18 +1,17 @@
 .tableWrap {
   overflow-x: auto;
   overflow-y: visible;
-  min-height: 280px;
-  padding-bottom: 70px;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
   background: #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
 }
 
 .table {
   width: 100%;
   border-collapse: collapse;
   background: #ffffff;
-  font-size: 13px;
+  font-size: 13.5px;
 }
 
 .table thead tr {
@@ -20,30 +19,23 @@
 }
 
 .table th {
-  padding: 10px 12px;
-  font-size: 11.5px;
-  font-weight: 700;
-  color: #475569;
+  padding: 9px 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #384250;
   text-transform: uppercase;
   letter-spacing: 0.03em;
   text-align: left;
-  border-bottom: 1px solid #cbd5e1;
-  border-right: 1px solid #e2e8f0;
+  border-bottom: 1px solid #e2e8f0;
   white-space: nowrap;
 }
 
 .table td {
-  padding: 9px 12px;
-  border-bottom: 1px solid #e2e8f0;
-  border-right: 1px solid #e2e8f0;
+  padding: 6px 8px;
+  border-bottom: 1px solid #f1f5f9;
   vertical-align: middle;
   color: #0f172a;
   font-size: 14px;
-}
-
-.table th:last-child,
-.table td:last-child {
-  border-right: none;
 }
 
 .table tbody tr:last-child td {
@@ -60,13 +52,129 @@
 }
 
 .actionsCol {
-  width: 110px;
+  width: 240px;
+  min-width: 220px;
   text-align: center !important;
+  padding-right: 16px !important;
 }
 
 .actionsCell {
+  width: 240px;
+  min-width: 220px;
   text-align: center;
   white-space: nowrap;
+  padding: 6px 16px 6px 10px !important;
+}
+
+.snCol {
+  width: 44px;
+  text-align: center !important;
+}
+
+.snCell {
+  width: 44px;
+  text-align: center;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.numHead {
+  text-align: center !important;
+  width: 62px;
+  min-width: 60px;
+  max-width: 66px;
+  padding-left: 3px !important;
+  padding-right: 3px !important;
+}
+
+.numCell {
+  text-align: center;
+  width: 62px;
+  max-width: 66px;
+  padding: 5px 3px !important;
+}
+
+.numInput {
+  width: 54px;
+  height: 30px;
+  padding: 0 8px;
+  text-align: right;
+  border: 1px solid #d1d5db;
+  border-radius: 5px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: #0f172a;
+  background: #ffffff;
+  outline: none;
+  font-family: inherit;
+  transition: border-color 0.15s ease;
+  -moz-appearance: textfield;
+}
+
+.numInput::-webkit-outer-spin-button,
+.numInput::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.numInput:focus {
+  border-color: #b84a39;
+  box-shadow: 0 0 0 2px rgba(184, 74, 57, 0.12);
+}
+
+.totalCell {
+  text-align: center;
+  font-size: 14px;
+  font-weight: 700;
+  color: #0f172a;
+  min-width: 66px;
+  padding-left: 10px !important;
+}
+
+.circleActionGroup {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.saveCircleBtn,
+.deleteCircleBtn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: none;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.12s ease;
+}
+
+.saveCircleBtn {
+  background: #14b8a6;
+}
+
+.saveCircleBtn:hover:not(:disabled) {
+  background: #0d9488;
+  transform: scale(1.05);
+}
+
+.saveCircleBtn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.deleteCircleBtn {
+  background: #f43f5e;
+}
+
+.deleteCircleBtn:hover {
+  background: #e11d48;
+  transform: scale(1.05);
 }
 
 /* Employee cell */
@@ -74,17 +182,18 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 210px;
 }
 
 .avatar {
-  width: 34px;
-  height: 34px;
+  width: 40px;
+  height: 40px;
   border-radius: var(--radius-full);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 600;
   color: #fff;
   flex-shrink: 0;
 }
@@ -97,14 +206,11 @@
 }
 
 .empId {
-  display: inline-block;
-  margin-top: 3px;
-  font-size: 12.5px;
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
   font-weight: 600;
-  color: #1e293b;
-  background: #f1f5f9;
-  padding: 1px 6px;
-  border-radius: 4px;
+  color: #4d5868;
 }
 
 .dateText {
