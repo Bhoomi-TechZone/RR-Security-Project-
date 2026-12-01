@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   Search,
-  RotateCcw,
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
@@ -420,7 +419,7 @@ function AttendanceFilters({
           )}
         </div>
 
-        {/* Employee Dropdown + Search + Reset */}
+        {/* Joined Employee Dropdown + View Button */}
         <div className={styles.searchGroup}>
           <select
             className={styles.empSelect}
@@ -436,24 +435,14 @@ function AttendanceFilters({
             ))}
           </select>
 
-          <div className={styles.searchWrap}>
-            <Search size={14} className={styles.searchIcon} />
-            <input
-              className={styles.search}
-              placeholder="Search name or ID..."
-              value={filters.search || ''}
-              onChange={(e) => handleChange('search', e.target.value)}
-            />
-          </div>
-
           <button
             type="button"
-            className={styles.resetBtn}
-            onClick={onReset}
-            title="Reset all filters"
+            className={styles.viewBtn}
+            onClick={() => handleChange('employeeId', filters.employeeId || '')}
+            title="View filtered attendance"
           >
-            <RotateCcw size={14} />
-            <span>Reset</span>
+            <Search size={14} />
+            <span>View</span>
           </button>
         </div>
       </div>

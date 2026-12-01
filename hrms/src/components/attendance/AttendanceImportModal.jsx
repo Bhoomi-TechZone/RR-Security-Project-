@@ -57,13 +57,19 @@ function AttendanceImportModal({
   const currentYear = new Date().getFullYear();
   const currentMonthName = new Intl.DateTimeFormat('en-US', { month: 'long' }).format(new Date());
 
-  const [targetMonth, setTargetMonth] = useState(defaultMonth);
+  const [targetMonth] = useState(defaultMonth);
   const [defaultDate, setDefaultDate] = useState(currentDate || todayDate);
   const [file, setFile] = useState(null);
   const [parsedRows, setParsedRows] = useState([]);
   const [parseError, setParseError] = useState('');
-  const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef(null);
+
+  const formatPeriodDisplay = (ym) => {
+    if (!ym || !/^\d{4}-\d{2}$/.test(ym)) return ym || '—';
+    const [y, m] = ym.split('-').map(Number);
+    const d = new Date(y, (m || 1) - 1, 1);
+    return `${d.toLocaleDateString('en-US', { month: 'short' }).toUpperCase()}-${y}`;
+  };
 
   // Normalize any date format to YYYY-MM-DD
   const normalizeDate = (val) => {
@@ -426,29 +432,6 @@ function AttendanceImportModal({
     readFile(selected);
   };
 
-  const handleDragOver = (e) => {
-    e.preventDefault();
-    setIsDragging(true);
-  };
-
-  const handleDragLeave = () => {
-    setIsDragging(false);
-  };
-
-  const handleDrop = (e) => {
-    e.preventDefault();
-    setIsDragging(false);
-    const dropped = e.dataTransfer.files?.[0];
-    if (dropped) {
-      const name = dropped.name.toLowerCase();
-      if (!name.endsWith('.xlsx') && !name.endsWith('.xls') && !name.endsWith('.csv')) {
-        setParseError('Please drop a valid .xlsx, .xls, or .csv file.');
-        return;
-      }
-      readFile(dropped);
-    }
-  };
-
   const handleClearFile = () => {
     setFile(null);
     setParsedRows([]);
@@ -472,204 +455,166 @@ function AttendanceImportModal({
 
   return (
     <div className={styles.overlay} role="dialog" aria-modal="true" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className={styles.modal}>
-        {/* Header */}
+      <div className={`${styles.modal} ${parsedRows.length > 0 ? styles.modalWide : ''}`}>
+        {/* Minimal Close Header matching Upload UI */}
         <div className={styles.header}>
-          <div className={styles.headerLeft}>
-            <div className={styles.headerIcon}>
-              <UploadCloud size={22} />
-            </div>
-            <div>
-              <h3 className={styles.title}>Import Attendance Records</h3>
-              <p className={styles.sub}>
-                Upload monthly or daily attendance from Excel (.xlsx/.xls) or CSV
-              </p>
-            </div>
-          </div>
-          <button className={styles.closeBtn} onClick={onClose} aria-label="Close modal">
+          <button type="button" className={styles.closeBtn} onClick={onClose} aria-label="Close modal">
             <X size={18} />
           </button>
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className={styles.body}>
-          {/* Target Period Controls */}
-          <div className={styles.configGrid}>
-            <div className={styles.formGroup}>
-              <label className={styles.label}>
-                <FileSpreadsheet size={15} color="#2563eb" />
-                Target Month *
-              </label>
-              <input
-                type="month"
-                className={styles.input}
-                value={targetMonth}
-                onChange={(e) => setTargetMonth(e.target.value)}
-                required
-              />
+        <form onSubmit={handleSubmit} className={styles.formWrap}>
+          <div className={styles.body}>
+            {/* Row 1: Period */}
+            <div className={styles.formRow}>
+              <label className={styles.rowLabel}>Period</label>
+              <div className={styles.periodValue}>{formatPeriodDisplay(targetMonth)}</div>
             </div>
-            <div className={styles.formGroup}>
-              <label className={styles.label}>
-                <CheckCircle size={15} color="#16a34a" />
+
+            {/* Row 2: Default Record Date */}
+            <div className={styles.formRow}>
+              <label htmlFor="import-default-date" className={styles.rowLabel}>
                 Default Record Date
               </label>
               <input
+                id="import-default-date"
                 type="date"
                 className={styles.input}
                 value={defaultDate}
                 onChange={(e) => setDefaultDate(e.target.value)}
               />
             </div>
-          </div>
 
-          {/* Sample Template Download Options */}
-          <div className={styles.templateDownloadCard}>
-            <div className={styles.templateInfo}>
-              <FileText size={20} style={{ flexShrink: 0 }} />
-              <div>
-                <div style={{ fontWeight: 700, fontSize: 13, color: '#166534' }}>
-                  Download Sample Format
-                </div>
-                <div style={{ fontSize: 12, color: '#15803d' }}>
-                  Download sample attendance template file in Excel or CSV format
-                </div>
+            {/* Row 3: Select File */}
+            <div className={styles.formRow}>
+              <label className={styles.rowLabel}>Select File</label>
+              <div className={styles.filePickerWrap}>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  style={{ display: 'none' }}
+                  onChange={handleFileChange}
+                />
+                <button
+                  type="button"
+                  className={styles.chooseFileBtn}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  Choose File
+                </button>
+                <span className={styles.chosenFileName} title={file ? file.name : 'No file chosen'}>
+                  {file ? file.name : 'No file chosen'}
+                </span>
+                {file && (
+                  <button
+                    type="button"
+                    className={styles.inlineClearBtn}
+                    onClick={handleClearFile}
+                    title="Remove file"
+                    aria-label="Remove file"
+                  >
+                    <X size={14} />
+                  </button>
+                )}
               </div>
             </div>
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', flexShrink: 0 }}>
-              <button
-                type="button"
-                className={styles.downloadBtn}
-                onClick={handleDownloadExcelSample}
-                title="Download Excel Template (.xlsx)"
-              >
-                <Download size={14} />
-                Download Excel (.xlsx)
-              </button>
-              <button
-                type="button"
-                className={styles.downloadBtn}
-                onClick={handleDownloadCsvSample}
-                title="Download CSV Template (.csv)"
-              >
-                <Download size={14} />
-                Download CSV (.csv)
-              </button>
-            </div>
-          </div>
 
-          {/* File Upload Dropzone */}
-          {!file ? (
-            <div
-              className={`${styles.dropzone} ${isDragging ? styles.dropzoneActive : ''}`}
-              onDragOver={handleDragOver}
-              onDragLeave={handleDragLeave}
-              onDrop={handleDrop}
-              onClick={() => fileInputRef.current?.click()}
-            >
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".xlsx,.xls,.csv"
-                style={{ display: 'none' }}
-                onChange={handleFileChange}
-              />
-              <UploadCloud className={styles.dropzoneIcon} />
-              <div className={styles.dropzoneTitle}>Click to upload or drag & drop Excel / CSV file</div>
-              <div className={styles.dropzoneDesc}>
-                Supports Microsoft Excel (.xlsx, .xls) and CSV (.csv) formats
+            {/* Sample Format Links Row */}
+            <div className={styles.formRow}>
+              <span />
+              <div className={styles.templateLinksRow}>
+                <button
+                  type="button"
+                  className={styles.templateLinkBtn}
+                  onClick={handleDownloadExcelSample}
+                >
+                  <Download size={14} />
+                  <span>Download Excel (.xlsx)</span>
+                </button>
+                <button
+                  type="button"
+                  className={styles.templateLinkBtn}
+                  onClick={handleDownloadCsvSample}
+                >
+                  <Download size={14} />
+                  <span>Download CSV (.csv)</span>
+                </button>
               </div>
             </div>
-          ) : (
-            <div className={styles.fileActiveBar}>
-              <div className={styles.fileDetails}>
-                <FileSpreadsheet size={22} color="#2563eb" />
-                <div>
-                  <div className={styles.fileName}>{file.name}</div>
-                  <div className={styles.fileMeta}>
-                    {(file.size / 1024).toFixed(1)} KB &bull; {parsedRows.length} employee records parsed
+
+            {/* Error Banner */}
+            {parseError && (
+              <div className={styles.errorBanner} role="alert">
+                <AlertTriangle size={18} />
+                <span>{parseError}</span>
+              </div>
+            )}
+
+            {/* Preview Table with Explicit Requested Columns */}
+            {parsedRows.length > 0 && (
+              <div className={styles.previewContainer}>
+                <div className={styles.previewHeader}>
+                  <span className={styles.previewTitle}>
+                    Parsed Records Preview ({parsedRows.length} Employees)
+                  </span>
+                  <div className={styles.previewBadges}>
+                    <span className={styles.badgeSuccess}>
+                      ✓ Ready ({parsedRows.length})
+                    </span>
                   </div>
                 </div>
-              </div>
-              <button
-                type="button"
-                className={styles.clearFileBtn}
-                onClick={handleClearFile}
-              >
-                Remove File
-              </button>
-            </div>
-          )}
 
-          {/* Error Banner */}
-          {parseError && (
-            <div className={styles.errorBanner} role="alert">
-              <AlertTriangle size={18} />
-              <span>{parseError}</span>
-            </div>
-          )}
-
-          {/* Preview Table with Explicit Requested Columns */}
-          {parsedRows.length > 0 && (
-            <div className={styles.previewContainer}>
-              <div className={styles.previewHeader}>
-                <span className={styles.previewTitle}>
-                  Parsed Records Preview ({parsedRows.length} Employees)
-                </span>
-                <div className={styles.previewBadges}>
-                  <span className={styles.badgeSuccess}>
-                    ✓ Ready to Import ({parsedRows.length})
-                  </span>
+                <div className={styles.tableWrap}>
+                  <table className={styles.previewTable}>
+                    <thead>
+                      <tr>
+                        <th>#</th>
+                        <th>EMPID</th>
+                        <th>EMPLOYEE NAME</th>
+                        <th>FATHER NAME</th>
+                        <th>MONTH</th>
+                        <th>YEAR</th>
+                        <th style={{ color: '#16a34a' }}>PRESENT</th>
+                        <th style={{ color: '#2563eb' }}>WEEK OFF</th>
+                        <th style={{ color: '#d97706' }}>HOLIDAYS</th>
+                        <th style={{ color: '#7c3aed' }} title="Casual Leave">CL</th>
+                        <th style={{ color: '#0284c7' }} title="Sick Leave">SL</th>
+                        <th style={{ color: '#0d9488' }} title="Earn Leave">EL</th>
+                        <th style={{ color: '#dc2626' }} title="Leave Without Pay">LWP</th>
+                        <th style={{ fontWeight: 700 }}>WORKING DAYS</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {parsedRows.map((row, idx) => (
+                        <tr key={row.id || idx}>
+                          <td style={{ color: '#94a3b8' }}>{idx + 1}</td>
+                          <td style={{ fontWeight: 700, color: '#0f172a' }}>{row.employeeId}</td>
+                          <td style={{ fontWeight: 600 }}>{row.employeeName}</td>
+                          <td>{row.fatherName || '—'}</td>
+                          <td>{row.month || '—'}</td>
+                          <td>{row.year || '—'}</td>
+                          <td style={{ fontWeight: 600, color: '#15803d' }}>{row.present}</td>
+                          <td style={{ color: '#1d4ed8' }}>{row.weekOff}</td>
+                          <td style={{ color: '#b45309' }}>{row.holidays}</td>
+                          <td style={{ color: '#6d28d9', fontWeight: 600 }}>{row.cl}</td>
+                          <td style={{ color: '#0369a1', fontWeight: 600 }}>{row.sl}</td>
+                          <td style={{ color: '#0f766e', fontWeight: 600 }}>{row.el}</td>
+                          <td style={{ color: '#dc2626', fontWeight: 600 }}>{row.lwp}</td>
+                          <td>
+                            <span className={styles.badgePaidDays}>
+                              {row.workingDays || row.totalPaidDays} Days
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               </div>
-
-              <div className={styles.tableWrap}>
-                <table className={styles.previewTable}>
-                  <thead>
-                    <tr>
-                      <th>#</th>
-                      <th>EMPID</th>
-                      <th>EMPLOYEE NAME</th>
-                      <th>FATHER NAME</th>
-                      <th>MONTH</th>
-                      <th>YEAR</th>
-                      <th style={{ color: '#16a34a' }}>PRESENT</th>
-                      <th style={{ color: '#2563eb' }}>WEEK OFF</th>
-                      <th style={{ color: '#d97706' }}>HOLIDAYS</th>
-                      <th style={{ color: '#7c3aed' }} title="Casual Leave">CL</th>
-                      <th style={{ color: '#0284c7' }} title="Sick Leave">SL</th>
-                      <th style={{ color: '#0d9488' }} title="Earn Leave">EL</th>
-                      <th style={{ color: '#dc2626' }} title="Leave Without Pay">LWP</th>
-                      <th style={{ fontWeight: 700 }}>WORKING DAYS</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {parsedRows.map((row, idx) => (
-                      <tr key={row.id || idx}>
-                        <td style={{ color: '#94a3b8' }}>{idx + 1}</td>
-                        <td style={{ fontWeight: 700, color: '#0f172a' }}>{row.employeeId}</td>
-                        <td style={{ fontWeight: 600 }}>{row.employeeName}</td>
-                        <td>{row.fatherName || '—'}</td>
-                        <td>{row.month || '—'}</td>
-                        <td>{row.year || '—'}</td>
-                        <td style={{ fontWeight: 600, color: '#15803d' }}>{row.present}</td>
-                        <td style={{ color: '#1d4ed8' }}>{row.weekOff}</td>
-                        <td style={{ color: '#b45309' }}>{row.holidays}</td>
-                        <td style={{ color: '#6d28d9', fontWeight: 600 }}>{row.cl}</td>
-                        <td style={{ color: '#0369a1', fontWeight: 600 }}>{row.sl}</td>
-                        <td style={{ color: '#0f766e', fontWeight: 600 }}>{row.el}</td>
-                        <td style={{ color: '#dc2626', fontWeight: 600 }}>{row.lwp}</td>
-                        <td>
-                          <span className={styles.badgePaidDays}>
-                            {row.workingDays || row.totalPaidDays} Days
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
+            )}
+          </div>
 
           {/* Footer Navigation */}
           <footer className={styles.footer}>
@@ -678,15 +623,15 @@ function AttendanceImportModal({
               className={styles.cancelBtn}
               onClick={onClose}
             >
-              Cancel
+              Close
             </button>
             <button
               type="submit"
               className={styles.importBtn}
               disabled={parsedRows.length === 0}
             >
-              <UploadCloud size={16} />
-              Import {parsedRows.length > 0 ? `${parsedRows.length} Records` : 'Attendance'}
+              <UploadCloud size={15} />
+              <span>Upload</span>
             </button>
           </footer>
         </form>

@@ -1,14 +1,14 @@
 .overlay {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.65);
-  backdrop-filter: blur(4px);
+  background: rgba(15, 23, 42, 0.5);
+  backdrop-filter: blur(3px);
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: 1000;
   padding: 16px;
-  animation: fadeIn 0.2s ease-out;
+  animation: fadeIn 0.18s ease-out;
 }
 
 @keyframes fadeIn {
@@ -20,59 +20,32 @@
   background: #ffffff;
   border-radius: 10px;
   width: 100%;
-  max-width: 960px;
+  max-width: 500px;
   max-height: 90vh;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 20px 25px -5px rgba(15, 23, 42, 0.16);
+  box-shadow: 0 20px 25px -5px rgba(15, 23, 42, 0.18);
   overflow: hidden;
-  border: 1px solid #cbd5e1;
+  border: 1px solid #e2e8f0;
+  transition: max-width 0.2s ease;
+}
+
+.modalWide {
+  max-width: 860px;
 }
 
 .header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 16px 22px;
-  border-bottom: 1px solid #e2e8f0;
-  background: #f8fafc;
-}
-
-.headerLeft {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.headerIcon {
-  width: 38px;
-  height: 38px;
-  border-radius: 8px;
-  background: #fff5f3;
-  border: 1px solid #f5c2b9;
-  color: #b84a39;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.title {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 700;
-  color: #0f172a;
-}
-
-.sub {
-  margin: 2px 0 0;
-  font-size: 13px;
-  color: #64748b;
+  justify-content: flex-end;
+  padding: 14px 18px 4px;
+  background: #ffffff;
 }
 
 .closeBtn {
   background: transparent;
   border: none;
-  color: #94a3b8;
+  color: #64748b;
   cursor: pointer;
   padding: 6px;
   border-radius: 6px;
@@ -84,46 +57,41 @@
 
 .closeBtn:hover {
   background: #f1f5f9;
-  color: #334155;
+  color: #0f172a;
+}
+
+.formWrap {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  overflow: hidden;
 }
 
 .body {
-  padding: 20px 24px;
+  padding: 8px 24px 20px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 20px;
-}
-
-.configGrid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
   gap: 16px;
-  background: #f8fafc;
-  padding: 16px;
-  border-radius: 10px;
-  border: 1px solid #e2e8f0;
 }
 
-@media (max-width: 640px) {
-  .configGrid {
-    grid-template-columns: 1fr;
-  }
-}
-
-.formGroup {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.label {
-  font-size: 13px;
-  font-weight: 600;
-  color: #334155;
-  display: flex;
+.formRow {
+  display: grid;
+  grid-template-columns: 155px 1fr;
   align-items: center;
-  gap: 6px;
+  gap: 16px;
+}
+
+.rowLabel {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: #334155;
+}
+
+.periodValue {
+  font-size: 14px;
+  font-weight: 700;
+  color: #0f172a;
 }
 
 .input {
@@ -131,142 +99,105 @@
   padding: 0 12px;
   border: 1px solid #cbd5e1;
   border-radius: 6px;
-  font-size: 13px;
+  font-size: 13.5px;
   color: #0f172a;
   background: #ffffff;
   outline: none;
+  font-family: inherit;
+  width: 100%;
+  box-sizing: border-box;
   transition: border-color 0.15s ease;
 }
 
 .input:focus {
   border-color: #b84a39;
-  box-shadow: 0 0 0 3px rgba(184, 74, 57, 0.1);
 }
 
-.templateDownloadCard {
+.filePickerWrap {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 12px 16px;
-  background: #f0fdf4;
-  border: 1px solid #bbf7d0;
-  border-radius: 8px;
+  height: 38px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #ffffff;
 }
 
-.templateInfo {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: #166534;
+.chooseFileBtn {
+  height: 100%;
+  padding: 0 14px;
+  border: none;
+  border-right: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #1e293b;
   font-size: 13px;
   font-weight: 500;
-}
-
-.downloadBtn {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  background: #ffffff;
-  border: 1px solid #86efac;
-  border-radius: 6px;
-  color: #15803d;
-  font-size: 12px;
-  font-weight: 600;
+  font-family: inherit;
   cursor: pointer;
-  transition: all 0.15s ease;
+  white-space: nowrap;
+  transition: background 0.15s ease;
 }
 
-.downloadBtn:hover {
-  background: #dcfce7;
+.chooseFileBtn:hover {
+  background: #f8fafc;
 }
 
-.dropzone {
-  border: 1.5px dashed #cbd5e1;
-  border-radius: 8px;
-  padding: 24px;
-  display: flex;
-  flex-direction: column;
+.chosenFileName {
+  flex: 1;
+  padding: 0 12px;
+  font-size: 13px;
+  color: #334155;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inlineClearBtn {
+  height: 100%;
+  padding: 0 10px;
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  cursor: pointer;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  text-align: center;
-  cursor: pointer;
-  background: #f8fafc;
-  transition: all 0.2s ease;
-  position: relative;
 }
 
-.dropzone:hover, .dropzoneActive {
-  border-color: #b84a39;
-  background: #fff5f3;
+.inlineClearBtn:hover {
+  color: #dc2626;
 }
 
-.dropzoneIcon {
-  width: 44px;
-  height: 44px;
-  color: #b84a39;
-  margin-bottom: 10px;
-}
-
-.dropzoneTitle {
-  font-size: 14px;
-  font-weight: 600;
-  color: #1e293b;
-  margin-bottom: 4px;
-}
-
-.dropzoneDesc {
-  font-size: 12px;
-  color: #64748b;
-}
-
-.fileActiveBar {
+.templateLinksRow {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 12px 16px;
-  background: #fff5f3;
-  border: 1px solid #f5c2b9;
-  border-radius: 6px;
+  gap: 14px;
+  flex-wrap: wrap;
 }
 
-.fileDetails {
-  display: flex;
+.templateLinkBtn {
+  display: inline-flex;
   align-items: center;
-  gap: 12px;
-}
-
-.fileName {
-  font-size: 13.5px;
-  font-weight: 600;
-  color: #9f3c2d;
-}
-
-.fileMeta {
-  font-size: 12px;
+  gap: 5px;
+  padding: 0;
+  border: none;
+  background: transparent;
   color: #b84a39;
-}
-
-.clearFileBtn {
-  background: #ffffff;
-  border: 1px solid #cbd5e1;
-  padding: 5px 10px;
-  border-radius: 6px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
-  color: #ef4444;
+  font-family: inherit;
   cursor: pointer;
 }
 
-.clearFileBtn:hover {
-  background: #fee2e2;
-  border-color: #fca5a5;
+.templateLinkBtn:hover {
+  text-decoration: underline;
 }
 
 .previewContainer {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  margin-top: 4px;
 }
 
 .previewHeader {
@@ -276,7 +207,7 @@
 }
 
 .previewTitle {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 700;
   color: #0f172a;
 }
@@ -336,40 +267,6 @@
   background: #f8fafc;
 }
 
-.statusTag {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: 4px;
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: capitalize;
-}
-
-.statusPresent {
-  background: #dcfce7;
-  color: #166534;
-}
-
-.statusAbsent {
-  background: #fee2e2;
-  color: #991b1b;
-}
-
-.statusHalfDay {
-  background: #e0f2fe;
-  color: #075985;
-}
-
-.statusLeave {
-  background: #f3e8ff;
-  color: #6b21a8;
-}
-
-.statusLate {
-  background: #fef3c7;
-  color: #92400e;
-}
-
 .badgePaidDays {
   display: inline-block;
   background: #ecfdf5;
@@ -385,28 +282,26 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 10px;
-  padding: 14px 22px;
+  gap: 14px;
+  padding: 14px 24px 18px;
   border-top: 1px solid #e2e8f0;
-  background: #f8fafc;
+  background: #ffffff;
 }
 
 .cancelBtn {
-  height: 36px;
-  padding: 0 16px;
-  border: 1px solid #cbd5e1;
-  background: #ffffff;
-  color: #475569;
+  padding: 8px 12px;
+  border: none;
+  background: transparent;
+  color: #c94a38;
   border-radius: 6px;
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 600;
+  font-family: inherit;
   cursor: pointer;
-  transition: all 0.15s ease;
 }
 
 .cancelBtn:hover {
-  background: #f1f5f9;
-  border-color: #94a3b8;
+  background: #fff5f3;
 }
 
 .importBtn {
@@ -415,22 +310,23 @@
   align-items: center;
   gap: 7px;
   padding: 0 18px;
-  background: #b84a39;
+  background: #c94a38;
   color: #ffffff;
   border: none;
   border-radius: 6px;
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 600;
+  font-family: inherit;
   cursor: pointer;
   transition: background 0.15s ease;
 }
 
 .importBtn:hover:not(:disabled) {
-  background: #9f3c2d;
+  background: #b84a39;
 }
 
 .importBtn:disabled {
-  opacity: 0.5;
+  opacity: 0.65;
   cursor: not-allowed;
 }
 
@@ -439,9 +335,16 @@
   border: 1px solid #fecaca;
   color: #991b1b;
   padding: 10px 14px;
-  border-radius: 8px;
+  border-radius: 6px;
   font-size: 13px;
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+@media (max-width: 520px) {
+  .formRow {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
 }
