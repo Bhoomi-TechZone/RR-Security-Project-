@@ -1,13 +1,12 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useLocation, useSearchParams, Link } from 'react-router-dom';
-import { Download, UploadCloud, Loader2, RefreshCw, ClipboardCheck, ChevronDown } from 'lucide-react';
+import { Download, UploadCloud, Loader2, RefreshCw, ClipboardCheck, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import AdminLayout from '../../components/layout/AdminLayout';
 import AttendanceFilters from '../../components/attendance/AttendanceFilters';
 import AttendanceTable from '../../components/attendance/AttendanceTable';
 import AttendanceExportModal from '../../components/attendance/AttendanceExportModal';
 import AttendanceImportModal from '../../components/attendance/AttendanceImportModal';
-import Pagination from '../../components/common/Pagination';
 import Toast from '../../components/common/Toast';
 import RequestBackButton from '../../components/common/RequestBackButton';
 
@@ -831,16 +830,50 @@ function Attendance() {
             />
 
             {/* Pagination */}
-            {!isLoading && filteredRecords.length > 0 && (
-              <Pagination
-                currentPage={currentPage}
-                totalItems={filteredRecords.length}
-                itemsPerPage={pageSize}
-                onPageChange={setCurrentPage}
-                label="attendance records"
-                alwaysShow
-              />
-            )}
+            {!isLoading && filteredRecords.length > 0 && (() => {
+              const startIdx = (currentPage - 1) * pageSize + 1;
+              const endIdx = Math.min(currentPage * pageSize, filteredRecords.length);
+              return (
+                <div className={styles.paginationBar}>
+                  <div className={styles.paginationInfo}>
+                    Showing <span className={styles.paginationHighlight}>{startIdx}</span>–
+                    <span className={styles.paginationHighlight}>{endIdx}</span> of{' '}
+                    <span className={styles.paginationHighlight}>{filteredRecords.length}</span> attendance records
+                  </div>
+                  <div className={styles.paginationRow}>
+                    <button
+                      type="button"
+                      className={styles.pageCircleBtn}
+                      disabled={currentPage <= 1}
+                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                      aria-label="Previous page"
+                    >
+                      <ChevronLeft size={14} />
+                    </button>
+                    {Array.from({ length: totalPages }, (_, i) => i + 1).map((num) => (
+                      <button
+                        key={num}
+                        type="button"
+                        className={`${styles.pageNumBtn} ${currentPage === num ? styles.pageNumActive : ''}`}
+                        onClick={() => setCurrentPage(num)}
+                      >
+                        {num}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      className={styles.pageCircleBtn}
+                      disabled={currentPage >= totalPages}
+                      onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                      aria-label="Next page"
+                    >
+                      <ChevronRight size={14} />
+                    </button>
+                  </div>
+                  <div className={styles.paginationSpacer} aria-hidden="true" />
+                </div>
+              );
+            })()}
           </div>
 
         {/* Modals */}

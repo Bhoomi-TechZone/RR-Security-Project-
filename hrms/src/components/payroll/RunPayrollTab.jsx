@@ -55,7 +55,7 @@ const FAQ_ITEMS = [
   },
   {
     q: 'Can I process payroll for specific clients, departments, or employees?',
-    a: 'Yes. Keep All Employees turned OFF and choose Single Employee, Clients, Departments, or Designations to filter only matching records, then click Start.'
+    a: 'Yes. Keep All Employees turned OFF and choose Clients, Locations, Designations, Departments, or Employee to filter only matching records, then click Start.'
   },
   {
     q: 'What happens when a payroll period is closed?',
@@ -80,10 +80,11 @@ const FAQ_ITEMS = [
 ];
 
 const SCOPE_MODES = [
-  { key: 'employee', label: 'Single Employee' },
   { key: 'client', label: 'Clients' },
+  { key: 'location', label: 'Locations' },
+  { key: 'designation', label: 'Designations' },
   { key: 'department', label: 'Departments' },
-  { key: 'designation', label: 'Designations' }
+  { key: 'employee', label: 'Employee' }
 ];
 
 export default function RunPayrollTab({
@@ -103,7 +104,7 @@ export default function RunPayrollTab({
   const periodsStorageKey = `novaspark_payroll_periods_${companyId || 'default'}`;
 
   const [allEmployees, setAllEmployees] = useState(false);
-  const [activeScopeMode, setActiveScopeMode] = useState(null); // 'employee' | 'client' | 'department' | 'designation' | null
+  const [activeScopeMode, setActiveScopeMode] = useState(null); // 'client' | 'location' | 'designation' | 'department' | 'employee' | null
   const [selectedValues, setSelectedValues] = useState([]);
   const [selectedDisplayLabel, setSelectedDisplayLabel] = useState('');
   const [scopeModalMode, setScopeModalMode] = useState(null);
@@ -163,6 +164,19 @@ export default function RunPayrollTab({
     }
   };
 
+  // Map employee IDs to their location so payroll records without location field still match
+  const employeeLocationMap = useMemo(() => {
+    const map = new Map();
+    (employees || []).forEach((e) => {
+      const loc = e.location || e.workLocation || e.siteLocation || e.site || e.branch;
+      if (!loc) return;
+      [e.employeeId, e.empId, e.employeeCode, e.id, e._id].forEach((k) => {
+        if (k) map.set(String(k), loc);
+      });
+    });
+    return map;
+  }, [employees]);
+
   // Resolve options list for open scope modal
   const scopeOptions = useMemo(() => {
     const mode = scopeModalMode || activeScopeMode;
@@ -187,6 +201,21 @@ export default function RunPayrollTab({
       (clientsList || []).forEach((c) => c?.name && names.add(c.name));
       (records || []).forEach((r) => r?.clientName && names.add(r.clientName));
       return Array.from(names)
+        .filter((n) => !q || n.toLowerCase().includes(q))
+        .map((n) => ({ value: n, label: n }));
+    }
+    if (mode === 'location') {
+      const locs = new Set();
+      (employees || []).forEach((e) => {
+        const loc = e?.location || e?.workLocation || e?.siteLocation || e?.site || e?.branch;
+        if (loc) locs.add(loc);
+      });
+      (records || []).forEach((r) => {
+        const loc = r?.location || r?.workLocation || r?.siteLocation || r?.site;
+        if (loc) locs.add(loc);
+      });
+      return Array.from(locs)
+        .sort((a, b) => a.localeCompare(b))
         .filter((n) => !q || n.toLowerCase().includes(q))
         .map((n) => ({ value: n, label: n }));
     }
@@ -221,6 +250,11 @@ export default function RunPayrollTab({
       if (activeScopeMode === 'client') {
         return selectedValues.includes(rec.clientName);
       }
+      if (activeScopeMode === 'location') {
+        const empKey = String(rec.employeeId || rec.empId || rec.employeeCode || rec.id || rec._id || '');
+        const loc = rec.location || rec.workLocation || rec.siteLocation || rec.site || employeeLocationMap.get(empKey) || '';
+        return selectedValues.includes(loc);
+      }
       if (activeScopeMode === 'department') {
         return selectedValues.includes(rec.department);
       }
@@ -229,7 +263,7 @@ export default function RunPayrollTab({
       }
       return false;
     });
-  }, [records, allEmployees, activeScopeMode, selectedValues]);
+  }, [records, allEmployees, activeScopeMode, selectedValues, employeeLocationMap]);
 
   // Read / sync selected period metadata (status & reporting) from New Month Create store
   const selectedPeriodMeta = useMemo(() => {
@@ -937,7 +971,7 @@ export default function RunPayrollTab({
         </div>
       </div>
 
-      {/* Scope Selection Modal (Select Employee / Clients / Departments / Designations) */}
+      {/* Scope Selection Modal (Select Clients / Locations / Designations / Departments / Employee) */}
       {scopeModalMode && (
         <div className={styles.modalOverlay} onClick={() => setScopeModalMode(null)}>
           <div className={styles.scopeModalCard} onClick={(e) => e.stopPropagation()}>
