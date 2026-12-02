@@ -73,15 +73,20 @@ function UserHeader({ onToggleSidebar, onLogout }) {
       if (path.includes('/fnf-initiate') || path.includes('/separation-initiate') || path.includes('/fnf/initiate')) {
         return 'Payroll Management / Separation / Initiate Separation';
       }
-      if (location.search.includes('tab=structure')) return 'Payroll Management / Salary Structure';
+      if (location.search.includes('tab=run-payroll')) return 'Payroll Management / Run Payroll';
+      if (location.search.includes('tab=recalculation')) return 'Payroll Management / Recalculation';
+      if (location.search.includes('tab=hold-salary')) return 'Payroll Management / Hold Salary';
+      if (location.search.includes('tab=structure')) return 'System / Organization Setup / Salary Structure';
       if (location.search.includes('tab=rate-revision')) return 'Payroll Management / Rate Revision';
       if (location.search.includes('tab=arrears')) return 'Payroll Management / Arrears';
-      if (location.search.includes('tab=slips')) return 'Payroll Management / Salary Slips';
-      if (location.search.includes('tab=statutory')) return 'Payroll Management / Statutory Reports';
+      if (location.search.includes('tab=slips')) return 'Workforce / Employees / Salary Slips';
+      if (location.search.includes('tab=statutory') && location.search.includes('statutoryTab=pf')) return 'Management / Reports / PF Statutory Return';
+      if (location.search.includes('tab=statutory') && location.search.includes('statutoryTab=esi')) return 'Management / Reports / ESI Statutory Return';
+      if (location.search.includes('tab=statutory')) return 'Management / Reports / Statutory Reports';
       if (location.search.includes('tab=fnf')) return 'Payroll Management / Separation';
       if (location.search.includes('tab=gratuity')) return 'Payroll Management / Gratuity Management';
       if (location.search.includes('tab=bonus')) return 'Payroll Management / Bonus Management';
-      return 'Payroll Management / Payroll Processing';
+      return 'Payroll Management / New Month Create';
     }
     if (path.startsWith('/user/leave')) return 'Management / Leave';
     if (path.startsWith('/user/inventory')) {

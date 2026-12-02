@@ -151,12 +151,12 @@ const USER_NAV_GROUPS = [
         moduleKey: 'payroll',
         hasDropdown: true,
         subItems: [
-          { path: '/user/payroll', name: 'Payroll Processing' },
-          { path: '/user/payroll?tab=structure', name: 'Salary Structure' },
-          { path: '/user/payroll?tab=rate-revision', name: 'Rate Revision' },
+          { path: '/user/payroll', name: 'New Month Create' },
+          { path: '/user/payroll?tab=run-payroll', name: 'Run Payroll' },
+          { path: '/user/payroll?tab=recalculation', name: 'Recalculation' },
+          { path: '/user/payroll?tab=hold-salary', name: 'Hold Salary' },
           { path: '/user/payroll?tab=arrears', name: 'Arrears' },
-          { path: '/user/payroll?tab=slips', name: 'Salary Slips' },
-          { path: '/user/payroll?tab=statutory', name: 'Statutory Reports' },
+          { path: '/user/payroll?tab=rate-revision', name: 'Rate Revision' },
           { path: '/user/payroll?tab=gratuity', name: 'Gratuity Management' },
           { path: '/user/payroll?tab=bonus', name: 'Bonus Management' },
         ]
@@ -356,6 +356,15 @@ function UserSidebar({ isCollapsed, isDrawerOpen, setIsDrawerOpen, onLogout }) {
     location.pathname.startsWith('/user/payroll/pending-exits') ||
     location.pathname.startsWith('/user/payroll/finalized-exits');
 
+  const isStatutoryRoute =
+    location.pathname === '/user/payroll' && location.search.includes('tab=statutory');
+
+  const isSlipsRoute =
+    location.pathname === '/user/payroll' && location.search.includes('tab=slips');
+
+  const isStructureRoute =
+    location.pathname === '/user/payroll' && location.search.includes('tab=structure');
+
   // Dropdown states for multi-item accordions
   const [openDropdowns, setOpenDropdowns] = useState(() => ({
     '/user/recruitment': location.pathname.startsWith('/user/recruitment'),
@@ -364,7 +373,7 @@ function UserSidebar({ isCollapsed, isDrawerOpen, setIsDrawerOpen, onLogout }) {
     '/user/hr-management': location.pathname.startsWith('/user/hr-management') || location.pathname.startsWith('/user/employees/transfer') || location.pathname.startsWith('/user/letter-management') || location.pathname.startsWith('/user/letters') || location.pathname.startsWith('/user/greetings') || (location.pathname.startsWith('/user/notifications') && location.search.includes('tab=announcements')),
     '/user/attendance': location.pathname.startsWith('/user/attendance') || location.pathname.startsWith('/user/biometric-attendance') || location.pathname.startsWith('/user/daily-punches') || location.pathname.startsWith('/user/correction-requests'),
     '/user/shifts': location.pathname.startsWith('/user/shifts'),
-    '/user/payroll': location.pathname.startsWith('/user/payroll') && !isSeparationRoute,
+    '/user/payroll': location.pathname.startsWith('/user/payroll') && !isSeparationRoute && !isStatutoryRoute && !isSlipsRoute && !isStructureRoute,
     '/user/payroll-setup': location.pathname.startsWith('/user/payroll-setup'),
     '/user/statutory-setup': location.pathname.startsWith('/user/statutory-setup'),
     '/user/reimbursements': location.pathname.startsWith('/user/reimbursements'),
@@ -382,7 +391,7 @@ function UserSidebar({ isCollapsed, isDrawerOpen, setIsDrawerOpen, onLogout }) {
   // Auto-expand active route's accordion when path changes
   useEffect(() => {
     Object.keys(openDropdowns).forEach((key) => {
-      if (key === '/user/payroll' && isSeparationRoute) return;
+      if (key === '/user/payroll' && (isSeparationRoute || isStatutoryRoute || isSlipsRoute || isStructureRoute)) return;
       if (
         (key === '/user/hr-management' && (
           location.pathname.startsWith('/user/hr-management') ||
@@ -545,7 +554,11 @@ function UserSidebar({ isCollapsed, isDrawerOpen, setIsDrawerOpen, onLogout }) {
                 {group.items.map((item, itemIdx) => {
                   const Icon = item.icon;
                   const isDropdownActive = item.path === '/user/payroll'
-                    ? ((location.pathname === item.path || location.pathname.startsWith(item.path + '/')) && !isSeparationRoute)
+                    ? ((location.pathname === item.path || location.pathname.startsWith(item.path + '/')) && !isSeparationRoute && !isStatutoryRoute && !isSlipsRoute && !isStructureRoute)
+                    : item.path === '/user/company-setup'
+                    ? (location.pathname.startsWith('/user/company-setup') || isStructureRoute)
+                    : item.path === '/user/reports'
+                    ? (location.pathname === item.path || location.pathname.startsWith(item.path + '/') || isStatutoryRoute)
                     : item.path === '/user/hr-management'
                     ? (
                         location.pathname.startsWith('/user/hr-management') ||
@@ -665,6 +678,7 @@ function UserSidebar({ isCollapsed, isDrawerOpen, setIsDrawerOpen, onLogout }) {
                                  (item.path === '/user/recruitment' && location.pathname.startsWith('/user/recruitment')) || 
                                  (item.path === '/user/onboarding' && location.pathname.startsWith('/user/onboarding')) || 
                                  (item.path === '/user/employees' && (
+                                   isSlipsRoute ||
                                    location.pathname === '/user/employees' ||
                                    location.pathname.startsWith('/user/employees/add') ||
                                    (location.pathname.startsWith('/user/employees/') && !location.pathname.startsWith('/user/employees/transfer'))

@@ -16,6 +16,7 @@
   width: 100%;
   max-width: 580px;
   height: 100vh;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
   box-shadow: -4px 0 24px rgba(0, 0, 0, 0.15);
@@ -181,4 +182,32 @@
 
 .primaryBtn:hover {
   background: #4338ca;
+}
+
+@media (max-width: 580px) {
+  .header,
+  .body,
+  .footer {
+    padding: 14px 16px;
+  }
+
+  .body {
+    gap: 16px;
+  }
+
+  .infoGrid {
+    grid-template-columns: 1fr;
+    padding: 12px;
+  }
+
+  .footer {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .secondaryBtn,
+  .primaryBtn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
 }

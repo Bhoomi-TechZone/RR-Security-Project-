@@ -276,15 +276,20 @@ function AdminHeader({ onToggleSidebar, onLogout }) {
       if (path.includes('/fnf-initiate') || path.includes('/separation-initiate') || path.includes('/fnf/initiate')) {
         return 'Payroll / Separation / Initiate Separation';
       }
-      if (location.search.includes('tab=structure')) return 'Payroll / Salary Structure';
+      if (location.search.includes('tab=run-payroll')) return 'Payroll / Run Payroll';
+      if (location.search.includes('tab=recalculation')) return 'Payroll / Recalculation';
+      if (location.search.includes('tab=hold-salary')) return 'Payroll / Hold Salary';
+      if (location.search.includes('tab=structure')) return 'System / Organization Setup / Salary Structure';
       if (location.search.includes('tab=rate-revision')) return 'Payroll / Rate Revision';
       if (location.search.includes('tab=arrears')) return 'Payroll / Arrears';
-      if (location.search.includes('tab=slips')) return 'Payroll / Salary Slips';
-      if (location.search.includes('tab=statutory')) return 'Payroll / Statutory Reports';
+      if (location.search.includes('tab=slips')) return 'Workforce / Employees / Salary Slips';
+      if (location.search.includes('tab=statutory') && location.search.includes('statutoryTab=pf')) return 'Management / Reports / PF Statutory Return';
+      if (location.search.includes('tab=statutory') && location.search.includes('statutoryTab=esi')) return 'Management / Reports / ESI Statutory Return';
+      if (location.search.includes('tab=statutory')) return 'Management / Reports / Statutory Reports';
       if (location.search.includes('tab=fnf')) return 'Payroll / Separation';
       if (location.search.includes('tab=gratuity')) return 'Payroll / Gratuity Management';
       if (location.search.includes('tab=bonus')) return 'Payroll / Bonus Management';
-      return 'Payroll / Payroll Processing';
+      return 'Payroll / New Month Create';
     }
     if (path.startsWith('/admin/loans')) return 'Payroll / Loans';
     if (path.startsWith('/admin/overtime')) return 'Payroll / Overtime';

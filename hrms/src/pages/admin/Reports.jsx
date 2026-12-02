@@ -1,5 +1,5 @@
 import React, { useMemo, useState, useEffect, useCallback } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowRight,
@@ -27,10 +27,11 @@ import Toast from '../../components/common/Toast';
 import { useCompany } from '../../context/CompanyContext';
 import { reportService } from '../../services/reportService';
 import employeeService from '../../services/employeeService';
+import payrollService from '../../services/payrollService';
 import statutoryService from '../../services/statutoryService';
 import { masterService } from '../../services/masterService';
 import { generateReportPdf } from '../../utils/pdfExportUtil';
-import { generateReportExcel } from '../../utils/excelExportUtil';
+import { generateReportExcel, downloadEsiReturnExcel } from '../../utils/excelExportUtil';
 import { downloadElementAsPdf } from '../../utils/domPdfExportUtil';
 import { downloadEmployeeProfile } from '../../utils/employeeProfileExport';
 import { downloadFnfSettlementPdf } from '../../utils/fnfSettlementExport';
@@ -234,7 +235,7 @@ import { downloadPfForm10Pdf } from '../../utils/pfForm10Export';
 import PfForm12AReportView from '../../components/reports/PfForm12AReportView';
 import { downloadPfForm12APdf } from '../../utils/pfForm12AExport';
 import PfEcrReportView from '../../components/reports/PfEcrReportView';
-import { downloadPfEcrExcel } from '../../utils/pfEcrExport';
+import { downloadPfEcrExcel, downloadPfEcrTxt } from '../../utils/pfEcrExport';
 import PfEmployeeWiseReportView from '../../components/reports/PfEmployeeWiseReportView';
 import { downloadPfEmployeeWiseExcel } from '../../utils/pfEmployeeWiseExport';
 import PfLocationWiseReportView from '../../components/reports/PfLocationWiseReportView';
@@ -243,6 +244,7 @@ import PfSummaryReportView from '../../components/reports/PfSummaryReportView';
 import { downloadPfSummaryReportPdf } from '../../utils/pfSummaryReportExport';
 import PfForm2ReportView from '../../components/reports/PfForm2ReportView';
 import { downloadPfForm2Pdf } from '../../utils/pfForm2Export';
+import StatutoryReports from '../../components/payroll/StatutoryReports';
 import styles from './Reports.module.css';
 
 const PAGE_SIZE = 10;
@@ -910,6 +912,18 @@ const reportMeta = {
     filters: ['company', 'department', 'employee'],
     placeholder: 'Search employee by name, ID, UAN...'
   },
+  'pf-statutory-return': {
+    title: 'PF Statutory Return',
+    description: 'Monthly EPFO contribution return, breakdown & export.',
+    filters: ['month', 'company', 'department', 'employee'],
+    placeholder: 'Search employee by name, ID, UAN, PF number...'
+  },
+  'esi-statutory-return': {
+    title: 'ESI Statutory Return',
+    description: 'Monthly ESIC contribution return, breakdown & export.',
+    filters: ['month', 'company', 'department', 'employee'],
+    placeholder: 'Search insured employee by name, ID, ESI IP number...'
+  },
   'esi-form-7': {
     title: 'ESI - Form 7 - Half Yearly Report (Option 1)',
     description: 'FORM 7 [REGULATION - 32, APPENDIX - F] Statutory Register of Employees & Half-Yearly Return of ESI Contributions.',
@@ -1149,6 +1163,14 @@ const ALL_REPORTS_CATALOG = [
     targetTab: 'pf-form-2-revised',
     formats: ['pdf']
   },
+  {
+    id: 'pf-statutory-return',
+    title: 'PF Statutory Return',
+    desc: 'Monthly EPFO contribution return, breakdown & export.',
+    category: 'pf',
+    targetTab: 'pf-statutory-return',
+    formats: ['excel', 'pdf']
+  },
 
   // --- ESI Reports ---
   {
@@ -1178,7 +1200,7 @@ const ALL_REPORTS_CATALOG = [
   {
     id: 'esi-form-1',
     title: 'ESI Form 1 Declaration Form',
-    desc: 'Declaration form for registering new insured employees and Temporary Identity Card (TIC).',
+    desc: 'New insured employee declaration & Temporary ID (TIC).',
     category: 'esi',
     targetTab: 'esi-form-1',
     formats: ['pdf', 'excel', 'csv']
@@ -1186,7 +1208,7 @@ const ALL_REPORTS_CATALOG = [
   {
     id: 'esi-summary-employee',
     title: 'ESI Summry Employee Wise',
-    desc: 'Employee-wise statutory ESI gross wages, 0.75% deductions, exempted wages and contribution summary.',
+    desc: 'Employee-wise ESI wages, 0.75% deduction & summary.',
     category: 'esi',
     targetTab: 'esi-summary-employee-pdf',
     formats: ['pdf', 'excel', 'csv']
@@ -1194,7 +1216,7 @@ const ALL_REPORTS_CATALOG = [
   {
     id: 'esi-summary-location',
     title: 'ESI Summry Location Wise',
-    desc: 'Location-wise distribution of ESI contributions and wages summary (PDF & Excel).',
+    desc: 'Branch and site-wise ESI wages & contribution summary.',
     category: 'esi',
     targetTab: 'esi-summary-location',
     formats: ['pdf', 'excel', 'csv']
@@ -1216,9 +1238,17 @@ const ALL_REPORTS_CATALOG = [
     formats: ['pdf', 'excel', 'csv']
   },
   {
+    id: 'esi-statutory-return',
+    title: 'ESI Statutory Return',
+    desc: 'Monthly ESIC contribution return, breakdown & export.',
+    category: 'esi',
+    targetTab: 'esi-statutory-return',
+    formats: ['excel', 'pdf']
+  },
+  {
     id: 'form-11-accident-book',
     title: 'Form 11 Accident Book',
-    desc: 'Register of notices of accidents and workplace injury (Regulation 66).',
+    desc: 'Workplace injury & accident notice register (Reg. 66).',
     category: 'esi',
     targetTab: 'form-11-accident-book',
     formats: ['pdf', 'excel', 'csv']
@@ -2434,6 +2464,7 @@ function ReportBody({
   setPayrollOptions: propSetPayrollOptions,
   statutoryConfig = null,
   onSaveOptionsToDatabase = null,
+  onOpenExportModal = null,
 }) {
   const companyCtx = typeof useCompany === 'function' ? useCompany() : null;
   const activeCompany = passedCompany || companyCtx?.activeCompany || null;
@@ -3154,6 +3185,36 @@ function ReportBody({
     if (activeReport === 'employee-events' || activeReport === 'employee-events-report') {
       return <EmployeeEventsTable rows={paginatedRows} />;
     }
+    if (activeReport === 'pf-statutory-return') {
+      return (
+        <StatutoryReports
+          pfRecords={filteredRows}
+          esiRecords={[]}
+          selectedMonth={filters.month}
+          monthLabel={reportData?.period?.monthLabel || filters.month}
+          companies={filterOptions?.clients || []}
+          departments={filterOptions?.departments || []}
+          statutoryScope="pf"
+          embeddedInReports={true}
+          onOpenDownloadModal={() => onOpenExportModal?.()}
+        />
+      );
+    }
+    if (activeReport === 'esi-statutory-return') {
+      return (
+        <StatutoryReports
+          pfRecords={[]}
+          esiRecords={filteredRows}
+          selectedMonth={filters.month}
+          monthLabel={reportData?.period?.monthLabel || filters.month}
+          companies={filterOptions?.clients || []}
+          departments={filterOptions?.departments || []}
+          statutoryScope="esi"
+          embeddedInReports={true}
+          onOpenDownloadModal={() => onOpenExportModal?.()}
+        />
+      );
+    }
     return null;
   };
 
@@ -3683,6 +3744,8 @@ function ReportBody({
             activeReport !== 'esi-form-7' &&
             activeReport !== 'form-7-esi' &&
             activeReport !== 'form-7' &&
+            activeReport !== 'pf-statutory-return' &&
+            activeReport !== 'esi-statutory-return' &&
             totalItems > PAGE_SIZE && (
             <Pagination
               currentPage={currentPage}
@@ -3767,6 +3830,14 @@ export const getReportFormats = (reportId) => {
 
   if (reportId === 'bank-transfer-letter') {
     return ['PDF', 'Excel', 'Word'];
+  }
+
+  if (reportId === 'pf-statutory-return') {
+    return ['PDF', 'Excel', 'PF Return (ECR)'];
+  }
+
+  if (reportId === 'esi-statutory-return') {
+    return ['PDF', 'Excel', 'ESI Return'];
   }
 
   if (['pf-challan', 'epf-challan', 'pf-form-3a', 'form-3a', 'employment-card-form-xiv', 'employment-card'].includes(reportId)) {
@@ -3904,6 +3975,20 @@ export async function triggerReportExport({
 
     if (!records.length && !isForm11AccidentBookReport && !isPfChallanReport && !isPfForm3AReport && !isPfForm5Report && !isPfForm6AReport && !isPfForm10Report && !isPfForm12AReport && !isPfEcrReport && !isPfEmployeeWiseReport && !isPfLocationWiseReport && !isPfSummaryReport && !isPfForm2Report) {
       if (typeof onExportSuccess === "function") onExportSuccess('No records available to export.');
+      if (typeof onClose === "function") onClose();
+      return;
+    }
+
+    if (selectedReport === 'pf-statutory-return' && (format === 'PF Return (ECR)' || format === 'TXT')) {
+      downloadPfEcrTxt(reportData);
+      if (typeof onExportSuccess === "function") onExportSuccess('✓ PF Return (ECR) (.txt) downloaded successfully.');
+      if (typeof onClose === "function") onClose();
+      return;
+    }
+
+    if (selectedReport === 'esi-statutory-return' && format === 'ESI Return') {
+      downloadEsiReturnExcel(reportData);
+      if (typeof onExportSuccess === "function") onExportSuccess('✓ ESI Return (.xlsx) downloaded successfully.');
       if (typeof onClose === "function") onClose();
       return;
     }
@@ -5166,6 +5251,18 @@ function ExportReportModal({
                     <option value="PDF">Consolidated PF Summary Report PDF (.pdf)</option>
                   ) : isPfForm2Report ? (
                     <option value="PDF">Statutory PF Form 2 (Revised) PDF Document (.pdf)</option>
+                  ) : selectedReport === 'pf-statutory-return' ? (
+                    <>
+                      <option value="PDF">Printable PDF Report (.pdf)</option>
+                      <option value="Excel">Excel Spreadsheet (.xlsx)</option>
+                      <option value="PF Return (ECR)">PF Return (ECR) Text File (.txt)</option>
+                    </>
+                  ) : selectedReport === 'esi-statutory-return' ? (
+                    <>
+                      <option value="PDF">Printable PDF Report (.pdf)</option>
+                      <option value="Excel">Excel Spreadsheet (.xlsx)</option>
+                      <option value="ESI Return">ESI Return Portal Excel (.xlsx)</option>
+                    </>
                   ) : (
                     <>
                       <option value="PDF">Printable PDF / Official Register (.pdf)</option>
@@ -5197,6 +5294,8 @@ function ExportReportModal({
    ========================================================= */
 function Reports() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const panelPrefix = location.pathname.startsWith('/user') ? '/user' : '/admin';
   const { activeCompany, activeCompanyId } = useCompany();
   const [downloadingFormat, setDownloadingFormat] = useState(null);
 
@@ -5508,6 +5607,8 @@ function Reports() {
     'pf-form-2-revised',
     'form-2-revised',
     'pf-form-2',
+    'pf-statutory-return',
+    'esi-statutory-return',
     'wages-register-form-xvii',
     'form-xvii',
     'wages-register',
@@ -5523,13 +5624,17 @@ function Reports() {
   ];
   const initialActive = tabParam && (validReportTypes.includes(tabParam) || Boolean(reportMeta[tabParam])) ? tabParam : null;
 
+  const categoryParam = searchParams.get('category');
+  const validCategories = REPORT_CATEGORIES.map((c) => c.id);
+  const initialCategory = categoryParam && validCategories.includes(categoryParam) ? categoryParam : 'all';
+
   const [activeReport, setActiveReport] = useState(initialActive);
   const [searchTerm, setSearchTerm] = useState('');
   const [toastMessage, setToastMessage] = useState(null);
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [explorerCategory, setExplorerCategory] = useState('all');
+  const [explorerCategory, setExplorerCategory] = useState(initialCategory);
   const [catalogSearch, setCatalogSearch] = useState('');
 
   // Dynamic API state
@@ -5620,9 +5725,13 @@ function Reports() {
     status: 'All Statuses',
   });
 
-  // Sync activeReport state with URL
+  // Sync activeReport & category state with URL
   useEffect(() => {
     const currentTab = searchParams.get('tab') || searchParams.get('type');
+    const currentCategory = searchParams.get('category');
+    if (currentCategory && REPORT_CATEGORIES.some((c) => c.id === currentCategory)) {
+      setExplorerCategory(currentCategory);
+    }
     if (currentTab && (validReportTypes.includes(currentTab) || Boolean(reportMeta[currentTab]))) {
       setActiveReport((prev) => {
         if (prev !== currentTab) {
@@ -5946,6 +6055,131 @@ function Reports() {
         data = await reportService.getFormILeaveReport(targetCompId, filters);
       } else if (activeReport === 'leave' || activeReport === 'form-xxv-register-of-leave') {
         data = await reportService.getRegisterOfLeaveReport(targetCompId, filters);
+      } else if (activeReport === 'pf-statutory-return' || activeReport === 'esi-statutory-return') {
+        const monthKey = filters.month || getCurrentMonthStr();
+        const [payrollRes, empList] = await Promise.all([
+          payrollService.getPayrollRecords(targetCompId, monthKey).catch(() => ({ records: [] })),
+          employeeService.getEmployees(targetCompId).catch(() => [])
+        ]);
+
+        const empMap = new Map();
+        (Array.isArray(empList) ? empList : []).forEach((e) => {
+          const eid = String(e.employeeId || e.employeeCode || e._id || e.id || '').trim().toLowerCase();
+          if (eid) empMap.set(eid, e);
+        });
+
+        const rawPayroll = payrollRes?.records || payrollRes?.data || [];
+        const filteredPayroll = rawPayroll.filter((r) => {
+          const empInfo = empMap.get(String(r.employeeId || r.employeeCode || '').trim().toLowerCase()) || {};
+          if (filters.company && filters.company !== 'All Companies' && filters.company !== 'All Clients') {
+            const targetComp = filters.company.trim().toLowerCase();
+            const rComp = String(r.clientName || empInfo.clientName || r.companyName || '').trim().toLowerCase();
+            if (rComp !== targetComp && !rComp.includes(targetComp) && !targetComp.includes(rComp)) return false;
+          }
+          if (filters.site && filters.site !== 'All Sites') {
+            const targetSite = filters.site.trim().toLowerCase();
+            const rSite = String(r.site || r.siteLocation || empInfo.site || empInfo.siteLocation || r.location || '').trim().toLowerCase();
+            if (rSite !== targetSite && !rSite.includes(targetSite) && !targetSite.includes(rSite)) return false;
+          }
+          if (filters.employee && filters.employee !== 'All Employees') {
+            const targetEmp = filters.employee.trim().toLowerCase();
+            const empName = String(r.employeeName || r.name || empInfo.name || '').trim().toLowerCase();
+            const empId = String(r.employeeId || r.employeeCode || '').trim().toLowerCase();
+            if (!targetEmp.includes(empName) && !targetEmp.includes(empId) && empName !== targetEmp && empId !== targetEmp) return false;
+          }
+          return true;
+        });
+
+        const [yrStr, moStr] = monthKey.split('-');
+        const periodDate = yrStr && moStr ? new Date(parseInt(yrStr, 10), parseInt(moStr, 10) - 1, 1) : new Date();
+        const daysInSelectedMonth = !Number.isNaN(periodDate.getTime())
+          ? new Date(periodDate.getFullYear(), periodDate.getMonth() + 1, 0).getDate()
+          : 30;
+        const computedMonthLabel = Number.isNaN(periodDate.getTime())
+          ? monthKey
+          : periodDate.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+
+        if (activeReport === 'pf-statutory-return') {
+          const pfRows = filteredPayroll
+            .filter((r) => r.pf > 0 || r.pfApplicable)
+            .map((r) => {
+              const empPF = r.deductions?.pfEmployee !== undefined ? r.deductions.pfEmployee : (r.pf || 0);
+              const empyrPF = r.deductions?.pfEmployer !== undefined ? r.deductions.pfEmployer : empPF;
+              const basicWages = (r.earnings?.basic || 0) + (r.earnings?.vda || 0);
+              const empName = r.employeeName || r.name || 'Employee';
+              const wd = Number(r.attendance?.wd ?? r.workingDays ?? daysInSelectedMonth);
+              const pd = Number(r.attendance?.pd ?? r.paidDays ?? r.presentDays ?? r.daysPaid ?? wd);
+              const ncpDays = Math.max(0, Math.round(Number(r.ncpDays ?? (wd - pd))));
+              const grossWages = Number(r.earnings?.totalGross ?? r.grossSalary ?? basicWages ?? 0);
+              return {
+                id: `pf-${r.id || r.employeeId}`,
+                employeeId: r.employeeId,
+                employeeName: empName,
+                designation: r.designation || 'Staff',
+                department: r.department || 'General',
+                clientName: r.clientName || 'Main Client',
+                initials: r.initials || empName.slice(0, 2).toUpperCase() || 'EM',
+                uan: r.uan || `101${String(r.employeeId || '1').replace(/\D/g, '').padStart(9, '0')}`,
+                pfNumber: r.pfNumber || r.pfNo || (activeCompany?.employerPfCode ? `${activeCompany.employerPfCode}/001` : 'PF/001'),
+                eligibleSalary: basicWages > 0 ? basicWages : Math.min(r.basicSalary || r.basic || 15000, 15000),
+                grossWages,
+                ncpDays,
+                employeePF: empPF,
+                employerPF: empyrPF,
+                totalPF: empPF + empyrPF,
+                status: 'Compliant'
+              };
+            });
+          data = {
+            records: pfRows,
+            companyInfo: activeCompany,
+            period: { month: monthKey, monthLabel: computedMonthLabel },
+            totals: {
+              totalEmployees: pfRows.length,
+              totalEmployeePF: pfRows.reduce((s, x) => s + Number(x.employeePF || 0), 0),
+              totalEmployerPF: pfRows.reduce((s, x) => s + Number(x.employerPF || 0), 0),
+              totalPF: pfRows.reduce((s, x) => s + Number(x.totalPF || 0), 0)
+            }
+          };
+        } else {
+          const esiRows = filteredPayroll
+            .filter((r) => r.esi > 0 || r.esiApplicable)
+            .map((r) => {
+              const empESI = r.deductions?.esiEmployee !== undefined ? r.deductions.esiEmployee : (r.esi || 0);
+              const empyrESI = r.deductions?.esiEmployer !== undefined ? r.deductions.esiEmployer : Math.round((r.grossSalary || 0) * 0.0325);
+              const empName = r.employeeName || r.name || 'Employee';
+              const wd = Number(r.attendance?.wd ?? r.workingDays ?? daysInSelectedMonth);
+              const pd = Number(r.attendance?.pd ?? r.paidDays ?? r.presentDays ?? r.daysPaid ?? wd);
+              return {
+                id: `esi-${r.id || r.employeeId}`,
+                employeeId: r.employeeId,
+                employeeName: empName,
+                designation: r.designation || 'Staff',
+                department: r.department || 'General',
+                clientName: r.clientName || 'Main Client',
+                initials: r.initials || empName.slice(0, 2).toUpperCase() || 'EM',
+                esiNumber: r.esiNumber || r.esicNo || (activeCompany?.employerEsiCode ? `${activeCompany.employerEsiCode}/001` : 'ESI/001'),
+                eligibleSalary: r.earnings?.totalGross || r.grossSalary || 0,
+                paidDays: pd,
+                lastWorkingDay: r.lastWorkingDay || r.exitDate || '',
+                employeeESI: empESI,
+                employerESI: empyrESI,
+                totalESI: empESI + empyrESI,
+                status: 'Compliant'
+              };
+            });
+          data = {
+            records: esiRows,
+            companyInfo: activeCompany,
+            period: { month: monthKey, monthLabel: computedMonthLabel },
+            totals: {
+              totalEmployees: esiRows.length,
+              totalEmployeeESI: esiRows.reduce((s, x) => s + Number(x.employeeESI || 0), 0),
+              totalEmployerESI: esiRows.reduce((s, x) => s + Number(x.employerESI || 0), 0),
+              totalESI: esiRows.reduce((s, x) => s + Number(x.totalESI || 0), 0)
+            }
+          };
+        }
       }
 
       if (data) {
@@ -6021,12 +6255,12 @@ function Reports() {
     setReportData(null);
     setIsReportGenerated(false);
     setIsViewingReport(false);
-    navigate(`/admin/reports?tab=${reportId}`);
+    navigate(`${panelPrefix}/reports?tab=${reportId}`);
     setSearchTerm('');
   };
 
   const handleBackToReports = () => {
-    navigate('/admin/reports');
+    navigate(`${panelPrefix}/reports${explorerCategory && explorerCategory !== 'all' ? `?category=${explorerCategory}` : ''}`);
     setSearchTerm('');
     setReportData(null);
     setIsReportGenerated(false);
@@ -6491,7 +6725,7 @@ function Reports() {
             {/* Explorer Breadcrumb */}
             <div className={styles.breadcrumb}>
               <span
-                onClick={() => navigate('/admin/dashboard')}
+                onClick={() => navigate(`${panelPrefix}/dashboard`)}
                 style={{ cursor: 'pointer' }}
               >
                 Reports
@@ -6550,7 +6784,12 @@ function Reports() {
                         <button
                           type="button"
                           className={`${styles.categoryBtn} ${isActive ? styles.categoryBtnActive : ''}`}
-                          onClick={() => setExplorerCategory(cat.id)}
+                          onClick={() => {
+                            setExplorerCategory(cat.id);
+                            if (searchParams.get('category')) {
+                              navigate(`${panelPrefix}/reports${cat.id !== 'all' ? `?category=${cat.id}` : ''}`, { replace: true });
+                            }
+                          }}
                         >
                           <span className={isActive ? styles.sidebarActiveDot : styles.sidebarDot} />
                           <span>{cat.label}</span>
@@ -6623,7 +6862,7 @@ function Reports() {
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
               <div className={styles.breadcrumb} style={{ margin: 0 }}>
                 <span
-                  onClick={() => navigate('/admin/dashboard')}
+                  onClick={() => navigate(`${panelPrefix}/dashboard`)}
                   style={{ cursor: 'pointer' }}
                 >
                   Dashboard
@@ -6666,6 +6905,14 @@ function Reports() {
                         bg = '#2563eb';
                         hoverBg = '#1d4ed8';
                         Icon = FileText;
+                      } else if (fmt === 'PF Return (ECR)') {
+                        bg = '#0d9488';
+                        hoverBg = '#0f766e';
+                        Icon = FileText;
+                      } else if (fmt === 'ESI Return') {
+                        bg = '#0d9488';
+                        hoverBg = '#0f766e';
+                        Icon = FileSpreadsheet;
                       } else if (fmt === 'Print') {
                         bg = '#ffffff';
                         hoverBg = '#f8fafc';
@@ -6704,7 +6951,13 @@ function Reports() {
                           onMouseLeave={(e) => {
                             e.currentTarget.style.background = bg;
                           }}
-                          title={`Download ${reportMeta[activeReport]?.title || ''} as ${fmt}`}
+                          title={
+                            fmt === 'PF Return (ECR)'
+                              ? 'Download PF Return (ECR) as .txt'
+                              : fmt === 'ESI Return'
+                              ? 'Download ESI Return as .xlsx'
+                              : `Download ${reportMeta[activeReport]?.title || ''} as ${fmt}`
+                          }
                         >
                           {isCurrentDownloading ? (
                             <>
@@ -6760,7 +7013,7 @@ function Reports() {
               filterOptions={filterOptions}
               setFilter={(key, value) => {
                 if (key === 'activeReport') {
-                  if (value) navigate(`/admin/reports?tab=${value}`);
+                  if (value) navigate(`${panelPrefix}/reports?tab=${value}`);
                   else handleBackToReports();
                 } else if (key === 'searchTerm') {
                   setSearchTerm(value);
@@ -6789,6 +7042,7 @@ function Reports() {
               setPayrollOptions={setPayrollOptions}
               statutoryConfig={statutoryConfig || enrichedReportData?.statutoryConfig}
               onSaveOptionsToDatabase={handleSaveOptionsToDatabase}
+              onOpenExportModal={() => setIsExportOpen(true)}
             />
           </>
         )}

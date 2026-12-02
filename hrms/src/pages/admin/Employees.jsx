@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
-import { Plus, Users, UploadCloud } from 'lucide-react';
+import { Plus, Users, UploadCloud, FileText } from 'lucide-react';
 import styles from './Employees.module.css';
 
 import AdminLayout from '../../components/layout/AdminLayout';
@@ -35,6 +35,7 @@ function Employees() {
 
   const isUserPanel = location.pathname.startsWith('/user');
   const addEmployeePath = isUserPanel ? '/user/employees/add' : '/admin/employees/add';
+  const salarySlipsPath = isUserPanel ? '/user/payroll?tab=slips' : '/admin/payroll?tab=slips';
 
   const [employees, setEmployees] = useState([]);
   const [totalEmployees, setTotalEmployees] = useState(0);
@@ -592,7 +593,7 @@ function Employees() {
         {/* Top Bar with Breadcrumb and Compact Action Buttons */}
         <div className={styles.topBar}>
           <div className={styles.breadcrumb} role="navigation" aria-label="Breadcrumb">
-            <span className={styles.crumbLink} onClick={() => navigate('/admin/dashboard')}>
+            <span className={styles.crumbLink} onClick={() => navigate(isUserPanel ? '/user/dashboard' : '/admin/dashboard')}>
               Dashboard
             </span>
             <span className={styles.separator}>/</span>
@@ -600,6 +601,15 @@ function Employees() {
           </div>
 
           <div className={styles.headerActions}>
+            <button
+              type="button"
+              className={styles.importBtn}
+              onClick={() => navigate(salarySlipsPath)}
+              aria-label="Open Salary Slips"
+            >
+              <FileText size={13} />
+              <span>Salary Slips</span>
+            </button>
             {canAdd('employees') && (
               <button
                 className={styles.importBtn}

@@ -1,0 +1,474 @@
+.wrapper {
+  display: grid;
+  grid-template-columns: minmax(0, 1.02fr) minmax(0, 1fr);
+  gap: 28px;
+  align-items: flex-start;
+  width: 100%;
+  margin-top: 4px;
+}
+
+/* Left Card */
+.recalcCard {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  box-shadow: 0 3px 12px rgba(15, 23, 42, 0.05);
+}
+
+.dateRangeRow {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.dateRangeLabel {
+  font-size: 13px;
+  font-weight: 500;
+  color: #334155;
+  min-width: 78px;
+}
+
+.dateInputsGroup {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.dateInput {
+  width: 155px;
+  height: 38px;
+  padding: 0 11px;
+  border: 1px solid #cbd5e1;
+  border-radius: 5px;
+  font-size: 13px;
+  color: #1e293b;
+  background: #ffffff;
+  outline: none;
+}
+
+.dateInput:focus {
+  border-color: #10b981;
+}
+
+.toSeparator {
+  font-size: 13px;
+  color: #475569;
+}
+
+/* All Employees Switch Row */
+.switchRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.switchBtn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 38px;
+  height: 21px;
+  padding: 2px;
+  border-radius: 999px;
+  border: none;
+  background: #cbd5e1;
+  cursor: pointer;
+  transition: background 0.2s ease;
+  flex-shrink: 0;
+}
+
+.switchOn {
+  background: #c84b31;
+}
+
+.switchKnob {
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+  transform: translateX(0);
+  transition: transform 0.2s ease;
+}
+
+.switchOn .switchKnob {
+  transform: translateX(17px);
+}
+
+.allEmpLabel {
+  font-size: 13px;
+  font-weight: 500;
+  color: #1e293b;
+  cursor: pointer;
+  user-select: none;
+}
+
+/* Select Employee Button */
+.selectEmpBtn {
+  width: fit-content;
+  padding: 7px 14px;
+  border: none;
+  border-radius: 5px;
+  background: #c84b31;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.selectEmpBtn:hover:not(:disabled) {
+  background: #b13d25;
+}
+
+.selectEmpBtn:disabled {
+  background: #cbd5e1;
+  color: #64748b;
+  opacity: 0.75;
+  cursor: not-allowed;
+}
+
+.selectedEmpPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 5px 10px;
+  border-radius: 6px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  font-size: 12px;
+  color: #1e293b;
+}
+
+.selectedEmpClearBtn {
+  border: none;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+  padding: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+}
+
+.selectedEmpClearBtn:hover {
+  color: #c84b31;
+  background: #e2e8f0;
+}
+
+/* Bottom Start & Progress Section */
+.startSection {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 8px;
+}
+
+.startEmeraldBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  width: fit-content;
+  padding: 9px 18px;
+  border: none;
+  border-radius: 5px;
+  background: #10b981;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, opacity 0.15s ease;
+}
+
+.startEmeraldBtn:hover:not(:disabled) {
+  background: #059669;
+}
+
+.startEmeraldBtn:disabled {
+  opacity: 0.72;
+  cursor: not-allowed;
+}
+
+.progressTrack {
+  width: 100%;
+  height: 7px;
+  background: #dbe1ea;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.progressFill {
+  height: 100%;
+  background: #10b981;
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+.helperStatusText {
+  margin: 0;
+  font-size: 12.5px;
+  color: #334155;
+}
+
+/* Right Section: How Recalculation Works? */
+.guideSection {
+  padding: 4px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.guideHeading {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.guideList {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #475569;
+}
+
+.guideHighlightItem {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  color: #334155;
+}
+
+/* Select Employee Modal */
+.modalOverlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(3px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 1000;
+}
+
+.empModalCard {
+  width: 100%;
+  max-width: 520px;
+  background: #ffffff;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 20px 35px rgba(15, 23, 42, 0.18);
+  overflow: hidden;
+}
+
+.empModalHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 22px 10px;
+}
+
+.empModalTitle {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.empModalCloseBtn {
+  background: transparent;
+  border: none;
+  color: #64748b;
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 6px;
+  display: inline-flex;
+}
+
+.empModalCloseBtn:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.empModalBody {
+  padding: 8px 22px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.empModalInput {
+  width: 100%;
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 5px;
+  font-size: 13.5px;
+  color: #1e293b;
+  background: #ffffff;
+  box-sizing: border-box;
+  outline: none;
+}
+
+.empModalInput:focus {
+  border-color: #c84b31;
+}
+
+.empModalList {
+  max-height: 185px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: #ffffff;
+}
+
+.empModalList::-webkit-scrollbar {
+  width: 6px;
+}
+
+.empModalList::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+}
+
+.empOptionBtn {
+  width: 100%;
+  border: none;
+  background: transparent;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 4px;
+  font-size: 13px;
+  color: #1e293b;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.empOptionBtn:hover {
+  background: #f1f5f9;
+}
+
+.empOptionPicked {
+  background: #fef2f2;
+  color: #c84b31;
+  font-weight: 600;
+}
+
+.empModalEmpty {
+  padding: 10px;
+  font-size: 12.5px;
+  color: #64748b;
+  text-align: center;
+}
+
+.empModalFooter {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 14px 22px 16px;
+  border-top: 1px solid #eef2f6;
+}
+
+.empOkBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 18px;
+  border: none;
+  border-radius: 5px;
+  background: #c84b31;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.empOkBtn:hover {
+  background: #b13d25;
+}
+
+.spinning {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 960px) {
+  .wrapper {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+}
+
+@media (max-width: 640px) {
+  .recalcCard {
+    padding: 16px 14px;
+    gap: 14px;
+  }
+
+  .dateRangeRow {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .dateInputsGroup {
+    width: 100%;
+    gap: 8px;
+  }
+
+  .dateInput {
+    flex: 1;
+    min-width: 120px;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .empModalCard {
+    max-height: calc(100vh - 24px);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .empModalHeader,
+  .empModalBody,
+  .empModalFooter {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .selectEmpBtn,
+  .startEmeraldBtn {
+    width: 100%;
+    justify-content: center;
+  }
+}

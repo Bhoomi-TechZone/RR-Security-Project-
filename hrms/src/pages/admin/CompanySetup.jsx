@@ -5,7 +5,7 @@ import {
   Calendar, UserCheck, Sparkles, Hash, SlidersHorizontal, ShieldCheck,
   Search, ArrowRight, ArrowLeft, Layers, DollarSign, Clock, CalendarDays, Calculator,
   Landmark, Shield, Gift, HeartHandshake, FileCheck, Award,
-  CalendarOff, CalendarHeart, Briefcase
+  CalendarOff, CalendarHeart, Briefcase, IndianRupee
 } from 'lucide-react';
 import styles from './CompanySetup.module.css';
 
@@ -230,6 +230,18 @@ const SETUP_MODULES = [
     iconBg: '#f0fdf4',
     iconColor: '#16a34a',
     route: '/admin/masters?tab=job-categories',
+    isExternal: true
+  },
+  {
+    id: 'salary-structure',
+    title: 'Salary Structure',
+    desc: 'View and manage employee salary components, basic, HRA, allowances, deductions, and net pay structures.',
+    category: 'all-masters-setup',
+    icon: IndianRupee,
+    badge: 'Payroll',
+    iconBg: '#eff6ff',
+    iconColor: '#2563eb',
+    route: '/admin/payroll?tab=structure',
     isExternal: true
   },
 
@@ -495,6 +507,8 @@ const SETUP_MODULES = [
 function CompanySetup() {
   const navigate = useNavigate();
   const location = useLocation();
+  const isUserPanel = location.pathname.startsWith('/user');
+  const panelPrefix = isUserPanel ? '/user' : '/admin';
   const [searchParams, setSearchParams] = useSearchParams();
   const { activeCompany, updateCompanyProfile } = useCompany();
 
@@ -924,7 +938,7 @@ function CompanySetup() {
   };
 
   const handleCancel = () => {
-    navigate('/admin/company-setup');
+    navigate(`${panelPrefix}/company-setup`);
   };
 
   const showToast = (message, type = 'success') => {
@@ -1131,7 +1145,7 @@ function CompanySetup() {
                           <button
                             type="button"
                             className={styles.cardOpenBtn}
-                            onClick={() => navigate(item.route)}
+                            onClick={() => navigate(isUserPanel ? item.route.replace(/^\/admin/, '/user') : item.route)}
                           >
                             Configure <ArrowRight size={13} />
                           </button>
@@ -1147,7 +1161,7 @@ function CompanySetup() {
           <>
             {/* Breadcrumb */}
             <div className={styles.breadcrumb}>
-              <span className={styles.crumbLink} onClick={() => navigate('/admin/dashboard')}>
+              <span className={styles.crumbLink} onClick={() => navigate(`${panelPrefix}/dashboard`)}>
                 Dashboard
               </span>
               <span className={styles.separator}>/</span>

@@ -123,13 +123,21 @@
   box-shadow: 0 0 0 2px rgba(184, 74, 57, 0.12);
 }
 
+.totalHead {
+  width: auto !important;
+  min-width: 88px !important;
+  max-width: none !important;
+  padding-left: 8px !important;
+  padding-right: 8px !important;
+}
+
 .totalCell {
   text-align: center;
   font-size: 14px;
   font-weight: 700;
   color: #0f172a;
-  min-width: 66px;
-  padding-left: 10px !important;
+  min-width: 88px;
+  padding: 5px 8px !important;
 }
 
 .circleActionGroup {
@@ -212,71 +220,6 @@
   font-weight: 600;
   color: #4d5868;
 }
-
-.dateText {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text-primary);
-  white-space: nowrap;
-}
-
-.fatherNameText {
-  font-size: 14px;
-  color: var(--text-secondary);
-  white-space: nowrap;
-}
-
-.monthText {
-  font-size: 14px;
-  font-weight: 600;
-  color: #334155;
-  white-space: nowrap;
-}
-
-.presentBadge {
-  font-weight: 700;
-  color: #15803d;
-  background: #ecfdf5;
-  padding: 3px 8px;
-  border-radius: 6px;
-  border: 1px solid #bbf7d0;
-  font-size: 14px;
-  display: inline-block;
-  min-width: 28px;
-  text-align: center;
-}
-
-.weekOffText {
-  font-weight: 600;
-  color: #1d4ed8;
-  font-size: 14px;
-}
-
-.holidaysText {
-  font-weight: 600;
-  color: #b45309;
-  font-size: 14px;
-}
-
-.leaveVal {
-  font-weight: 600;
-  font-size: 14px;
-  display: inline-block;
-  min-width: 16px;
-}
-
-.totalPaidBadge {
-  display: inline-block;
-  background: #f0fdf4;
-  color: #166534;
-  border: 1px solid #86efac;
-  padding: 4px 10px;
-  border-radius: 6px;
-  font-size: 13.5px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
 
 /* Company / site cell */
 .companyCell {
@@ -429,6 +372,19 @@
   text-align: right;
 }
 
+@media (max-width: 1024px) {
+  .empCell {
+    min-width: 175px;
+  }
+
+  .actionsCol,
+  .actionsCell {
+    width: 130px;
+    min-width: 110px;
+    padding-right: 10px !important;
+  }
+}
+
 @media (max-width: 768px) {
   .tableWrap {
     display: none;
@@ -436,6 +392,32 @@
 
   .cards {
     display: flex;
+  }
+
+  .cardHeader {
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .cardHeader .empCell {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .cardHeader .empName {
+    white-space: normal;
+    word-break: break-word;
+  }
+
+  .cardHeader .totalCell {
+    min-width: auto;
+    padding-left: 0 !important;
+    white-space: nowrap;
+  }
+
+  .cardRow {
+    align-items: center;
+    gap: 8px;
   }
 }
 

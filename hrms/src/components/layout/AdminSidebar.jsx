@@ -133,12 +133,12 @@ const NAV_GROUPS = [
         moduleKey: 'payroll',
         hasDropdown: true,
         subItems: [
-          { path: '/admin/payroll', name: 'Payroll Processing' },
-          { path: '/admin/payroll?tab=structure', name: 'Salary Structure' },
-          { path: '/admin/payroll?tab=rate-revision', name: 'Rate Revision' },
+          { path: '/admin/payroll', name: 'New Month Create' },
+          { path: '/admin/payroll?tab=run-payroll', name: 'Run Payroll' },
+          { path: '/admin/payroll?tab=recalculation', name: 'Recalculation' },
+          { path: '/admin/payroll?tab=hold-salary', name: 'Hold Salary' },
           { path: '/admin/payroll?tab=arrears', name: 'Arrears' },
-          { path: '/admin/payroll?tab=slips', name: 'Salary Slips' },
-          { path: '/admin/payroll?tab=statutory', name: 'Statutory Reports' },
+          { path: '/admin/payroll?tab=rate-revision', name: 'Rate Revision' },
           { path: '/admin/payroll?tab=gratuity', name: 'Gratuity Management' },
           { path: '/admin/payroll?tab=bonus', name: 'Bonus Management' },
         ]
@@ -304,6 +304,15 @@ function AdminSidebar({ isCollapsed, isDrawerOpen, setIsDrawerOpen, onLogout }) 
     location.pathname.startsWith('/admin/payroll/pending-exits') ||
     location.pathname.startsWith('/admin/payroll/finalized-exits');
 
+  const isStructureRoute =
+    location.pathname === '/admin/payroll' && location.search.includes('tab=structure');
+
+  const isStatutoryRoute =
+    location.pathname === '/admin/payroll' && location.search.includes('tab=statutory');
+
+  const isSlipsRoute =
+    location.pathname === '/admin/payroll' && location.search.includes('tab=slips');
+
   // Track expanded state of dropdown menus
   const [openDropdowns, setOpenDropdowns] = useState(() => {
     const initialSep =
@@ -312,12 +321,18 @@ function AdminSidebar({ isCollapsed, isDrawerOpen, setIsDrawerOpen, onLogout }) 
       location.pathname.startsWith('/admin/payroll/separation') ||
       location.pathname.startsWith('/admin/payroll/pending-exits') ||
       location.pathname.startsWith('/admin/payroll/finalized-exits');
+    const initialStructure =
+      location.pathname === '/admin/payroll' && location.search.includes('tab=structure');
+    const initialStatutory =
+      location.pathname === '/admin/payroll' && location.search.includes('tab=statutory');
+    const initialSlips =
+      location.pathname === '/admin/payroll' && location.search.includes('tab=slips');
     return {
       '/admin/clients': location.pathname.startsWith('/admin/clients') || location.pathname.startsWith('/admin/companies') || (location.pathname === '/admin/masters' && location.search.includes('tab=clients')),
       '/admin/hr-management': location.pathname.startsWith('/admin/hr-management') || location.pathname.startsWith('/admin/employees/transfer') || location.pathname.startsWith('/admin/letter-management') || location.pathname.startsWith('/admin/letters') || location.pathname.startsWith('/admin/greetings') || (location.pathname.startsWith('/admin/notifications') && location.search.includes('tab=announcements')),
       '/admin/attendance': location.pathname.startsWith('/admin/attendance') || location.pathname.startsWith('/admin/biometric-attendance'),
       '/admin/shifts': location.pathname.startsWith('/admin/shifts'),
-      '/admin/payroll': (location.pathname === '/admin/payroll' || location.pathname.startsWith('/admin/payroll/')) && !initialSep,
+      '/admin/payroll': (location.pathname === '/admin/payroll' || location.pathname.startsWith('/admin/payroll/')) && !initialSep && !initialStructure && !initialStatutory && !initialSlips,
       '/admin/payroll-setup': location.pathname === '/admin/payroll-setup' || location.pathname.startsWith('/admin/payroll-setup/') || (location.pathname === '/admin/masters' && location.search.includes('tab=salary-components')),
       '/admin/statutory-setup': location.pathname === '/admin/statutory-setup' || location.pathname.startsWith('/admin/statutory-setup/') || location.pathname === '/admin/settings/statutory',
       '/admin/reimbursements': location.pathname === '/admin/reimbursements' || location.pathname.startsWith('/admin/reimbursements/'),
@@ -359,7 +374,7 @@ function AdminSidebar({ isCollapsed, isDrawerOpen, setIsDrawerOpen, onLogout }) 
     if (location.pathname.startsWith('/admin/shifts')) {
       setOpenDropdowns(prev => ({ ...prev, '/admin/shifts': true }));
     }
-    if ((location.pathname === '/admin/payroll' || location.pathname.startsWith('/admin/payroll/')) && !isSeparationRoute) {
+    if ((location.pathname === '/admin/payroll' || location.pathname.startsWith('/admin/payroll/')) && !isSeparationRoute && !isStructureRoute && !isStatutoryRoute && !isSlipsRoute) {
       setOpenDropdowns(prev => ({ ...prev, '/admin/payroll': true }));
     }
     if (location.pathname === '/admin/reimbursements' || location.pathname.startsWith('/admin/reimbursements/')) {
@@ -575,7 +590,10 @@ function AdminSidebar({ isCollapsed, isDrawerOpen, setIsDrawerOpen, onLogout }) 
                     : item.path === '/admin/payroll'
                     ? (
                         (location.pathname === item.path || location.pathname.startsWith(item.path + '/')) &&
-                        !isSeparationRoute
+                        !isSeparationRoute &&
+                        !isStructureRoute &&
+                        !isStatutoryRoute &&
+                        !isSlipsRoute
                       )
                     : (location.pathname === item.path || location.pathname.startsWith(item.path + '/'));
 
@@ -684,11 +702,13 @@ function AdminSidebar({ isCollapsed, isDrawerOpen, setIsDrawerOpen, onLogout }) 
                             (item.path === '/admin/payroll?tab=fnf'
                               ? isSeparationRoute
                               : (isActive ||
-                                 (item.path === '/admin/company-setup' && location.pathname.startsWith('/admin/company-setup')) ||
+                                 (item.path === '/admin/company-setup' && (location.pathname.startsWith('/admin/company-setup') || isStructureRoute)) ||
+                                 (item.path === '/admin/reports' && isStatutoryRoute) ||
                                  (item.path === '/admin/all-companies' && (location.pathname.startsWith('/admin/all-companies') || location.pathname.startsWith('/admin/all-company'))) ||
                                  (item.path === '/admin/recruitment' && location.pathname.startsWith('/admin/recruitment')) ||
                                  (item.path === '/admin/onboarding' && location.pathname.startsWith('/admin/onboarding')) ||
                                  (item.path === '/admin/employees' && (
+                                   isSlipsRoute ||
                                    location.pathname === '/admin/employees' ||
                                    location.pathname.startsWith('/admin/employees/add') ||
                                    (location.pathname.startsWith('/admin/employees/') && !location.pathname.startsWith('/admin/employees/transfer'))

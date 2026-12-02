@@ -176,6 +176,20 @@
 }
 
 @media (max-width: 520px) {
+  .modal {
+    max-height: 90vh;
+    overflow-y: auto;
+  }
+
+  .body {
+    padding: 8px 16px 16px;
+  }
+
+  .footer {
+    padding: 12px 16px 16px;
+    flex-wrap: wrap;
+  }
+
   .formRow {
     grid-template-columns: 1fr;
     gap: 6px;
