@@ -90,11 +90,18 @@ function UserHeader({ onToggleSidebar, onLogout }) {
     }
     if (path.startsWith('/user/leave')) return 'Management / Leave';
     if (path.startsWith('/user/inventory')) {
-      if (location.search.includes('tab=movement')) return 'Management / Inventory / Stock Movements';
-      if (location.search.includes('tab=clearance')) return 'Management / Inventory / Asset Clearance';
-      if (location.search.includes('type=asset')) return 'Management / Inventory / Assets';
-      if (location.search.includes('type=uniform')) return 'Management / Inventory / Uniforms';
-      return 'Management / Inventory';
+      const base = location.search.includes('type=asset')
+        ? 'Management / Asset Management'
+        : 'Management / Uniform Management';
+      if (location.search.includes('tab=movement')) return `${base} / Stock Movements`;
+      if (location.search.includes('tab=clearance')) {
+        return `${base} / ${location.search.includes('type=asset') ? 'Asset Clearance' : 'Uniform Clearance'}`;
+      }
+      if (location.search.includes('tab=issued')) {
+        return `${base} / ${location.search.includes('type=asset') ? 'Issued Assets' : 'Issued Uniforms'}`;
+      }
+      if (location.search.includes('tab=returns')) return `${base} / Return History`;
+      return base;
     }
     if (path.startsWith('/user/reports')) return 'Management / Reports';
     if (path.startsWith('/user/company-setup')) return 'System / Organization Setup';
