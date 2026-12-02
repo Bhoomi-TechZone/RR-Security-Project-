@@ -1,8 +1,8 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
 import {
-  WalletCards, Play, History, Download, Plus, FileSpreadsheet,
-  ChevronRight, RefreshCw, Printer, AlertCircle, FileText, Loader2
+  WalletCards, Download, Plus, PlusCircle,
+  ChevronRight, RefreshCw, Printer, AlertCircle, Loader2, ArrowLeft
 } from 'lucide-react';
 import AdminLayout from '../../components/layout/AdminLayout';
 import Toast from '../../components/common/Toast';
@@ -15,17 +15,9 @@ import { useCompany } from '../../context/CompanyContext';
 import payrollService from '../../services/payrollService';
 import employeeService from '../../services/employeeService';
 import clientService from '../../services/clientService';
-import masterService from '../../services/masterService';
 
 // Payroll sub-components
-import PayrollPeriodSelector from '../../components/payroll/PayrollPeriodSelector';
-import PayrollSummaryCards from '../../components/payroll/PayrollSummaryCards';
-import PayrollStatusBanner from '../../components/payroll/PayrollStatusBanner';
 import PayrollFilters from '../../components/payroll/PayrollFilters';
-import PayrollTable from '../../components/payroll/PayrollTable';
-import PayrollDetailsDrawer from '../../components/payroll/PayrollDetailsDrawer';
-import RunPayrollModal from '../../components/payroll/RunPayrollModal';
-import ApprovePayrollModal from '../../components/payroll/ApprovePayrollModal';
 import SalaryStructureTable from '../../components/payroll/SalaryStructureTable';
 import SalaryStructureDrawer from '../../components/payroll/SalaryStructureDrawer';
 import SalaryStructureModal from '../../components/payroll/SalaryStructureModal';
@@ -35,43 +27,28 @@ import SalarySlipPreview from '../../components/payroll/SalarySlipPreview';
 import { generateSalarySlipPdf } from '../../utils/salarySlipPdfUtil';
 import StatutoryReports from '../../components/payroll/StatutoryReports';
 import StatutoryDownloadModal from '../../components/payroll/StatutoryDownloadModal';
-import PayrollHistoryModal from '../../components/payroll/PayrollHistoryModal';
-import PayrollAnalytics from '../../components/payroll/PayrollAnalytics';
 import PayrollExportModal from '../../components/payroll/PayrollExportModal';
-import PayrollIssueModal from '../../components/payroll/PayrollIssueModal';
 
 // Rate Revision & Arrears Components
-import RateRevisionSummaryCards from '../../components/payroll/RateRevisionSummaryCards';
 import RateRevisionFilters from '../../components/payroll/RateRevisionFilters';
 import RateRevisionTable from '../../components/payroll/RateRevisionTable';
 import RateRevisionForm from '../../components/payroll/RateRevisionForm';
 import RateRevisionDetailsDrawer from '../../components/payroll/RateRevisionDetailsDrawer';
-import ArrearsSummaryCards from '../../components/payroll/ArrearsSummaryCards';
 import ArrearsFilters from '../../components/payroll/ArrearsFilters';
 import ArrearsTable from '../../components/payroll/ArrearsTable';
 import ArrearsDetailsDrawer from '../../components/payroll/ArrearsDetailsDrawer';
 
-import {
-  calculateRateRevisionMetrics,
-  calculateArrearsMetrics
-} from '../../data/rateRevisionData';
-
 // Full & Final / Separation Components & Data
 import SeparationDashboard from '../../components/payroll/SeparationDashboard';
-import FnFSummaryCards from '../../components/payroll/FnFSummaryCards';
-import FnFFilters from '../../components/payroll/FnFFilters';
-import FnFTable from '../../components/payroll/FnFTable';
-import FnFDetailsDrawer from '../../components/payroll/FnFDetailsDrawer';
-import FnFInitiateModal from '../../components/payroll/FnFInitiateModal';
 import separationService from '../../services/separationService';
-import {
-  getStoredFnF,
-  saveStoredFnF,
-  calculateFnFMetrics
-} from '../../data/fnfData';
+import { getStoredFnF } from '../../data/fnfData';
 
 import GratuityManagementTab from '../../components/payroll/GratuityManagementTab';
 import BonusManagementTab from '../../components/payroll/BonusManagementTab';
+import PayrollPeriodsTab from '../../components/payroll/PayrollPeriodsTab';
+import RunPayrollTab from '../../components/payroll/RunPayrollTab';
+import RecalculationTab from '../../components/payroll/RecalculationTab';
+import HoldSalaryTab from '../../components/payroll/HoldSalaryTab';
 import styles from './PayrollManagement.module.css';
 
 const PAGE_SIZE = 8;
@@ -82,6 +59,10 @@ export default function PayrollManagement() {
   const location = useLocation();
   const isUserPanel = location.pathname.startsWith('/user');
   const basePath = isUserPanel ? '/user/payroll' : '/admin/payroll';
+  const reportsBasePath = isUserPanel ? '/user/reports' : '/admin/reports';
+  const employeesBasePath = isUserPanel ? '/user/employees' : '/admin/employees';
+  const statutoryTabParam = searchParams.get('statutoryTab');
+  const statutoryScope = statutoryTabParam === 'pf' || statutoryTabParam === 'esi' ? statutoryTabParam : 'all';
   const { canAdd, canEdit, canDelete, canApprove, canExport } = usePermissions();
   const { activeCompanyId, companies } = useCompany();
 
@@ -93,6 +74,8 @@ export default function PayrollManagement() {
 
   // Active Tab
   const [activeTab, setActiveTab] = useState(() => searchParams.get('tab') || 'processing');
+  const [addPeriodTrigger, setAddPeriodTrigger] = useState(0);
+  const [holdSalaryTrigger, setHoldSalaryTrigger] = useState(0);
 
   useEffect(() => {
     const tabParam = searchParams.get('tab');
@@ -115,12 +98,11 @@ export default function PayrollManagement() {
   const [payrollHistory, setPayrollHistory] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Filters State
+  // Filters State (Salary Structure)
   const [search, setSearch] = useState('');
   const [clientFilter, setClientFilter] = useState('');
   const [deptFilter, setDeptFilter] = useState('');
   const [desigFilter, setDesigFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
 
   // Rate Revision Filters State
   const [revSearch, setRevSearch] = useState('');
@@ -151,12 +133,6 @@ export default function PayrollManagement() {
   const [rejectReason, setRejectReason] = useState('');
 
   const [page, setPage] = useState(1);
-  const [selectedPayroll, setSelectedPayroll] = useState(null);
-  const [isDetailsOpen, setIsDetailsOpen] = useState(false);
-  const [isCalculating, setIsCalculating] = useState(false);
-
-  const [approveRecord, setApproveRecord] = useState(null);
-  const [isRunPayrollOpen, setIsRunPayrollOpen] = useState(false);
 
   const [selectedStructure, setSelectedStructure] = useState(null);
   const [isStructureDrawerOpen, setIsStructureDrawerOpen] = useState(false);
@@ -168,18 +144,10 @@ export default function PayrollManagement() {
   const [statutoryDownloadType, setStatutoryDownloadType] = useState('combined');
   const [isStatutoryDownloadOpen, setIsStatutoryDownloadOpen] = useState(false);
 
-  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
-  const [issueRecord, setIssueRecord] = useState(null);
 
-  // FnF State
+  // Separation Records State (passed to SeparationDashboard)
   const [fnfRecords, setFnfRecords] = useState(() => getStoredFnF());
-  const [fnfSearch, setFnfSearch] = useState('');
-  const [fnfClientFilter, setFnfClientFilter] = useState('');
-  const [fnfStatusFilter, setFnfStatusFilter] = useState('');
-  const [selectedFnF, setSelectedFnF] = useState(null);
-  const [isFnFDrawerOpen, setIsFnFDrawerOpen] = useState(false);
-  const [isFnFInitiateOpen, setIsFnFInitiateOpen] = useState(false);
 
   // Toast State
   const [toast, setToast] = useState(null);
@@ -287,38 +255,6 @@ export default function PayrollManagement() {
     fetchAllPayrollData();
   }, [fetchAllPayrollData]);
 
-  // Rate Revision & Arrears Metrics computed dynamically
-  const rateRevMetrics = useMemo(() => calculateRateRevisionMetrics(revisions, selectedMonth), [revisions, selectedMonth]);
-  const arrearsMetrics = useMemo(() => calculateArrearsMetrics(arrears), [arrears]);
-
-  // Dynamic KPI Summary for selected month
-  const summaryKPI = useMemo(() => {
-    const totalEmployees = records.length;
-    const processedEmployees = records.filter(r => r.status === 'processed').length;
-    const pendingEmployees = totalEmployees - processedEmployees;
-    const totalNetPayroll = records.reduce((sum, r) => sum + (r.netSalary || 0), 0);
-    const estimatedGross = records.reduce((sum, r) => sum + (r.grossSalary || 0), 0);
-    const estimatedDeductions = records.reduce((sum, r) => sum + (r.totalDeductions || 0), 0);
-
-    return {
-      totalEmployees,
-      processedEmployees,
-      pendingEmployees: Math.max(0, pendingEmployees),
-      totalNetPayroll,
-      estimatedGross,
-      estimatedDeductions
-    };
-  }, [records]);
-
-  // Overall banner cycle status
-  const cycleStatus = useMemo(() => {
-    if (records.length === 0) return 'Draft';
-    const processed = records.filter(r => r.status === 'processed').length;
-    if (processed === records.length) return 'Processed';
-    if (processed > 0) return 'Processing';
-    return 'Draft';
-  }, [records]);
-
   // Dynamic Statutory PF Records from live employee calculations
   const dynamicPFRecords = useMemo(() => {
     return records
@@ -388,21 +324,6 @@ export default function PayrollManagement() {
     };
   }, [dynamicPFRecords, dynamicESIRecords]);
 
-  // Filtered Payroll Records for Tab 1
-  const filteredPayroll = useMemo(() => {
-    return records.filter((item) => {
-      const q = search.toLowerCase().trim();
-      if (q && !`${item.employeeName} ${item.employeeId} ${item.clientName} ${item.department}`.toLowerCase().includes(q)) {
-        return false;
-      }
-      if (clientFilter && item.clientName !== clientFilter) return false;
-      if (deptFilter && item.department !== deptFilter) return false;
-      if (desigFilter && item.designation !== desigFilter) return false;
-      if (statusFilter && item.status !== statusFilter) return false;
-      return true;
-    });
-  }, [records, search, clientFilter, deptFilter, desigFilter, statusFilter]);
-
   // Filtered Salary Structure Records for Tab 2
   const filteredStructure = useMemo(() => {
     return records.filter((item) => {
@@ -466,37 +387,16 @@ export default function PayrollManagement() {
     });
   }, [slips, slipSearch, slipClientFilter, slipDeptFilter, slipStatusFilter]);
 
-  // Filtered FnF Records for Tab 7
-  const filteredFnF = useMemo(() => {
-    return fnfRecords.filter((item) => {
-      const q = fnfSearch.toLowerCase().trim();
-      if (q) {
-        const matchCode = (item.employeeCode || '').toLowerCase().includes(q);
-        const matchName = (item.employeeName || '').toLowerCase().includes(q);
-        const matchId = (item.settlementId || '').toLowerCase().includes(q);
-        const matchClient = (item.client || '').toLowerCase().includes(q);
-        if (!matchCode && !matchName && !matchId && !matchClient) return false;
-      }
-      if (fnfClientFilter && item.client !== fnfClientFilter) return false;
-      if (fnfStatusFilter && item.settlementStatus !== fnfStatusFilter) return false;
-      return true;
-    });
-  }, [fnfRecords, fnfSearch, fnfClientFilter, fnfStatusFilter]);
-
-  const fnfMetrics = useMemo(() => calculateFnFMetrics(fnfRecords), [fnfRecords]);
-
   // Active paginated rows
-  const activeRows = activeTab === 'processing'
-    ? filteredPayroll
-    : activeTab === 'structure'
-      ? filteredStructure
-      : activeTab === 'rate-revision'
-        ? filteredRevisions
-        : activeTab === 'arrears'
-          ? filteredArrears
-          : activeTab === 'slips'
-            ? filteredSlips
-            : filteredFnF;
+  const activeRows = activeTab === 'structure'
+    ? filteredStructure
+    : activeTab === 'rate-revision'
+      ? filteredRevisions
+      : activeTab === 'arrears'
+        ? filteredArrears
+        : activeTab === 'slips'
+          ? filteredSlips
+          : [];
 
   const paginatedRows = activeRows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
@@ -506,7 +406,6 @@ export default function PayrollManagement() {
     setClientFilter('');
     setDeptFilter('');
     setDesigFilter('');
-    setStatusFilter('');
     setRevSearch('');
     setRevClientFilter('');
     setRevStatusFilter('');
@@ -517,139 +416,8 @@ export default function PayrollManagement() {
     setSlipClientFilter('');
     setSlipDeptFilter('');
     setSlipStatusFilter('');
-    setFnfSearch('');
-    setFnfClientFilter('');
-    setFnfStatusFilter('');
     setPage(1);
     notify('Filters reset.', 'info');
-  };
-
-  // Actions: FnF Handlers (Enterprise 11-Step Workflow)
-  const handleInitiateFnF = (newRecord) => {
-    const updated = [newRecord, ...fnfRecords];
-    setFnfRecords(updated);
-    saveStoredFnF(updated);
-    setIsFnFInitiateOpen(false);
-    notify(`✓ FnF settlement initiated for ${newRecord.employeeName} (${newRecord.settlementId}).`, 'success');
-  };
-
-  const handleApproveStageFnF = (fnf) => {
-    const stageOrder = ['hr_review', 'ops_review', 'accounts_review', 'final_approval'];
-    const currentStage = fnf.approvalWorkflow?.currentStage || 'hr_review';
-    const currentIdx = stageOrder.indexOf(currentStage);
-
-    const now = new Date().toISOString().slice(0, 10);
-    const updatedWorkflow = {
-      ...fnf.approvalWorkflow,
-      stages: {
-        ...(fnf.approvalWorkflow?.stages || {}),
-        [currentStage]: {
-          status: 'Approved',
-          approver: 'Admin Approver',
-          date: now
-        }
-      }
-    };
-
-    let nextStatus = 'Pending Approval';
-    if (currentIdx < stageOrder.length - 1) {
-      updatedWorkflow.currentStage = stageOrder[currentIdx + 1];
-    } else {
-      updatedWorkflow.isFullyApproved = true;
-      nextStatus = 'Approved for Payout';
-    }
-
-    const updatedRecord = {
-      ...fnf,
-      approvalWorkflow: updatedWorkflow,
-      settlementStatus: nextStatus
-    };
-
-    const updatedList = fnfRecords.map((item) =>
-      item.id === fnf.id ? updatedRecord : item
-    );
-
-    setFnfRecords(updatedList);
-    saveStoredFnF(updatedList);
-
-    if (selectedFnF && selectedFnF.id === fnf.id) {
-      setSelectedFnF(updatedRecord);
-    }
-
-    if (updatedWorkflow.isFullyApproved) {
-      notify(`✓ Final Management Approval complete for ${fnf.employeeName}. Ready for payout disbursement.`, 'success');
-    } else {
-      notify(`✓ Stage ${currentStage.replace('_', ' ').toUpperCase()} approved. Transferred to ${updatedWorkflow.currentStage.replace('_', ' ').toUpperCase()}.`, 'info');
-    }
-  };
-
-  const handleApproveFnF = handleApproveStageFnF;
-
-  const handleDisburseFnF = (fnf, payoutDetails = {}) => {
-    const today = payoutDetails.paymentDate || new Date().toISOString().slice(0, 10);
-    const utr = payoutDetails.utrNo || `CMS${Date.now().toString().slice(-8)}`;
-    const mode = payoutDetails.mode || 'Bank Transfer (NEFT)';
-
-    const updatedRecord = {
-      ...fnf,
-      settlementStatus: 'Settled / Disbursed',
-      settlementDate: today,
-      payment: {
-        ...(fnf.payment || {}),
-        mode,
-        paymentDate: today,
-        utrNo: utr,
-        status: 'Disbursed'
-      }
-    };
-
-    const updatedList = fnfRecords.map((item) =>
-      item.id === fnf.id ? updatedRecord : item
-    );
-
-    setFnfRecords(updatedList);
-    saveStoredFnF(updatedList);
-
-    if (selectedFnF && selectedFnF.id === fnf.id) {
-      setSelectedFnF(updatedRecord);
-    }
-
-    const netAmount = Number(fnf.finalSettlement?.netPayable ?? fnf.netSettlementAmount ?? 0);
-    notify(`✓ Settlement of ₹${netAmount.toLocaleString('en-IN')} disbursed via ${mode} (UTR: ${utr}) for ${fnf.employeeName}.`, 'success');
-  };
-
-
-  const _legacyApproveFnF = (fnf) => {
-    const updated = fnfRecords.map((item) =>
-      item.id === fnf.id ? { ...item, settlementStatus: 'Approved', financeClearanceStatus: 'Approved' } : item
-    );
-    setFnfRecords(updated);
-    saveStoredFnF(updated);
-    if (selectedFnF && selectedFnF.id === fnf.id) {
-      setSelectedFnF({ ...selectedFnF, settlementStatus: 'Approved', financeClearanceStatus: 'Approved' });
-    }
-    notify(`✓ Settlement approved for ${fnf.employeeName}. Ready for payout.`, 'success');
-  };
-
-  const handleMarkSettledFnF = (fnf) => {
-    handleDisburseFnF(fnf);
-  };
-
-  const _unusedLegacyMark = (fnf) => {
-    const today = new Date().toISOString().slice(0, 10);
-    const updated = fnfRecords.map((item) =>
-      item.id === fnf.id ? { ...item, settlementStatus: 'Settled', settlementDate: today } : item
-    );
-    setFnfRecords(updated);
-    saveStoredFnF(updated);
-    if (selectedFnF && selectedFnF.id === fnf.id) {
-      setSelectedFnF({ ...selectedFnF, settlementStatus: 'Settled', settlementDate: today });
-    }
-    notify(`✓ Net settlement of ₹${Number(fnf.netSettlementAmount).toLocaleString('en-IN')} disbursed for ${fnf.employeeName}.`, 'success');
-  };
-
-  const handleGenerateFnFLetter = (fnf) => {
-    navigate(`/admin/letter-management?type=full-final-letter&empCode=${fnf.employeeCode || ''}`);
   };
 
   // Actions: Rate Revision Handlers
@@ -748,59 +516,6 @@ export default function PayrollManagement() {
     }
   };
 
-  // Actions: Calculate Salary for an Employee
-  const handleCalculateSalary = (record) => {
-    setIsCalculating(true);
-    notify(`Calculating salary for ${record.employeeName}...`, 'info');
-
-    setTimeout(() => {
-      const updated = records.map((item) =>
-        item.id === record.id ? { ...item, status: 'calculated' } : item
-      );
-      setRecords(updated);
-      setIsCalculating(false);
-      if (selectedPayroll && selectedPayroll.id === record.id) {
-        setSelectedPayroll({ ...selectedPayroll, status: 'calculated' });
-      }
-      notify('✓ Salary calculated successfully.', 'success');
-    }, 400);
-  };
-
-  // Actions: Approve Payroll
-  const handleConfirmApprove = async (record) => {
-    try {
-      await payrollService.approvePayroll(activeCompanyId, selectedMonth, 'approve', `Approved for ${record.employeeName}`);
-      setApproveRecord(null);
-      if (selectedPayroll && selectedPayroll.id === record.id) {
-        setSelectedPayroll({ ...selectedPayroll, status: 'processed' });
-      }
-      notify('✓ Payroll approved successfully.', 'success');
-      fetchAllPayrollData();
-    } catch (err) {
-      notify(err.message || 'Failed to approve payroll', 'error');
-    }
-  };
-
-  // Actions: Run Payroll Batch (Completing whole cycle in MongoDB)
-  const handleCompleteRunPayroll = async (targetMonth, customRecords) => {
-    try {
-      const runMonth = targetMonth || selectedMonth;
-      const [y, m] = runMonth.split('-');
-      const d = new Date(parseInt(y, 10), parseInt(m, 10) - 1, 1);
-      const runLabel = d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
-
-      notify(`Processing and locking ${runLabel} payroll...`, 'info');
-      await payrollService.runPayroll(activeCompanyId, runMonth, customRecords || records);
-      await payrollService.generateSalarySlips(activeCompanyId, runMonth);
-      setSelectedMonth(runMonth);
-      setActiveTab('slips');
-      notify(`✓ ${runLabel} payroll processed successfully. Slips generated.`, 'success');
-      await fetchAllPayrollData();
-    } catch (err) {
-      notify(err.message || 'Failed to run payroll', 'error');
-    }
-  };
-
   // Actions: Save Edited Salary Structure
   const handleSaveSalaryStructure = async (updatedRecord) => {
     try {
@@ -875,21 +590,6 @@ export default function PayrollManagement() {
     }
   };
 
-  // Actions: Resolve On Hold Issue
-  const handleResolveIssue = (record) => {
-    const updated = records.map((item) =>
-      item.id === record.id
-        ? { ...item, status: 'calculated', holdReason: null }
-        : item
-    );
-    setRecords(updated);
-    setIssueRecord(null);
-    if (selectedPayroll && selectedPayroll.id === record.id) {
-      setSelectedPayroll({ ...selectedPayroll, status: 'calculated', holdReason: null });
-    }
-    notify('✓ Issue resolved. Salary calculated successfully.', 'success');
-  };
-
   // Actions: Export Report
   const handleExportReport = ({ format, reportType }) => {
     setIsExportOpen(false);
@@ -915,65 +615,156 @@ export default function PayrollManagement() {
         )}
 
         {/* Dynamic Breadcrumbs */}
-        <div className={styles.breadcrumb}>
-          <span style={{ cursor: 'pointer' }} onClick={() => navigate('/admin/dashboard')}>Dashboard</span>
-          <ChevronRight size={14} />
-          <span
-            style={{ cursor: activeTab !== 'processing' ? 'pointer' : 'default', color: activeTab !== 'processing' ? 'var(--primary, #2563eb)' : 'inherit' }}
-            onClick={() => activeTab !== 'processing' && navigate(basePath)}
-          >
-            Payroll
-          </span>
-          {activeTab !== 'processing' && (
-            <>
-              <ChevronRight size={14} />
-              <strong>
-                {activeTab === 'structure' && 'Salary Structure'}
-                {activeTab === 'rate-revision' && 'Rate Revision'}
-                {activeTab === 'arrears' && 'Arrears'}
-                {activeTab === 'slips' && 'Salary Slips'}
-                {activeTab === 'statutory' && 'Statutory Reports'}
-                {activeTab === 'fnf' && 'Separation'}
-                {activeTab === 'gratuity' && 'Gratuity Management'}
-              {activeTab === 'bonus' && 'Bonus Management'}
+        <div className={styles.breadcrumbRow}>
+          <div className={styles.breadcrumb}>
+            <span style={{ cursor: 'pointer' }} onClick={() => navigate(isUserPanel ? '/user/dashboard' : '/admin/dashboard')}>Dashboard</span>
+            <ChevronRight size={14} />
+            {activeTab === 'structure' ? (
+              <>
+                <span
+                  style={{ cursor: 'pointer', color: 'var(--primary, #2563eb)' }}
+                  onClick={() => navigate(isUserPanel ? '/user/company-setup' : '/admin/company-setup')}
+                >
+                  Organization Setup
+                </span>
+                <ChevronRight size={14} />
+                <span
+                  style={{ cursor: 'pointer', color: 'var(--primary, #2563eb)' }}
+                  onClick={() => navigate(isUserPanel ? '/user/company-setup?category=all-masters-setup' : '/admin/company-setup?category=all-masters-setup')}
+                >
+                  Masters Setup
+                </span>
+                <ChevronRight size={14} />
+                <strong>Salary Structure</strong>
+              </>
+            ) : activeTab === 'statutory' ? (
+              <>
+                <span
+                  style={{ cursor: 'pointer', color: 'var(--primary, #2563eb)' }}
+                  onClick={() => navigate(reportsBasePath)}
+                >
+                  Reports
+                </span>
+                <ChevronRight size={14} />
+                {statutoryScope !== 'all' ? (
+                  <>
+                    <span
+                      style={{ cursor: 'pointer', color: 'var(--primary, #2563eb)' }}
+                      onClick={() => navigate(`${reportsBasePath}?category=${statutoryScope}`)}
+                    >
+                      {statutoryScope === 'pf' ? 'PF Reports' : 'ESI Reports'}
+                    </span>
+                    <ChevronRight size={14} />
+                    <strong>{statutoryScope === 'pf' ? 'PF Statutory Return' : 'ESI Statutory Return'}</strong>
+                  </>
+                ) : (
+                  <strong>Statutory Reports</strong>
+                )}
+              </>
+            ) : activeTab === 'slips' ? (
+              <>
+                <span
+                  style={{ cursor: 'pointer', color: 'var(--primary, #2563eb)' }}
+                  onClick={() => navigate(employeesBasePath)}
+                >
+                  Employees
+                </span>
+                <ChevronRight size={14} />
+                <strong>Salary Slips</strong>
+              </>
+            ) : (
+              <>
+                <span
+                  style={{ cursor: activeTab !== 'processing' ? 'pointer' : 'default', color: activeTab !== 'processing' ? 'var(--primary, #2563eb)' : 'inherit' }}
+                  onClick={() => activeTab !== 'processing' && navigate(basePath)}
+                >
+                  Payroll
+                </span>
+                {activeTab !== 'processing' && (
+                  <>
+                    <ChevronRight size={14} />
+                    <strong>
+                      {activeTab === 'run-payroll' && 'Run Payroll'}
+                      {activeTab === 'recalculation' && 'Recalculation'}
+                      {activeTab === 'hold-salary' && 'Hold Salary'}
+                      {activeTab === 'rate-revision' && 'Rate Revision'}
+                      {activeTab === 'arrears' && 'Arrears'}
+                      {activeTab === 'slips' && 'Salary Slips'}
+                      {activeTab === 'statutory' && 'Statutory Reports'}
+                      {activeTab === 'fnf' && 'Separation'}
+                      {activeTab === 'gratuity' && 'Gratuity Management'}
+                      {activeTab === 'bonus' && 'Bonus Management'}
+                    </strong>
+                  </>
+                )}
+                {activeTab === 'processing' && (
+                  <>
+                    <ChevronRight size={14} />
+                    <strong>New Month Create</strong>
+                  </>
+                )}
+              </>
+            )}
+          </div>
 
-              </strong>
-            </>
-          )}
-          {activeTab === 'processing' && (
-            <>
-              <ChevronRight size={14} />
-              <strong>Payroll Processing</strong>
-            </>
+          {activeTab === 'statutory' && (
+            <button
+              type="button"
+              className={styles.backToReportsBtn}
+              onClick={() => navigate(
+                statutoryScope !== 'all'
+                  ? `${reportsBasePath}?category=${statutoryScope}`
+                  : reportsBasePath
+              )}
+            >
+              <ArrowLeft size={15} color="#fff" />
+              <span>Back to Reports</span>
+            </button>
           )}
         </div>
 
-        {/* Dynamic Tab-Specific Page Header (hidden for Separation as it renders dedicated Separation Dashboard header) */}
+        {/* Dynamic Tab-Specific Page Header */}
         {activeTab !== 'fnf' && (
         <header className={styles.pageHeader}>
           <div className={styles.headerTitles}>
             <h1 className={styles.title}>
               <WalletCards size={18} />
               <span>
-                {activeTab === 'processing' && 'Payroll Management'}
+                {activeTab === 'processing' && 'New Month Create'}
+                {activeTab === 'run-payroll' && 'Run Payroll'}
+                {activeTab === 'recalculation' && 'Recalculation'}
+                {activeTab === 'hold-salary' && 'Hold Salary'}
                 {activeTab === 'structure' && 'Salary Structure'}
                 {activeTab === 'rate-revision' && 'Rate Revision Management'}
                 {activeTab === 'arrears' && 'Arrears Calculation & Processing'}
                 {activeTab === 'slips' && 'Salary Slips'}
-                {activeTab === 'statutory' && 'Statutory Reports'}
-                {activeTab === 'fnf' && 'Full & Final (FnF) Settlement'}
+                {activeTab === 'statutory' && (
+                  statutoryScope === 'pf'
+                    ? 'PF Statutory Return'
+                    : statutoryScope === 'esi'
+                    ? 'ESI Statutory Return'
+                    : 'Statutory Reports'
+                )}
                 {activeTab === 'gratuity' && 'Gratuity Management'}
                 {activeTab === 'bonus' && 'Bonus Management'}
               </span>
             </h1>
             <p className={styles.subtitle}>
-              {activeTab === 'processing' && 'Process live monthly salaries, manage dynamic salary slips and statutory payroll reports.'}
+              {activeTab === 'processing' && 'Create monthly payroll cycles, lock finalized months, and control salary slip visibility.'}
+              {activeTab === 'run-payroll' && 'Process payroll to calculate salaries, deductions, and net pay for the selected period.'}
+              {activeTab === 'recalculation' && 'Re-sync employee attendance, overtime, and payroll summaries across a chosen date range.'}
+              {activeTab === 'hold-salary' && 'Pause salary disbursement for selected employees with effective dates and reasons.'}
               {activeTab === 'structure' && 'View and manage employee salary components, allowances, and structures used for payroll calculation.'}
               {activeTab === 'rate-revision' && 'Track employee salary and wage revisions, component breakdowns, and multi-level approvals.'}
               {activeTab === 'arrears' && 'Review retroactive salary adjustments calculated from approved rate revisions and include them in payroll.'}
               {activeTab === 'slips' && 'Generate, preview and download monthly salary slips for workforce employees.'}
-              {activeTab === 'statutory' && 'Generate payroll compliance reports and monthly contribution returns for PF and ESI.'}
-              {activeTab === 'fnf' && 'Calculate employee separation dues, leave encashment, asset recoveries, and net settlement statements.'}
+              {activeTab === 'statutory' && (
+                statutoryScope === 'pf'
+                  ? 'Generate EPFO statutory return reports, contribution summaries, and employee-wise PF breakdown.'
+                  : statutoryScope === 'esi'
+                  ? 'Generate ESIC statutory return reports, contribution summaries, and employee-wise ESI breakdown.'
+                  : 'Generate payroll compliance reports and monthly contribution returns for PF and ESI.'
+              )}
               {activeTab === 'gratuity' && 'Calculate and process employee gratuity settlements, service years rounding, and statutory payouts.'}
               {activeTab === 'bonus' && 'Calculate and process employee bonus summaries, manage statutory parameters, and download reports.'}
             </p>
@@ -981,59 +772,61 @@ export default function PayrollManagement() {
 
           <div className={styles.headerActions}>
             {activeTab === 'processing' && (
-              <>
-                <button
-                  type="button"
-                  className={styles.secondaryBtn}
-                  onClick={() => setIsHistoryOpen(true)}
-                >
-                  <History size={16} />
-                  <span>Payroll History</span>
-                </button>
-                {canExport('payroll') && (
-                  <button
-                    type="button"
-                    className={styles.secondaryBtn}
-                    onClick={() => setIsExportOpen(true)}
-                  >
-                    <Download size={16} />
-                    <span>Export Payroll</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className={styles.secondaryBtn}
-                  onClick={fetchAllPayrollData}
-                  disabled={isLoading}
-                  title="Refresh Payroll Records"
-                >
-                  <RefreshCw size={16} className={isLoading ? styles.spinning : ''} />
-                  <span>Refresh</span>
-                </button>
-                {canAdd('payroll') && (
-                  <button
-                    type="button"
-                    className={styles.primaryBtn}
-                    onClick={() => setIsRunPayrollOpen(true)}
-                  >
-                    <Play size={16} />
-                    <span>Run Payroll</span>
-                  </button>
-                )}
-              </>
+              <button
+                type="button"
+                className={styles.addPeriodBtn}
+                onClick={() => setAddPeriodTrigger((c) => c + 1)}
+              >
+                <PlusCircle size={16} />
+                <span>Add Period</span>
+              </button>
             )}
 
-            {activeTab === 'structure' && (
+            {activeTab === 'hold-salary' && (
+              <button
+                type="button"
+                className={styles.addPeriodBtn}
+                onClick={() => setHoldSalaryTrigger((c) => c + 1)}
+              >
+                <PlusCircle size={16} />
+                <span>Add New</span>
+              </button>
+            )}
+
+            {activeTab === 'run-payroll' && (
               <button
                 type="button"
                 className={styles.secondaryBtn}
                 onClick={fetchAllPayrollData}
                 disabled={isLoading}
-                title="Refresh Salary Structures"
+                title="Refresh Data"
               >
                 <RefreshCw size={16} className={isLoading ? styles.spinning : ''} />
                 <span>Refresh</span>
               </button>
+            )}
+
+            {activeTab === 'structure' && (
+              <>
+                <button
+                  type="button"
+                  className={styles.backMastersBtn}
+                  onClick={() => navigate(isUserPanel ? '/user/company-setup?category=all-masters-setup' : '/admin/company-setup?category=all-masters-setup')}
+                >
+                  <ArrowLeft size={15} color="#fff" />
+                  <span>{isUserPanel ? 'Back to Masters' : 'Back to All Masters Setup'}</span>
+                </button>
+                <button
+                  type="button"
+                  className={styles.secondaryBtn}
+                  onClick={fetchAllPayrollData}
+                  disabled={isLoading}
+                  title="Refresh Salary Structures"
+                >
+                  <RefreshCw size={16} className={isLoading ? styles.spinning : ''} />
+                  <span>Refresh</span>
+                </button>
+              </>
             )}
 
             {activeTab === 'rate-revision' && (
@@ -1082,6 +875,14 @@ export default function PayrollManagement() {
                 <button
                   type="button"
                   className={styles.secondaryBtn}
+                  onClick={() => navigate(employeesBasePath)}
+                >
+                  <ArrowLeft size={16} />
+                  <span>Back to Employees</span>
+                </button>
+                <button
+                  type="button"
+                  className={styles.secondaryBtn}
                   onClick={fetchAllPayrollData}
                   disabled={isLoading}
                   title="Refresh Slips"
@@ -1112,31 +913,6 @@ export default function PayrollManagement() {
               </>
             )}
 
-            {activeTab === 'fnf' && (
-              <>
-                <button
-                  type="button"
-                  className={styles.secondaryBtn}
-                  onClick={() => {
-                    setFnfRecords(getStoredFnF());
-                    notify('✓ FnF records refreshed.', 'info');
-                  }}
-                  title="Refresh FnF Records"
-                >
-                  <RefreshCw size={16} />
-                  <span>Refresh</span>
-                </button>
-                <button
-                  type="button"
-                  className={styles.primaryBtn}
-                  onClick={() => navigate(`${basePath}/fnf-initiate`)}
-                >
-                  <Plus size={16} />
-                  <span>Initiate Settlement</span>
-                </button>
-              </>
-            )}
-
             {activeTab === 'statutory' && (
               <button
                 type="button"
@@ -1153,37 +929,73 @@ export default function PayrollManagement() {
         </header>
         )}
 
-
-
-
-        {/* Payroll Processing specific: Period Selector, Summary Cards, Status Banner */}
+        {/* TAB 1: NEW MONTH CREATE (PERIODS MANAGEMENT UI) */}
         {activeTab === 'processing' && (
-          <>
-            {/* 1. Payroll Period Selector */}
-            <PayrollPeriodSelector
+          <section className={styles.tabSection}>
+            <PayrollPeriodsTab
+              companyId={activeCompanyId}
+              selectedMonth={selectedMonth}
+              addPeriodTrigger={addPeriodTrigger}
+              onResetMonthPayroll={async (monthCode) => {
+                if (monthCode === selectedMonth) {
+                  await fetchAllPayrollData();
+                }
+              }}
+              onNotify={notify}
+            />
+          </section>
+        )}
+
+        {/* TAB 1C: RUN PAYROLL WORKSPACE */}
+        {activeTab === 'run-payroll' && (
+          <section className={styles.tabSection}>
+            <RunPayrollTab
+              companyId={activeCompanyId}
               selectedMonth={selectedMonth}
               onMonthChange={(newMonth) => {
                 setSelectedMonth(newMonth);
                 setPage(1);
               }}
+              records={records}
+              employees={employees}
+              clientsList={clientsList}
+              departments={deptList}
+              designations={desigList}
+              payrollHistory={payrollHistory}
+              onRefreshData={fetchAllPayrollData}
+              onNotify={notify}
             />
+          </section>
+        )}
 
-            {/* 2. Payroll Summary KPI Cards */}
-            <PayrollSummaryCards summary={summaryKPI} />
-
-            {/* 3. Payroll Status Banner */}
-            <PayrollStatusBanner
-              monthLabel={monthLabel}
-              status={cycleStatus}
-              processedCount={summaryKPI.processedEmployees}
-              totalCount={summaryKPI.totalEmployees}
-              onContinueProcessing={() => setIsRunPayrollOpen(true)}
+        {/* TAB 1D: RECALCULATION WORKSPACE */}
+        {activeTab === 'recalculation' && (
+          <section className={styles.tabSection}>
+            <RecalculationTab
+              companyId={activeCompanyId}
+              employees={employees}
+              records={records}
+              onRefreshData={fetchAllPayrollData}
+              onNotify={notify}
             />
-          </>
+          </section>
+        )}
+
+        {/* TAB 1E: HOLD SALARY */}
+        {activeTab === 'hold-salary' && (
+          <section className={styles.tabSection}>
+            <HoldSalaryTab
+              companyId={activeCompanyId}
+              employees={employees}
+              records={records}
+              addTrigger={holdSalaryTrigger}
+              onNotify={notify}
+            />
+          </section>
         )}
 
         {/* Loading Indicator */}
-        {isLoading && records.length === 0 && (
+        {activeTab !== 'run-payroll' && activeTab !== 'recalculation' && activeTab !== 'hold-salary' && activeTab !== 'processing' && isLoading && records.length === 0 && (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', padding: '2rem', color: '#64748b' }}>
             <Loader2 size={24} className={styles.spinning} />
             <span>Loading live payroll data...</span>
@@ -1191,80 +1003,11 @@ export default function PayrollManagement() {
         )}
 
         {/* Background syncing status */}
-        {isLoading && records.length > 0 && (
+        {activeTab !== 'run-payroll' && activeTab !== 'recalculation' && activeTab !== 'hold-salary' && activeTab !== 'processing' && isLoading && records.length > 0 && (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '6px', padding: '0.25rem 0.5rem 0.75rem', color: '#0284c7', fontSize: '0.85rem', fontWeight: 500 }}>
             <Loader2 size={15} className={styles.spinning} />
             <span>Syncing live payroll records...</span>
           </div>
-        )}
-
-        {/* TAB 1: PAYROLL PROCESSING */}
-        {(records.length > 0 || !isLoading) && activeTab === 'processing' && (
-          <section className={styles.tabSection}>
-
-            {/* Filters */}
-            <PayrollFilters
-              search={search}
-              onSearchChange={(v) => { setSearch(v); setPage(1); }}
-              client={clientFilter}
-              onClientChange={(v) => { setClientFilter(v); setPage(1); }}
-              department={deptFilter}
-              onDepartmentChange={(v) => { setDeptFilter(v); setPage(1); }}
-              designation={desigFilter}
-              onDesignationChange={(v) => { setDesigFilter(v); setPage(1); }}
-              status={statusFilter}
-              onStatusChange={(v) => { setStatusFilter(v); setPage(1); }}
-              onReset={handleResetFilters}
-              companies={clientsList.length > 0 ? clientsList : companies}
-              departments={deptList}
-              designations={desigList}
-              showStatusFilter={true}
-            />
-
-            {/* Table */}
-            {paginatedRows.length > 0 ? (
-              <PayrollTable
-                records={paginatedRows}
-                onViewDetails={(rec) => {
-                  setSelectedPayroll(rec);
-                  setIsDetailsOpen(true);
-                }}
-                onCalculateSalary={handleCalculateSalary}
-                onApprovePayroll={(rec) => setApproveRecord(rec)}
-                onEditPayroll={(rec) => {
-                  setSelectedPayroll(rec);
-                  setIsDetailsOpen(true);
-                }}
-                onGenerateSlip={(rec) => {
-                  const slip = slips.find(s => s.payrollId === rec.id || s.employeeId === rec.employeeId);
-                  if (slip) handleGenerateSingleSlip(slip);
-                }}
-                onViewSlip={(rec) => {
-                  const slip = slips.find(s => s.payrollId === rec.id || s.employeeId === rec.employeeId);
-                  if (slip) setSelectedSlip(slip);
-                }}
-                onResolveIssue={(rec) => setIssueRecord(rec)}
-              />
-            ) : (
-              <EmptyState
-                title="No payroll records found"
-                description={records.length === 0 ? "No active employees found for this payroll cycle. Add employees or run payroll calculation." : "No employee salary records match your filter criteria."}
-                actionLabel={records.length === 0 ? "Run Payroll" : "Reset Filters"}
-                onAction={records.length === 0 ? () => setIsRunPayrollOpen(true) : handleResetFilters}
-              />
-            )}
-
-            {/* Pagination */}
-            {filteredPayroll.length > 0 && (
-              <Pagination
-                currentPage={page}
-                totalItems={filteredPayroll.length}
-                itemsPerPage={PAGE_SIZE}
-                onPageChange={setPage}
-                label="employees"
-              />
-            )}
-          </section>
         )}
 
         {/* TAB 2: SALARY STRUCTURE */}
@@ -1325,9 +1068,6 @@ export default function PayrollManagement() {
         {!isLoading && activeTab === 'rate-revision' && (
           <section className={styles.tabSection}>
 
-            {/* Revision Summary Cards */}
-            <RateRevisionSummaryCards metrics={rateRevMetrics} />
-
             {/* Filters */}
             <RateRevisionFilters
               search={revSearch}
@@ -1378,9 +1118,6 @@ export default function PayrollManagement() {
         {/* TAB 4: ARREARS CALCULATION */}
         {!isLoading && activeTab === 'arrears' && (
           <section className={styles.tabSection}>
-
-            {/* Arrears Summary Cards */}
-            <ArrearsSummaryCards metrics={arrearsMetrics} />
 
             {/* Filters */}
             <ArrearsFilters
@@ -1491,6 +1228,7 @@ export default function PayrollManagement() {
               monthLabel={monthLabel}
               companies={clientsList.length > 0 ? clientsList : companies}
               departments={deptList}
+              statutoryScope={statutoryScope}
               onOpenDownloadModal={(type) => {
                 setStatutoryDownloadType(type);
                 setIsStatutoryDownloadOpen(true);
@@ -1540,67 +1278,8 @@ export default function PayrollManagement() {
           </section>
         )}
 
-        {/* Bottom Analytics Section - only for Payroll Processing */}
-        {activeTab === 'processing' && (
-          <PayrollAnalytics
-            records={records}
-            selectedMonth={selectedMonth}
-            monthLabel={monthLabel}
-          />
-        )}
-
         {/* MODALS & DRAWERS */}
-        {/* 1. Payroll Details Drawer */}
-        {isDetailsOpen && selectedPayroll && (
-          <PayrollDetailsDrawer
-            record={selectedPayroll}
-            onClose={() => setIsDetailsOpen(false)}
-            onCalculateSalary={handleCalculateSalary}
-            onApprovePayroll={(rec) => setApproveRecord(rec)}
-            onViewSlip={(rec) => {
-              const slip = slips.find(s => s.payrollId === rec.id || s.employeeId === rec.employeeId);
-              if (slip) setSelectedSlip(slip);
-            }}
-            onDownloadSlip={handleDownloadSlip}
-            onResolveIssue={(rec) => setIssueRecord(rec)}
-            isCalculating={isCalculating}
-          />
-        )}
-
-        {/* 2. Approve Confirmation Modal */}
-        {approveRecord && (
-          <ApprovePayrollModal
-            isOpen={Boolean(approveRecord)}
-            record={approveRecord}
-            onClose={() => setApproveRecord(null)}
-            onConfirm={handleConfirmApprove}
-          />
-        )}
-
-        {/* 3. Run Payroll Modal */}
-        {isRunPayrollOpen && (
-          <RunPayrollModal
-            isOpen={isRunPayrollOpen}
-            onClose={() => setIsRunPayrollOpen(false)}
-            selectedMonth={selectedMonth}
-            monthLabel={monthLabel}
-            companies={clientsList.length > 0 ? clientsList : companies}
-            departments={deptList}
-            employeeCount={summaryKPI.totalEmployees}
-            estimatedGross={summaryKPI.estimatedGross}
-            estimatedDeductions={summaryKPI.estimatedDeductions}
-            estimatedNet={summaryKPI.totalNetPayroll}
-            records={records}
-            companyId={activeCompanyId}
-            onComplete={handleCompleteRunPayroll}
-            onViewIssues={() => {
-              setStatusFilter('on_hold');
-              setActiveTab('processing');
-            }}
-          />
-        )}
-
-        {/* 4. Salary Structure Details Drawer */}
+        {/* 1. Salary Structure Details Drawer */}
         {isStructureDrawerOpen && selectedStructure && (
           <SalaryStructureDrawer
             record={selectedStructure}
@@ -1655,7 +1334,7 @@ export default function PayrollManagement() {
           />
         )}
 
-        {/* 8. Statutory Download Modal */}
+        {/* 6. Statutory Download Modal */}
         {isStatutoryDownloadOpen && (
           <StatutoryDownloadModal
             isOpen={isStatutoryDownloadOpen}
@@ -1666,26 +1345,7 @@ export default function PayrollManagement() {
           />
         )}
 
-        {/* 9. Payroll History Modal */}
-        {isHistoryOpen && (
-          <PayrollHistoryModal
-            isOpen={isHistoryOpen}
-            historyData={payrollHistory}
-            onClose={() => setIsHistoryOpen(false)}
-            onSelectMonth={(m) => {
-              setSelectedMonth(m);
-              notify(`Switched to cycle ${m}`, 'info');
-            }}
-            onViewSlips={() => setActiveTab('slips')}
-            onViewStatutory={() => setActiveTab('statutory')}
-            onExportHistory={(item) => {
-              notify(`Exporting history for ${item.month}...`, 'info');
-              setTimeout(() => notify('✓ Export complete.', 'success'), 600);
-            }}
-          />
-        )}
-
-        {/* 10. Payroll Export Modal */}
+        {/* 7. Payroll Export Modal */}
         {isExportOpen && (
           <PayrollExportModal
             isOpen={isExportOpen}
@@ -1698,17 +1358,7 @@ export default function PayrollManagement() {
           />
         )}
 
-        {/* 11. Payroll Issue Resolve Modal */}
-        {issueRecord && (
-          <PayrollIssueModal
-            isOpen={Boolean(issueRecord)}
-            record={issueRecord}
-            onClose={() => setIssueRecord(null)}
-            onResolve={handleResolveIssue}
-          />
-        )}
-
-        {/* 12. Rate Revision Form Modal */}
+        {/* 8. Rate Revision Form Modal */}
         {isRevisionFormOpen && (
           <RateRevisionForm
             isOpen={isRevisionFormOpen}
@@ -1872,55 +1522,6 @@ export default function PayrollManagement() {
           </div>
         )}
       </div>
-        {/* FnF Details & Statement Drawer */}
-        <FnFDetailsDrawer
-          isOpen={isFnFDrawerOpen}
-          onClose={() => {
-            setIsFnFDrawerOpen(false);
-            setSelectedFnF(null);
-          }}
-          record={selectedFnF}
-          employees={employees}
-          onSaveSettlement={(updatedRecord) => {
-            const updatedList = fnfRecords.map((item) =>
-              item.id === updatedRecord.id ? updatedRecord : item
-            );
-            setFnfRecords(updatedList);
-            saveStoredFnF(updatedList);
-            setIsFnFDrawerOpen(false);
-            setSelectedFnF(null);
-            notify(
-              `✓ Settlement processed for ${updatedRecord.employeeName} (Net: ₹${Number(
-                updatedRecord.netSettlementAmount || 0
-              ).toLocaleString('en-IN')}).`,
-              'success'
-            );
-          }}
-          onFinalizeSettlement={(updatedRecord) => {
-            const updatedList = fnfRecords.map((item) =>
-              item.id === updatedRecord.id ? updatedRecord : item
-            );
-            setFnfRecords(updatedList);
-            saveStoredFnF(updatedList);
-            setIsFnFDrawerOpen(false);
-            setSelectedFnF(null);
-            notify(
-              `✓ Settlement finalized for ${updatedRecord.employeeName} (Net: ₹${Number(
-                updatedRecord.netSettlementAmount || 0
-              ).toLocaleString('en-IN')}).`,
-              'success'
-            );
-          }}
-          onDisburse={handleDisburseFnF}
-        />
-
-        {/* FnF Initiate Settlement Modal */}
-        <FnFInitiateModal
-          isOpen={isFnFInitiateOpen}
-          onClose={() => setIsFnFInitiateOpen(false)}
-          employees={employees}
-          onSave={handleInitiateFnF}
-        />
     </AdminLayout>
   );
 }

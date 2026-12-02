@@ -11,6 +11,10 @@
   gap: 16px;
 }
 
+.summaryGridScoped {
+  grid-template-columns: repeat(3, 1fr);
+}
+
 .summaryCard {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -82,6 +86,10 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 16px;
+}
+
+.reportCardsGridScoped {
+  grid-template-columns: 1fr;
 }
 
 .reportCard {
@@ -412,7 +420,8 @@
 }
 
 @media (max-width: 1024px) {
-  .summaryGrid {
+  .summaryGrid,
+  .summaryGridScoped {
     grid-template-columns: repeat(2, 1fr);
   }
 
@@ -422,7 +431,8 @@
 }
 
 @media (max-width: 640px) {
-  .summaryGrid {
+  .summaryGrid,
+  .summaryGridScoped {
     grid-template-columns: 1fr;
   }
 

@@ -1,13 +1,10 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useLocation, useSearchParams, Link } from 'react-router-dom';
-import { Download, CheckCircle, Clock, AlertCircle, FileSpreadsheet, UploadCloud, Trash2, Loader2, AlertTriangle, RefreshCw, CalendarDays, CalendarRange, LayoutDashboard, ClipboardCheck, ChevronDown } from 'lucide-react';
+import { Download, UploadCloud, Loader2, RefreshCw, ClipboardCheck, ChevronDown } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import AdminLayout from '../../components/layout/AdminLayout';
 import AttendanceFilters from '../../components/attendance/AttendanceFilters';
 import AttendanceTable from '../../components/attendance/AttendanceTable';
-import AttendanceDetailsDrawer from '../../components/attendance/AttendanceDetailsDrawer';
-import AttendanceCorrectionModal from '../../components/attendance/AttendanceCorrectionModal';
-import CorrectionReviewDrawer from '../../components/attendance/CorrectionReviewDrawer';
 import AttendanceExportModal from '../../components/attendance/AttendanceExportModal';
 import AttendanceImportModal from '../../components/attendance/AttendanceImportModal';
 import Pagination from '../../components/common/Pagination';
@@ -19,7 +16,6 @@ import { usePermissions } from '../../context/PermissionContext';
 import attendanceService from '../../services/attendanceService';
 import { clientService } from '../../services/clientService';
 import employeeService from '../../services/employeeService';
-import { getStoredHubRequests, updateHubRequestStatus } from '../../data/requestHubData';
 import styles from './Attendance.module.css';
 
 const getLocalDateStr = () => {
@@ -42,7 +38,7 @@ function formatPeriodBadge(monthVal, fallbackDate) {
   return raw || fallbackDate || 'this month';
 }
 
-function DeleteAttendanceConfirmModal({ isOpen, record, isDeleting, onClose, onConfirm, activeTab, selectedMonth }) {
+function DeleteAttendanceConfirmModal({ isOpen, record, isDeleting, onClose, onConfirm, selectedMonth }) {
   if (!isOpen || !record) return null;
 
   const periodDisplay = formatPeriodBadge(record.month || selectedMonth, record.date);
@@ -189,87 +185,25 @@ const sanitizeRecords = (list) => {
   });
 };
 
-const addDays = (dateStr, n) => {
-  const base = dateStr || getLocalDateStr();
-  const [y, m, day] = base.split('-').map(Number);
-  const d = new Date(y, (m || 1) - 1, (day || 1) + n);
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd}`;
-};
-
-const addMonths = (monthStr, n) => {
-  const [y, m] = (monthStr || new Date().toISOString().slice(0, 7)).split('-').map(Number);
-  const d = new Date(y, m - 1 + n, 1);
-  const nextY = d.getFullYear();
-  const nextM = String(d.getMonth() + 1).padStart(2, '0');
-  return `${nextY}-${nextM}`;
-};
-
-const getWeekRange = (dateStr) => {
-  const d = dateStr ? new Date(dateStr + 'T00:00:00') : new Date();
-  const day = d.getDay();
-  const diffToMonday = d.getDate() - day + (day === 0 ? -6 : 1);
-  const monday = new Date(d);
-  monday.setDate(diffToMonday);
-  const sunday = new Date(monday);
-  sunday.setDate(monday.getDate() + 6);
-
-  const toYMD = (dt) => {
-    const y = dt.getFullYear();
-    const m = String(dt.getMonth() + 1).padStart(2, '0');
-    const dayNum = String(dt.getDate()).padStart(2, '0');
-    return `${y}-${m}-${dayNum}`;
-  };
-
-  return {
-    start: toYMD(monday),
-    end: toYMD(sunday)
-  };
-};
-
 function Attendance() {
   const { activeCompany } = useCompany();
-  const { canAdd, canExport, canApprove } = usePermissions();
+  const { canAdd, canExport } = usePermissions();
   const compId = activeCompany?.companyId || activeCompany?.id || 'RRS8392014SEC';
 
   // --- Dynamic State Loaded directly from MongoDB Atlas ---
   const [records, setRecords] = useState([]);
-  const [corrections, setCorrections] = useState([]);
   const [clientsList, setClientsList] = useState([]);
   const [employeesList, setEmployeesList] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  // --- Granular Filter View Mode & Date States ---
+  // --- Month & Route States ---
   const location = useLocation();
   const isUserView = location.pathname.startsWith('/user/');
   const isFromRequestsHub = Boolean(location.state?.fromRequestsHub);
-  const [searchParams, setSearchParams] = useSearchParams();
-  const todayStr = getLocalDateStr();
-  const currentMonthStr = todayStr.slice(0, 7);
-  const currentYearStr = String(new Date().getFullYear());
+  const [searchParams] = useSearchParams();
+  const currentMonthStr = getLocalDateStr().slice(0, 7);
 
-  const urlDate = searchParams.get('date');
-  const urlMode = searchParams.get('mode') || 'month';
-
-  const [viewMode, setViewMode] = useState(urlMode);
-  const [selectedDate, setSelectedDate] = useState(() => urlDate || todayStr);
   const [selectedMonth, setSelectedMonth] = useState(currentMonthStr);
-  const [selectedYear, setSelectedYear] = useState(currentYearStr);
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
-
-  const [activeTab, setActiveTab] = useState(() => {
-    const t = searchParams.get('tab');
-    if (t === 'daily') return 'daily';
-    if (t === 'weekly') return 'weekly';
-    if (t === 'monthly') return 'monthly';
-    return 'overview';
-  });
-
-  const [selectedWeekDate, setSelectedWeekDate] = useState(todayStr);
-  const weekRange = useMemo(() => getWeekRange(selectedWeekDate), [selectedWeekDate]);
 
   // --- Filters & Pagination ---
   const [filters, setFilters] = useState(() => ({
@@ -279,12 +213,9 @@ function Attendance() {
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 10;
 
-  // --- Modals & Drawers ---
-  const [viewDrawerRecord, setViewDrawerRecord] = useState(null);
-  const [editModalRecord, setEditModalRecord] = useState(null);
+  // --- Modals ---
   const [deleteModalRecord, setDeleteModalRecord] = useState(null);
   const [isDeletingRecord, setIsDeletingRecord] = useState(false);
-  const [reviewRequest, setReviewRequest] = useState(null);
   const [showExportModal, setShowExportModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
   const [toast, setToast] = useState(null);
@@ -341,24 +272,8 @@ function Attendance() {
       setIsLoading(true);
       const params = {};
 
-      if (activeTab === 'daily') {
-        if (selectedDate) {
-          params.date = selectedDate;
-        }
-      } else if (activeTab === 'monthly' || activeTab === 'overview') {
-        if (selectedMonth) {
-          params.month = selectedMonth;
-        }
-      } else if (activeTab === 'weekly') {
-        if (weekRange.start && weekRange.end) {
-          params.fromDate = weekRange.start;
-          params.toDate = weekRange.end;
-        }
-      } else if (viewMode === 'year' && selectedYear) {
-        params.year = selectedYear;
-      } else if (viewMode === 'range' && fromDate && toDate) {
-        params.fromDate = fromDate;
-        params.toDate = toDate;
+      if (selectedMonth) {
+        params.month = selectedMonth;
       }
 
       if (filters.search) params.search = filters.search;
@@ -371,123 +286,19 @@ function Attendance() {
       const data = await attendanceService.getAttendanceRecords(compId, params);
       const list = Array.isArray(data) ? data : (data.records || []);
       setRecords(sanitizeRecords(list));
-
-      const corrs = await attendanceService.getCorrectionRequests(compId).catch(() => []);
-      const apiCorrs = Array.isArray(corrs) ? corrs : [];
-      const hubCorrs = getStoredHubRequests()
-        .filter((item) => item.categoryId === 'attendance-correction')
-        .map((item) => ({
-          id: item.id,
-          employeeName: item.employeeName,
-          employeeId: item.employeeId,
-          initials: (item.employeeName || 'EM')
-            .split(' ')
-            .map((p) => p[0])
-            .join('')
-            .slice(0, 2)
-            .toUpperCase(),
-          date: item.details?.Date || item.submittedDate,
-          site: item.site || 'Main Site',
-          originalCheckIn: '09:00',
-          originalCheckOut: '',
-          requestedCheckIn: '09:00',
-          requestedCheckOut: '18:00',
-          reason: item.reason || item.summary,
-          submittedAt: item.submittedDate,
-          status:
-            item.status === 'Approved'
-              ? 'approved'
-              : item.status === 'Rejected'
-              ? 'rejected'
-              : 'pendingCorrection',
-          adminRemarks: item.remarks || ''
-        }));
-
-      const apiIds = new Set(apiCorrs.map((c) => c.id || c._id || c.correctionId));
-      const mergedCorrs = [
-        ...hubCorrs.filter((hc) => !apiIds.has(hc.id)),
-        ...apiCorrs
-      ];
-      setCorrections(mergedCorrs);
     } catch (err) {
       console.warn('MongoDB attendance load error:', err.message);
     } finally {
       setIsLoading(false);
     }
-  }, [compId, activeTab, viewMode, selectedDate, selectedMonth, selectedYear, weekRange.start, weekRange.end, fromDate, toDate, filters]);
+  }, [compId, selectedMonth, filters]);
 
   useEffect(() => {
     fetchRecords();
   }, [fetchRecords]);
 
-  // Tab & Timeframe Navigation Handlers
-  const handleTabChange = (tabKey) => {
-    setActiveTab(tabKey);
-    setCurrentPage(1);
-    setSearchParams((prev) => {
-      const next = new URLSearchParams(prev);
-      if (tabKey === 'overview') {
-        next.delete('tab');
-        next.delete('date');
-      } else {
-        next.set('tab', tabKey);
-        if (tabKey !== 'daily') next.delete('date');
-      }
-      return next;
-    }, { state: location.state });
-  };
-
-  const handlePrevWeek = () => {
-    setSelectedWeekDate((prev) => addDays(prev, -7));
-    setCurrentPage(1);
-  };
-
-  const handleNextWeek = () => {
-    setSelectedWeekDate((prev) => addDays(prev, 7));
-    setCurrentPage(1);
-  };
-
-  const handleWeekDateChange = (newDate) => {
-    if (!newDate) return;
-    setSelectedWeekDate(newDate);
-    setCurrentPage(1);
-  };
-
-  // Date / Mode Change Handlers
-  const handleViewModeChange = (mode) => {
-    setViewMode(mode);
-    setCurrentPage(1);
-    setSearchParams((prev) => {
-      const next = new URLSearchParams(prev);
-      next.set('mode', mode);
-      return next;
-    });
-  };
-
-  const handleDateChange = (newDate) => {
-    setSelectedDate(newDate);
-    setCurrentPage(1);
-    setSearchParams((prev) => {
-      const next = new URLSearchParams(prev);
-      if (newDate) next.set('date', newDate);
-      else next.delete('date');
-      return next;
-    });
-  };
-
   const handleMonthChange = (newMonth) => {
     setSelectedMonth(newMonth);
-    setCurrentPage(1);
-  };
-
-  const handleYearChange = (newYear) => {
-    setSelectedYear(newYear);
-    setCurrentPage(1);
-  };
-
-  const handleRangeChange = ({ fromDate: fDate, toDate: tDate }) => {
-    setFromDate(fDate);
-    setToDate(tDate);
     setCurrentPage(1);
   };
 
@@ -496,85 +307,25 @@ function Attendance() {
     setCurrentPage(1);
   };
 
-  const handleResetFilters = () => {
-    const today = getLocalDateStr();
-    setFilters(INITIAL_FILTERS);
-    setSelectedDate(today);
-    setSelectedWeekDate(today);
-    setSelectedMonth(today.slice(0, 7));
-    setSelectedYear(String(new Date().getFullYear()));
-    setFromDate('');
-    setToDate('');
-    setCurrentPage(1);
-    setSearchParams((prev) => {
-      const next = new URLSearchParams(prev);
-      next.delete('search');
-      next.delete('status');
-      next.delete('date');
-      return next;
-    });
-  };
-
-  // Sync URL search params for tabs and dates
-  useEffect(() => {
-    const tab = searchParams.get('tab');
-    if (tab === 'daily') {
-      setActiveTab('daily');
-    } else if (tab === 'weekly') {
-      setActiveTab('weekly');
-    } else if (tab === 'monthly') {
-      setActiveTab('monthly');
-    } else {
-      setActiveTab('overview');
-    }
-
-    const dateParam = searchParams.get('date');
-    if (dateParam && dateParam !== selectedDate) {
-      setSelectedDate(dateParam);
-    }
-
-    const modeParam = searchParams.get('mode');
-    if (modeParam && modeParam !== viewMode) {
-      setViewMode(modeParam);
-    }
-  }, [searchParams]);
-
-  // Filtered records for active view mode and search/dropdown filters
+  // Filtered records for selected month and dropdown filters
   const filteredRecords = useMemo(() => {
     const list = records.filter((r) => {
-      if (activeTab === 'daily') {
-        if (selectedDate && r.date && r.date !== selectedDate) return false;
-      } else if (activeTab === 'monthly') {
-        if (selectedMonth && r.date && !r.date.startsWith(selectedMonth)) return false;
-      } else if (activeTab === 'weekly') {
-        if (weekRange.start && weekRange.end && r.date) {
-          if (r.date < weekRange.start || r.date > weekRange.end) return false;
-        }
-      } else if (activeTab === 'overview') {
-        if (selectedMonth) {
-          const [selY, selM] = selectedMonth.split('-');
-          const monthNames = [
-            'january', 'february', 'march', 'april', 'may', 'june',
-            'july', 'august', 'september', 'october', 'november', 'december'
-          ];
-          const selMonthName = selM ? monthNames[parseInt(selM, 10) - 1] : '';
-          const matchDate = r.date && (r.date.startsWith(selectedMonth) || (selMonthName && String(r.date).toLowerCase().includes(selMonthName)));
-          const rMonthLower = String(r.month || '').toLowerCase();
-          const matchMonth = r.month && (
-            r.month === selectedMonth ||
-            rMonthLower.includes(selectedMonth.toLowerCase()) ||
-            (selMonthName && rMonthLower.includes(selMonthName))
-          );
-          const rYearMatch = !selY || !r.year || String(r.year) === String(selY) || (r.date && r.date.startsWith(selY));
-          if (!matchDate && !(matchMonth && rYearMatch)) return false;
-        }
-      } else if (viewMode === 'year' && selectedYear) {
-        const matchDate = r.date && r.date.startsWith(selectedYear);
-        const matchYear = r.year && String(r.year) === String(selectedYear);
-        if (!matchDate && !matchYear) return false;
-      } else if (viewMode === 'range') {
-        if (fromDate && r.date && r.date < fromDate) return false;
-        if (toDate && r.date && r.date > toDate) return false;
+      if (selectedMonth) {
+        const [selY, selM] = selectedMonth.split('-');
+        const monthNames = [
+          'january', 'february', 'march', 'april', 'may', 'june',
+          'july', 'august', 'september', 'october', 'november', 'december'
+        ];
+        const selMonthName = selM ? monthNames[parseInt(selM, 10) - 1] : '';
+        const matchDate = r.date && (r.date.startsWith(selectedMonth) || (selMonthName && String(r.date).toLowerCase().includes(selMonthName)));
+        const rMonthLower = String(r.month || '').toLowerCase();
+        const matchMonth = r.month && (
+          r.month === selectedMonth ||
+          rMonthLower.includes(selectedMonth.toLowerCase()) ||
+          (selMonthName && rMonthLower.includes(selMonthName))
+        );
+        const rYearMatch = !selY || !r.year || String(r.year) === String(selY) || (r.date && r.date.startsWith(selY));
+        if (!matchDate && !(matchMonth && rYearMatch)) return false;
       }
 
       // Search matches name, ID, client
@@ -611,12 +362,11 @@ function Attendance() {
       return true;
     });
 
-    // When viewing Overview attendance tab, consolidate by employeeId so each employee has ONLY ONE record
-    if (activeTab === 'overview') {
-      const empMap = new Map();
-      list.forEach((r) => {
-        const key = String(r.employeeId || r.employeeCode || r.employeeName || '').replace(/[-_ ]/g, '').toLowerCase();
-        if (!key) return;
+    // Consolidate by employeeId so each employee has ONLY ONE monthly record
+    const empMap = new Map();
+    list.forEach((r) => {
+      const key = String(r.employeeId || r.employeeCode || r.employeeName || '').replace(/[-_ ]/g, '').toLowerCase();
+      if (!key) return;
 
         const isPres = r.status === 'present' || (r.present && Number(r.present) > 0);
         const presCount = (r.present !== undefined && Number(r.present) > 1)
@@ -683,24 +433,20 @@ function Attendance() {
           workingDays: (row.workingDays && row.workingDays > 1) ? row.workingDays : daysInMonth,
         };
       });
-    }
-
-    return list;
-  }, [records, filters, viewMode, selectedDate, selectedMonth, selectedYear, fromDate, toDate, activeTab]);
+  }, [records, filters, selectedMonth]);
 
   // Paginated records
   const totalPages = Math.ceil(filteredRecords.length / pageSize) || 1;
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
   const paginatedRecords = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
     return filteredRecords.slice(start, start + pageSize);
   }, [filteredRecords, currentPage, pageSize]);
-
-  // Count pending corrections
-  const pendingCorrectionsCount = useMemo(() => {
-    return (corrections || []).filter(
-      (c) => !c.status || c.status === 'pendingCorrection' || c.status.toLowerCase().includes('pending')
-    ).length;
-  }, [corrections]);
 
   // Handle Delete Record
   const handleDeleteRecord = (record) => {
@@ -711,7 +457,6 @@ function Attendance() {
     if (!deleteModalRecord) return;
     try {
       setIsDeletingRecord(true);
-      const isOverview = activeTab === 'overview' || Boolean(deleteModalRecord.workingDays && deleteModalRecord.workingDays > 1);
       const recordId = deleteModalRecord._id || deleteModalRecord.id || deleteModalRecord.employeeId;
       
       const targetMonth = deleteModalRecord.month || selectedMonth || (deleteModalRecord.date ? deleteModalRecord.date.slice(0, 7) : '');
@@ -720,7 +465,7 @@ function Attendance() {
       const deleteOptions = {
         month: targetMonth,
         employeeId: empId,
-        deleteAllMonth: isOverview,
+        deleteAllMonth: true,
       };
 
       const res = await attendanceService.deleteAttendanceRecord(compId, recordId, deleteOptions);
@@ -799,7 +544,7 @@ function Attendance() {
         companyName: formData.companyName || formData.clientName || 'RR Security',
         site: formData.site || 'Main Site',
         department: formData.department || 'Security',
-        date: formData.date || selectedDate,
+        date: formData.date || getLocalDateStr(),
         checkIn: isPres ? (formData.checkIn || '09:00 AM') : (isHalf ? '09:00 AM' : null),
         checkOut: isPres ? (formData.checkOut || '05:00 PM') : (isHalf ? '01:00 PM' : null),
         workingHours,
@@ -810,43 +555,9 @@ function Attendance() {
 
       await attendanceService.saveAttendanceRecord(compId, payload);
       await fetchRecords();
-      setEditModalRecord(null);
       showToast(`✓ Attendance status updated to "${status}" for ${formData.employeeName || 'employee'}.`);
     } catch (err) {
       showToast(`Failed to update attendance: ${err.message}`, 'danger');
-    }
-  };
-
-  // Corrections Handler
-  const handleApproveCorrection = async (corrId) => {
-    try {
-      if (String(corrId).startsWith('REQ-')) {
-        updateHubRequestStatus(corrId, 'Approved', 'Approved from Attendance Corrections');
-        window.dispatchEvent(new Event('novaspark:hub-requests-updated'));
-      } else {
-        await attendanceService.reviewCorrectionRequest(compId, corrId, 'approve');
-      }
-      await fetchRecords();
-      setReviewRequest(null);
-      showToast('✓ Correction approved and attendance record updated successfully.');
-    } catch (err) {
-      showToast(`Failed to approve correction: ${err.message}`, 'danger');
-    }
-  };
-
-  const handleRejectCorrection = async (corrId, reason) => {
-    try {
-      if (String(corrId).startsWith('REQ-')) {
-        updateHubRequestStatus(corrId, 'Rejected', reason || 'Rejected from Attendance Corrections');
-        window.dispatchEvent(new Event('novaspark:hub-requests-updated'));
-      } else {
-        await attendanceService.reviewCorrectionRequest(compId, corrId, 'reject', reason);
-      }
-      await fetchRecords();
-      setReviewRequest(null);
-      showToast('Correction request has been rejected.');
-    } catch (err) {
-      showToast(`Failed to reject correction: ${err.message}`, 'danger');
     }
   };
 
@@ -985,17 +696,16 @@ function Attendance() {
 
     try {
       setIsLoading(true);
-      const isMonthlyImport = activeTab === 'monthly' || activeTab === 'overview' || Boolean(isMonthly);
       const res = await attendanceService.bulkImportAttendance(compId, {
         ...importPayload,
-        isMonthly: isMonthlyImport,
+        isMonthly: true,
         month: month || selectedMonth,
       });
 
       setShowImportModal(false);
       showToast(`✓ Successfully imported & consolidated ${res.count || newRecords.length} attendance records.`);
 
-      if (isMonthlyImport && month) {
+      if (month) {
         setSelectedMonth(month);
       }
 
@@ -1028,15 +738,13 @@ function Attendance() {
               <span>/</span>
               <span>Workforce</span>
               <span>/</span>
-              <span className={styles.activeBreadcrumb}>
-                {activeTab === 'corrections' ? 'Correction Requests' : 'Manual Attendance'}
-              </span>
+              <span className={styles.activeBreadcrumb}>Manual Attendance</span>
             </nav>
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
               <RequestBackButton />
               <h1 className={styles.pageTitle}>
                 <ClipboardCheck size={18} />
-                <span>{activeTab === 'corrections' ? 'Correction Requests' : 'Manual Attendance'}</span>
+                <span>Manual Attendance</span>
               </h1>
             </div>
             <p className={styles.pageSubtitle}>
@@ -1102,26 +810,12 @@ function Attendance() {
 
         {/* MONTHLY MANUAL ATTENDANCE CONTENT */}
         <div className={styles.tabContent}>
-            {/* Unified Filter Bar with Integrated Timeframe Selector */}
+            {/* Unified Filter Bar */}
             <AttendanceFilters
               filters={filters}
               onChange={handleFilterChange}
-              onReset={handleResetFilters}
-              activeTab={activeTab}
-              selectedDate={selectedDate}
-              onDateChange={handleDateChange}
-              selectedWeekDate={selectedWeekDate}
-              onWeekDateChange={handleWeekDateChange}
-              weekRange={weekRange}
-              onPrevWeek={handlePrevWeek}
-              onNextWeek={handleNextWeek}
               selectedMonth={selectedMonth}
               onMonthChange={handleMonthChange}
-              selectedYear={selectedYear}
-              onYearChange={handleYearChange}
-              fromDate={fromDate}
-              toDate={toDate}
-              onRangeChange={handleRangeChange}
               records={records}
               clients={clientsList}
               employees={employeesList}
@@ -1130,21 +824,10 @@ function Attendance() {
             {/* Attendance Table */}
             <AttendanceTable
               records={paginatedRecords}
-              activeTab={activeTab}
               isLoading={isLoading}
               startIndex={(currentPage - 1) * pageSize}
-              onView={(rec) => setViewDrawerRecord(rec)}
-              onEdit={(rec) => setEditModalRecord(rec)}
               onInlineSave={handleEditRecordSubmit}
               onDelete={(rec) => handleDeleteRecord(rec)}
-              onReview={(rec) => {
-                const matchedReq = corrections.find((c) => c.attendanceId === rec.id || c.employeeId === rec.employeeId);
-                if (matchedReq) {
-                  setReviewRequest(matchedReq);
-                } else {
-                  setEditModalRecord(rec);
-                }
-              }}
             />
 
             {/* Pagination */}
@@ -1155,44 +838,17 @@ function Attendance() {
                 itemsPerPage={pageSize}
                 onPageChange={setCurrentPage}
                 label="attendance records"
+                alwaysShow
               />
             )}
           </div>
 
-        {/* Drawers & Modals */}
-        <AttendanceDetailsDrawer
-          record={viewDrawerRecord}
-          onClose={() => setViewDrawerRecord(null)}
-          onEdit={(rec) => {
-            setViewDrawerRecord(null);
-            setEditModalRecord(rec);
-          }}
-          onDelete={(rec) => {
-            setViewDrawerRecord(null);
-            handleDeleteRecord(rec);
-          }}
-        />
-
-        <AttendanceCorrectionModal
-          record={editModalRecord}
-          isOpen={!!editModalRecord}
-          onClose={() => setEditModalRecord(null)}
-          onSubmit={handleEditRecordSubmit}
-          activeTab={activeTab}
-        />
-
-        <CorrectionReviewDrawer
-          request={reviewRequest}
-          onClose={() => setReviewRequest(null)}
-          onApprove={handleApproveCorrection}
-          onReject={handleRejectCorrection}
-        />
-
+        {/* Modals */}
         <AttendanceExportModal
           isOpen={showExportModal}
           onClose={() => setShowExportModal(false)}
           onExport={handleExport}
-          currentDate={selectedDate}
+          currentDate={getLocalDateStr()}
           currentMonth={selectedMonth}
           records={records}
           clients={clientsList}
@@ -1203,9 +859,9 @@ function Attendance() {
           isOpen={showImportModal}
           onClose={() => setShowImportModal(false)}
           onImport={handleImportRecords}
-          currentDate={selectedDate}
+          currentDate={getLocalDateStr()}
           currentMonth={selectedMonth}
-          activeTab={activeTab}
+          activeTab="overview"
           employees={employeesList}
           activeCompanyName={activeCompany?.companyName || activeCompany?.name || 'RSAG Sealing Solutions Pvt Ltd'}
           activeCompanyId={compId}
@@ -1217,7 +873,6 @@ function Attendance() {
           isDeleting={isDeletingRecord}
           onClose={() => setDeleteModalRecord(null)}
           onConfirm={handleConfirmDeleteRecord}
-          activeTab={activeTab}
           selectedMonth={selectedMonth}
         />
       </div>

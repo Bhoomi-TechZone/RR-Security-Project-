@@ -40,19 +40,22 @@ export default function ArrearsFilters({
 
   return (
     <div className={styles.filterBar}>
-      <div className={styles.searchWrapper}>
-        <Search size={16} className={styles.searchIcon} />
-        <input
-          type="text"
-          placeholder="Search by arrear ID, employee code or name..."
-          value={currentSearch}
-          onChange={(e) => handleSearch(e.target.value)}
-          className={styles.searchInput}
-        />
+      <div className={`${styles.filterField} ${styles.searchField}`}>
+        <label className={styles.filterLabel}>Search Employee</label>
+        <div className={styles.searchWrapper}>
+          <Search size={15} className={styles.searchIcon} />
+          <input
+            type="text"
+            placeholder="Search by arrear ID, employee code or name..."
+            value={currentSearch}
+            onChange={(e) => handleSearch(e.target.value)}
+            className={styles.searchInput}
+          />
+        </div>
       </div>
 
-      <div className={styles.selectGroup}>
-        {/* Client / Site Filter */}
+      <div className={styles.filterField}>
+        <label className={styles.filterLabel}>Client</label>
         <select
           value={currentClient}
           onChange={(e) => handleClient(e.target.value)}
@@ -66,8 +69,10 @@ export default function ArrearsFilters({
             </option>
           ))}
         </select>
+      </div>
 
-        {/* Payroll Status Filter */}
+      <div className={styles.filterField}>
+        <label className={styles.filterLabel}>Payroll Status</label>
         <select
           value={currentStatus}
           onChange={(e) => handleStatus(e.target.value)}
@@ -79,19 +84,18 @@ export default function ArrearsFilters({
           <option value="Calculated">Calculated</option>
           <option value="Included in Payroll">Included in Payroll</option>
         </select>
+      </div>
 
-        {/* Reset Button */}
-        {(currentSearch || currentClient || currentStatus) && (
-          <button
-            type="button"
-            className={styles.resetBtn}
-            onClick={onReset}
-            title="Reset Filters"
-          >
-            <RotateCcw size={14} />
-            <span>Reset</span>
-          </button>
-        )}
+      <div className={styles.filterActions}>
+        <button
+          type="button"
+          className={styles.resetBtn}
+          onClick={onReset}
+          title="Reset Filters"
+        >
+          <RotateCcw size={14} />
+          <span>Reset Filters</span>
+        </button>
       </div>
     </div>
   );

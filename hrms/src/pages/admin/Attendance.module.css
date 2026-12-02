@@ -156,57 +156,6 @@
   background: #f1f5f9;
 }
 
-/* Tabs */
-.tabsRow {
-  display: flex;
-  gap: 4px;
-  border-bottom: 1px solid #e2e8f0;
-  padding-bottom: 0;
-  flex-wrap: wrap;
-}
-
-.tabBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 9px 14px;
-  font-size: 13px;
-  font-weight: 600;
-  color: #64748b;
-  background: transparent;
-  border: none;
-  border-bottom: 2px solid transparent;
-  cursor: pointer;
-  transition: all 0.15s ease;
-  font-family: inherit;
-  border-radius: 6px 6px 0 0;
-}
-
-.tabBtn:hover {
-  color: #0f172a;
-  background: #f8fafc;
-}
-
-.activeTab {
-  color: #b84a39;
-  border-bottom-color: #b84a39;
-  background: #fff5f3;
-}
-
-.badgeCount {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1px 7px;
-  font-size: 11px;
-  font-weight: 700;
-  background: #fee2e2;
-  color: #dc2626;
-  border: 1px solid #fecaca;
-  border-radius: 9999px;
-  line-height: 1.2;
-}
-
 /* Tab Content */
 .tabContent {
   display: flex;
@@ -227,41 +176,14 @@
   }
 }
 
-/* Corrections Header */
-.correctionsHeader {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding-bottom: 4px;
-}
-
-.sectionHeading {
-  font-size: 16px;
-  font-weight: 700;
-  color: #0f172a;
-  margin: 0 0 4px;
-}
-
-.sectionSub {
-  font-size: 12.5px;
-  color: #64748b;
-  margin: 0;
-}
-
 @media (max-width: 768px) {
   .pageHeader {
     flex-direction: column;
-    align-items: flex-start;
+    align-items: stretch;
   }
 
-  .tabsRow {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .tabBtn {
-    padding: 8px 12px;
-    white-space: nowrap;
+  .headerActions {
+    width: 100%;
+    justify-content: flex-end;
   }
 }

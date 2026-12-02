@@ -1,7 +1,7 @@
 import React from 'react';
-import { Eye, Calculator, Plus, CheckCheck, RefreshCw } from 'lucide-react';
+import { Eye, Plus, CheckCheck, RefreshCw } from 'lucide-react';
+import Avatar from '../common/Avatar';
 import styles from './ArrearsTable.module.css';
-import StatusBadge from '../common/StatusBadge';
 
 export default function ArrearsTable({
   arrears,
@@ -18,30 +18,31 @@ export default function ArrearsTable({
         <table className={styles.table}>
           <thead>
             <tr>
-              <th style={{ minWidth: '120px', whiteSpace: 'nowrap' }}>Arrear ID</th>
-              <th style={{ minWidth: '180px', whiteSpace: 'nowrap' }}>Employee</th>
-              <th style={{ minWidth: '120px', whiteSpace: 'nowrap' }}>Arrear Month</th>
-              <th style={{ minWidth: '100px', whiteSpace: 'nowrap' }}>Old Rate</th>
-              <th style={{ minWidth: '100px', whiteSpace: 'nowrap' }}>Revised Rate</th>
-              <th style={{ minWidth: '100px', whiteSpace: 'nowrap' }}>Difference</th>
-              <th style={{ minWidth: '100px', whiteSpace: 'nowrap' }}>App. Days</th>
-              <th style={{ minWidth: '120px', whiteSpace: 'nowrap' }}>Arrear Amount</th>
-              <th style={{ minWidth: '130px', whiteSpace: 'nowrap' }}>PF / ESI</th>
-              <th style={{ minWidth: '140px', whiteSpace: 'nowrap' }}>Payroll Status</th>
-              <th style={{ textAlign: 'right', minWidth: '140px', whiteSpace: 'nowrap' }}>Actions</th>
+              <th>Arrear ID</th>
+              <th>Employee</th>
+              <th>Arrear Month</th>
+              <th>Rate Change</th>
+              <th>Arrear Amount</th>
+              <th>Status</th>
+              <th style={{ textAlign: 'right' }}>Actions</th>
             </tr>
           </thead>
           <tbody>
             {data.length === 0 ? (
               <tr>
-                <td colSpan={11} style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>
+                <td colSpan={7} style={{ textAlign: 'center', padding: '40px', color: '#64748b' }}>
                   No arrears records generated.
                 </td>
               </tr>
             ) : (
               data.map((arr) => {
                 const arrId = arr.arrearId || arr.id;
-                const revRate = arr.revisedRate ?? arr.newRate ?? (arr.oldRate + (arr.difference || arr.rateDifference || 0));
+                const empCode =
+                  arr.employeeCode ||
+                  (arr.employeeId && !/^[a-f0-9]{24}$/i.test(String(arr.employeeId))
+                    ? arr.employeeId
+                    : null);
+                const revRate = arr.revisedRate ?? arr.newRate ?? ((arr.oldRate || 0) + (arr.difference || arr.rateDifference || 0));
                 const diff = arr.difference ?? arr.rateDifference ?? (revRate - (arr.oldRate || 0));
                 const days = arr.applicableDays || 30;
                 const amount = arr.arrearAmount ?? Math.round((diff / 30) * days);
@@ -53,58 +54,59 @@ export default function ArrearsTable({
                       <button
                         type="button"
                         className={styles.empId}
-                        style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--primary, #4f46e5)', fontWeight: 700 }}
                         onClick={() => onView && onView(arr)}
                       >
                         {arrId}
                       </button>
                       {arr.revisionId && (
-                        <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>From {arr.revisionId}</div>
+                        <div className={styles.subText}>From {arr.revisionId}</div>
                       )}
                     </td>
                     <td style={{ whiteSpace: 'nowrap' }}>
-                      <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{arr.employeeName}</div>
-                      <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>{arr.employeeCode} • {arr.designation}</div>
+                      <div className={styles.employeeCell}>
+                        <Avatar name={arr.employeeName} size="sm" status={null} />
+                        <div className={styles.empInfo}>
+                          <span className={styles.empName}>{arr.employeeName}</span>
+                          <div className={styles.empSubRow}>
+                            {empCode && (
+                              <span className={styles.empCodeBadge}>{empCode}</span>
+                            )}
+                            {arr.designation && (
+                              <span className={styles.subText}>{arr.designation}</span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
                     </td>
                     <td style={{ whiteSpace: 'nowrap' }}>
-                      <span style={{ fontWeight: 600, color: '#0f172a' }}>{arr.arrearMonth || 'August 2026'}</span>
+                      <span className={styles.monthText}>{arr.arrearMonth || 'August 2026'}</span>
+                      <div className={styles.subText}>{days} Days</div>
                     </td>
                     <td style={{ whiteSpace: 'nowrap' }}>
-                      <span style={{ fontFamily: 'Consolas, monospace', color: 'var(--text-secondary)' }}>
-                        ₹{Number(arr.oldRate || 0).toLocaleString()}
-                      </span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <span className={styles.monoMuted}>₹{Number(arr.oldRate || 0).toLocaleString()}</span>
+                        <span className={styles.subText}>→</span>
+                        <strong className={styles.monoStrong}>₹{Number(revRate || 0).toLocaleString()}</strong>
+                      </div>
+                      <div className={styles.diffPositive} style={{ fontSize: '11.5px', marginTop: '2px' }}>
+                        +₹{Number(diff || 0).toLocaleString()} diff
+                      </div>
                     </td>
                     <td style={{ whiteSpace: 'nowrap' }}>
-                      <strong style={{ fontFamily: 'Consolas, monospace', color: 'var(--text-primary)' }}>
-                        ₹{Number(revRate || 0).toLocaleString()}
-                      </strong>
-                    </td>
-                    <td style={{ whiteSpace: 'nowrap' }}>
-                      <span style={{ fontFamily: 'Consolas, monospace', color: '#16a34a', fontWeight: 700 }}>
-                        +₹{Number(diff || 0).toLocaleString()}
-                      </span>
-                    </td>
-                    <td style={{ whiteSpace: 'nowrap' }}>
-                      <span style={{ fontWeight: 600, color: '#0f172a' }}>{days} Days</span>
-                    </td>
-                    <td style={{ whiteSpace: 'nowrap' }}>
-                      <strong style={{ fontFamily: 'Consolas, monospace', color: '#16a34a', fontSize: '14px' }}>
+                      <strong className={styles.arrearAmountText}>
                         ₹{Number(amount || 0).toLocaleString()}
                       </strong>
                     </td>
                     <td style={{ whiteSpace: 'nowrap' }}>
-                      <div style={{ display: 'flex', gap: '4px' }}>
-                        <span style={{ fontSize: '10.5px', padding: '2px 5px', borderRadius: '3px', background: arr.pfApplicable !== false ? '#dcfce7' : '#f1f5f9', color: arr.pfApplicable !== false ? '#15803d' : '#64748b', fontWeight: 600 }}>
-                          PF: {arr.pfApplicable !== false ? 'Yes' : 'No'}
-                        </span>
-                        <span style={{ fontSize: '10.5px', padding: '2px 5px', borderRadius: '3px', background: arr.esiApplicable ? '#dcfce7' : '#f1f5f9', color: arr.esiApplicable ? '#15803d' : '#64748b', fontWeight: 600 }}>
-                          ESI: {arr.esiApplicable ? 'Yes' : 'No'}
-                        </span>
-                      </div>
-                    </td>
-                    <td style={{ whiteSpace: 'nowrap' }}>
-                      <StatusBadge status={pStatus === 'Included in Payroll' ? 'Active' : (pStatus === 'Calculated' ? 'Pending' : 'Draft')} />
-                      <span style={{ fontSize: '11px', color: 'var(--text-secondary)', marginLeft: '4px' }}>
+                      <span
+                        className={`${styles.statusPill} ${
+                          pStatus === 'Included in Payroll'
+                            ? styles.statusSynced
+                            : pStatus === 'Calculated'
+                            ? styles.statusCalc
+                            : styles.statusPending
+                        }`}
+                      >
                         {pStatus}
                       </span>
                     </td>

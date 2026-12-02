@@ -343,8 +343,22 @@
 }
 
 @media (max-width: 520px) {
+  .body {
+    padding: 8px 16px 16px;
+  }
+
+  .footer {
+    padding: 12px 16px 16px;
+    flex-wrap: wrap;
+  }
+
   .formRow {
     grid-template-columns: 1fr;
     gap: 6px;
+  }
+
+  .filePickerWrap {
+    min-width: 0;
+    width: 100%;
   }
 }

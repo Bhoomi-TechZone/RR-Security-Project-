@@ -208,3 +208,39 @@
 .saveBtn:hover {
   background: #4338ca;
 }
+
+@media (max-width: 640px) {
+  .modal {
+    max-height: 94vh;
+    max-height: 94dvh;
+    border-radius: 12px;
+  }
+
+  .header,
+  .body,
+  .footer {
+    padding: 14px 16px;
+  }
+
+  .metaBox {
+    grid-template-columns: 1fr;
+    padding: 12px;
+  }
+
+  .diffPreviewBox {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px 14px;
+  }
+
+  .footer {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .cancelBtn,
+  .saveBtn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}

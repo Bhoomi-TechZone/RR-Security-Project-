@@ -358,6 +358,82 @@ export const generateReportPdf = async ({
       styles: { fontSize: 8, cellPadding: 5, textColor: [0, 0, 0], lineColor: [0, 0, 0], lineWidth: 0.5 },
       headStyles: { fillColor: [240, 243, 246], textColor: [0, 0, 0], fontStyle: 'bold' },
     });
+  } else if (reportType === 'pf-statutory-return') {
+    const tableHeaders = [
+      ['Sr.', 'Employee Name', 'Emp. ID', 'Designation', 'UAN / PF No', 'Eligible Salary', 'Employee PF (12%)', 'Employer PF (12%)', 'Total PF (24%)', 'Status'],
+    ];
+
+    const tableRows = records.map((r, idx) => [
+      idx + 1,
+      r.employeeName || r.name || '—',
+      r.employeeId || '—',
+      r.designation || '—',
+      `${r.uan || '—'}\n${r.pfNumber || ''}`,
+      `₹${Number(r.eligibleSalary || 0).toLocaleString('en-IN')}`,
+      `₹${Number(r.employeePF || 0).toLocaleString('en-IN')}`,
+      `₹${Number(r.employerPF || 0).toLocaleString('en-IN')}`,
+      `₹${Number(r.totalPF || 0).toLocaleString('en-IN')}`,
+      r.status || 'Compliant',
+    ]);
+
+    const totalEmpPF = records.reduce((s, r) => s + Number(r.employeePF || 0), 0);
+    const totalEmpyrPF = records.reduce((s, r) => s + Number(r.employerPF || 0), 0);
+    const totalPF = records.reduce((s, r) => s + Number(r.totalPF || 0), 0);
+    tableRows.push([
+      { content: `TOTAL (${records.length} EMPLOYEES)`, colSpan: 6, styles: { halign: 'center', fontStyle: 'bold' } },
+      { content: `₹${totalEmpPF.toLocaleString('en-IN')}`, styles: { fontStyle: 'bold' } },
+      { content: `₹${totalEmpyrPF.toLocaleString('en-IN')}`, styles: { fontStyle: 'bold' } },
+      { content: `₹${totalPF.toLocaleString('en-IN')}`, styles: { fontStyle: 'bold', textColor: [22, 101, 52] } },
+      'Compliant',
+    ]);
+
+    autoTable(doc, {
+      head: tableHeaders,
+      body: tableRows,
+      startY: 112,
+      margin: { left: 30, right: 30 },
+      theme: 'grid',
+      styles: { fontSize: 8, cellPadding: 5, textColor: [0, 0, 0], lineColor: [0, 0, 0], lineWidth: 0.5 },
+      headStyles: { fillColor: [240, 243, 246], textColor: [0, 0, 0], fontStyle: 'bold' },
+    });
+  } else if (reportType === 'esi-statutory-return') {
+    const tableHeaders = [
+      ['Sr.', 'Employee Name', 'Emp. ID', 'Designation', 'ESI IP Number', 'Eligible Salary', 'Employee ESI (0.75%)', 'Employer ESI (3.25%)', 'Total ESI (4.0%)', 'Status'],
+    ];
+
+    const tableRows = records.map((r, idx) => [
+      idx + 1,
+      r.employeeName || r.name || '—',
+      r.employeeId || '—',
+      r.designation || '—',
+      r.esiNumber || '—',
+      `₹${Number(r.eligibleSalary || 0).toLocaleString('en-IN')}`,
+      `₹${Number(r.employeeESI || 0).toLocaleString('en-IN')}`,
+      `₹${Number(r.employerESI || 0).toLocaleString('en-IN')}`,
+      `₹${Number(r.totalESI || 0).toLocaleString('en-IN')}`,
+      r.status || 'Compliant',
+    ]);
+
+    const totalEmpESI = records.reduce((s, r) => s + Number(r.employeeESI || 0), 0);
+    const totalEmpyrESI = records.reduce((s, r) => s + Number(r.employerESI || 0), 0);
+    const totalESI = records.reduce((s, r) => s + Number(r.totalESI || 0), 0);
+    tableRows.push([
+      { content: `TOTAL (${records.length} EMPLOYEES)`, colSpan: 6, styles: { halign: 'center', fontStyle: 'bold' } },
+      { content: `₹${totalEmpESI.toLocaleString('en-IN')}`, styles: { fontStyle: 'bold' } },
+      { content: `₹${totalEmpyrESI.toLocaleString('en-IN')}`, styles: { fontStyle: 'bold' } },
+      { content: `₹${totalESI.toLocaleString('en-IN')}`, styles: { fontStyle: 'bold', textColor: [22, 101, 52] } },
+      'Compliant',
+    ]);
+
+    autoTable(doc, {
+      head: tableHeaders,
+      body: tableRows,
+      startY: 112,
+      margin: { left: 30, right: 30 },
+      theme: 'grid',
+      styles: { fontSize: 8, cellPadding: 5, textColor: [0, 0, 0], lineColor: [0, 0, 0], lineWidth: 0.5 },
+      headStyles: { fillColor: [240, 243, 246], textColor: [0, 0, 0], fontStyle: 'bold' },
+    });
   } else {
     // Inventory & Asset Register
     const tableHeaders = [

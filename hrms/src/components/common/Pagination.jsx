@@ -11,11 +11,12 @@ function Pagination({
   totalItems,
   itemsPerPage,
   onPageChange,
-  label = 'companies'
+  label = 'companies',
+  alwaysShow = false
 }) {
-  const totalPages = Math.ceil(totalItems / itemsPerPage);
+  const totalPages = Math.max(1, Math.ceil(totalItems / itemsPerPage));
 
-  if (totalPages <= 1) return null;
+  if (!alwaysShow && totalPages <= 1) return null;
 
   const startIdx = (currentPage - 1) * itemsPerPage + 1;
   const endIdx = Math.min(currentPage * itemsPerPage, totalItems);

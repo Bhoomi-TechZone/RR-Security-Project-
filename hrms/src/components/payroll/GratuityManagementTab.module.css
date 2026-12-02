@@ -696,60 +696,9 @@
   }
 }
 
-
-/* Mobile Devices (< 640px) */
-@media (max-width: 640px) {
-  .container {
-    padding: 14px 12px;
-    gap: 14px;
-    border-radius: 8px;
-  }
-
-  .formSection {
-    gap: 14px;
-  }
-
-  .gridRow4 {
-    grid-template-columns: 1fr;
-    gap: 10px;
-  }
-
-  .paramsRow {
-    grid-template-columns: 1fr;
-    gap: 10px;
-  }
-
-  .actionRow {
-    flex-direction: column;
-    width: 100%;
-    gap: 10px;
-  }
-
-  .actionLeft {
-    width: 100%;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 8px;
-  }
-
-  .btnGenerate,
-  .btnDelete {
-    width: 100%;
-  }
-
-  .summaryFooter {
-    flex-direction: column;
-    width: 100%;
-  }
-
-  .btnProcess,
-  .btnDownload {
-    width: 100%;
-  }
-
-  .gratuityTable th,
-  .gratuityTable td {
-    padding: 10px 14px;
-    font-size: 12.5px;
+@media (max-width: 480px) {
+  .fieldLabel,
+  .badgeItem {
+    white-space: normal;
   }
 }
