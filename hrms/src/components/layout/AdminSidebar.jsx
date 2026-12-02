@@ -5,7 +5,7 @@ import {
   LayoutDashboard, Building2, Users, ClipboardCheck, CalendarDays,
   WalletCards, HandCoins, Timer, CalendarOff, Package, BarChart3,
   Settings2, Bell, LogOut, ChevronLeft, ChevronRight, Zap, ShieldCheck, UserCog, MapPin, SlidersHorizontal, Landmark, FileText, FileCheck, Hash, Receipt, ChevronDown, FileSignature,
-  UserPlus, UserCheck, UserMinus, Calculator, PartyPopper, Briefcase
+  UserPlus, UserCheck, UserMinus, Calculator, PartyPopper, Briefcase, Shirt, Shield
 } from 'lucide-react';
 import styles from './AdminSidebar.module.css';
 import Avatar from '../common/Avatar';
@@ -206,17 +206,16 @@ const NAV_GROUPS = [
         ]
       },
       {
-        path: '/admin/inventory',
-        name: 'Inventory',
-        icon: Package,
-        moduleKey: 'inventory',
-        hasDropdown: true,
-        subItems: [
-          { path: '/admin/inventory?type=uniform', name: 'Uniforms' },
-          { path: '/admin/inventory?type=asset', name: 'Assets' },
-          { path: '/admin/inventory?tab=movement', name: 'Stock Movements' },
-          { path: '/admin/inventory?tab=clearance', name: 'Asset Clearance' },
-        ]
+        path: '/admin/inventory?type=uniform',
+        name: 'Uniform Management',
+        icon: Shirt,
+        moduleKey: 'inventory'
+      },
+      {
+        path: '/admin/inventory?type=asset',
+        name: 'Asset Management',
+        icon: Shield,
+        moduleKey: 'inventory'
       },
       {
         path: '/admin/reports',
@@ -339,7 +338,6 @@ function AdminSidebar({ isCollapsed, isDrawerOpen, setIsDrawerOpen, onLogout }) 
       '/admin/overtime': location.pathname === '/admin/overtime' || location.pathname.startsWith('/admin/overtime/'),
       '/admin/income-tax': location.pathname === '/admin/income-tax' || location.pathname.startsWith('/admin/income-tax/'),
       '/admin/leave': location.pathname === '/admin/leave' || location.pathname.startsWith('/admin/leave/'),
-      '/admin/inventory': location.pathname === '/admin/inventory' || location.pathname.startsWith('/admin/inventory/'),
       '/admin/roles-permissions': location.pathname === '/admin/roles-permissions' || location.pathname.startsWith('/admin/roles-permissions/'),
       '/admin/users': location.pathname === '/admin/users' || location.pathname.startsWith('/admin/users/'),
       '/admin/preferences': location.pathname === '/admin/preferences' || location.pathname.startsWith('/admin/preferences/'),
@@ -435,8 +433,6 @@ function AdminSidebar({ isCollapsed, isDrawerOpen, setIsDrawerOpen, onLogout }) 
         currentFullUrl === subItemPath ||
         (subItemPath.includes('tab=banks') && location.pathname === '/admin/masters' && !location.search) ||
         (subItemPath.includes('section=company-profile') && location.pathname === '/admin/company-setup' && !location.search) ||
-        (subItemPath === '/admin/inventory?type=uniform' && location.pathname === '/admin/inventory' && !location.search.includes('tab=movement') && !location.search.includes('tab=clearance') && !location.search.includes('tab=requests') && !location.search.includes('type=asset')) ||
-        (subItemPath === '/admin/inventory?type=asset' && location.pathname === '/admin/inventory' && !location.search.includes('tab=requests') && location.search.includes('type=asset')) ||
         (subItemPath.includes('tab=announcements') && location.pathname === '/admin/notifications' && (!location.search || location.search === '?tab=announcements'))
       );
     }
@@ -701,6 +697,10 @@ function AdminSidebar({ isCollapsed, isDrawerOpen, setIsDrawerOpen, onLogout }) 
                             styles.link,
                             (item.path === '/admin/payroll?tab=fnf'
                               ? isSeparationRoute
+                              : item.path === '/admin/inventory?type=uniform'
+                              ? (location.pathname.startsWith('/admin/inventory') && !location.search.includes('type=asset'))
+                              : item.path === '/admin/inventory?type=asset'
+                              ? (location.pathname.startsWith('/admin/inventory') && location.search.includes('type=asset'))
                               : (isActive ||
                                  (item.path === '/admin/company-setup' && (location.pathname.startsWith('/admin/company-setup') || isStructureRoute)) ||
                                  (item.path === '/admin/reports' && isStatutoryRoute) ||

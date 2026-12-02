@@ -232,7 +232,7 @@ export default function InventoryReportsModal({
                   </select>
                 </div>
                 <button type="button" className={styles.btnExport} onClick={handleExport}>
-                  <Download size={14} /> Export Report
+                  <Download size={14} /> Download
                 </button>
                 <button type="button" className={styles.btnPrint} onClick={handlePrint}>
                   <Printer size={14} /> Print

@@ -17,6 +17,7 @@ import {
   LogOut,
   Zap,
   Shield,
+  Shirt,
   SlidersHorizontal,
   Landmark,
   Receipt,
@@ -256,17 +257,16 @@ const USER_NAV_GROUPS = [
         ]
       },
       { 
-        path: '/user/inventory', 
-        name: 'Inventory', 
-        icon: Package, 
-        moduleKey: 'inventory',
-        hasDropdown: true,
-        subItems: [
-          { path: '/user/inventory?type=uniform', name: 'Uniforms' },
-          { path: '/user/inventory?type=asset', name: 'Assets' },
-          { path: '/user/inventory?tab=movement', name: 'Stock Movements' },
-          { path: '/user/inventory?tab=clearance', name: 'Asset Clearance' },
-        ]
+        path: '/user/inventory?type=uniform', 
+        name: 'Uniform Management', 
+        icon: Shirt, 
+        moduleKey: 'inventory'
+      },
+      { 
+        path: '/user/inventory?type=asset', 
+        name: 'Asset Management', 
+        icon: Shield, 
+        moduleKey: 'inventory'
       },
       { 
         path: '/user/reports', 
@@ -674,6 +674,10 @@ function UserSidebar({ isCollapsed, isDrawerOpen, setIsDrawerOpen, onLogout }) {
                             styles.link,
                             (item.path === '/user/payroll?tab=fnf'
                               ? isSeparationRoute
+                              : item.path === '/user/inventory?type=uniform'
+                              ? (location.pathname.startsWith('/user/inventory') && !location.search.includes('type=asset'))
+                              : item.path === '/user/inventory?type=asset'
+                              ? (location.pathname.startsWith('/user/inventory') && location.search.includes('type=asset'))
                               : (isActive || 
                                  (item.path === '/user/recruitment' && location.pathname.startsWith('/user/recruitment')) || 
                                  (item.path === '/user/onboarding' && location.pathname.startsWith('/user/onboarding')) || 

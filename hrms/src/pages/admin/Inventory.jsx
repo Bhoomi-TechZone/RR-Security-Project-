@@ -4,7 +4,7 @@ import {
   Download, MoreVertical, Package, PackageCheck, PackageOpen, Plus,
   RotateCcw, Search, X, AlertTriangle, ShieldCheck, DollarSign,
   ArrowRightLeft, FileSpreadsheet, User, Eye, Edit3, ArrowUpRight, ShieldAlert, CheckCircle,
-  Shirt, Shield, Trash2, Loader2
+  Shirt, Shield, Trash2, Loader2, ChevronDown
 } from 'lucide-react';
 import AdminLayout from '../../components/layout/AdminLayout';
 import EmptyState from '../../components/common/EmptyState';
@@ -95,112 +95,6 @@ const getStatusBadgeClass = (status) => {
   }
   return styles.inStock;
 };
-
-// Summary Cards Component
-function EnhancedSummaryCards({ items, issued, returns, onLowStockClick }) {
-  const totalStockQty = items.reduce((sum, item) => sum + (Number(item.totalQuantity) || (Number(item.availableQuantity || 0) + Number(item.issuedQuantity || 0))), 0);
-  const availableStockQty = items.reduce((sum, item) => sum + Number(item.availableQuantity || 0), 0);
-  const issuedQty = issued.reduce((sum, item) => sum + (Number(item.quantity || 0) - Number(item.returnedQuantity || 0)), 0);
-  const pendingReturnsCount = issued.filter((item) => (item.pendingQuantity ?? (item.quantity - (item.returnedQuantity || 0))) > 0).length;
-  const lowStockCount = items.filter((item) => (item.availableQuantity || 0) <= (item.minimumStock || 0) && item.status !== 'Inactive').length;
-  const totalValuation = items.reduce((sum, item) => sum + (Number(item.availableQuantity || 0) * Number(item.purchaseRate || 0)), 0);
-
-  const cards = [
-    { label: 'Total Items', value: totalStockQty, subtext: `${items.length} Master SKUs`, icon: Package, tone: styles.blue },
-    { label: 'Available Stock', value: availableStockQty, subtext: 'Ready for Issue', icon: PackageCheck, tone: styles.green },
-    { label: 'Issued Items', value: issuedQty, subtext: 'In Field Use', icon: PackageOpen, tone: styles.purple },
-    { label: 'Pending Returns', value: pendingReturnsCount, subtext: 'Active personnel custody', icon: RotateCcw, tone: styles.orange },
-    { label: 'Low Stock Items', value: lowStockCount, subtext: 'Reorder required', icon: AlertTriangle, tone: styles.orange, onClick: onLowStockClick },
-    { label: 'Total Stock Value', value: `₹${(totalValuation / 1000).toFixed(1)}k`, subtext: `₹${totalValuation.toLocaleString('en-IN')}`, icon: DollarSign, tone: styles.green }
-  ];
-
-  return (
-    <div className={styles.summaryGrid6}>
-      {cards.map(({ label, value, subtext, icon: Icon, tone, onClick }) => (
-        <div
-          className={`${styles.summaryCard} ${onClick ? styles.clickableCard : ''}`}
-          key={label}
-          onClick={onClick}
-          title={onClick ? 'Click to filter list' : undefined}
-        >
-          <div>
-            <span className={styles.summaryLabel}>{label}</span>
-            <strong className={styles.summaryNumber}>{value}</strong>
-            <span className={styles.summarySubtext}>{subtext}</span>
-          </div>
-          <span className={`${styles.iconWrap} ${tone}`}>
-            <Icon size={20} />
-          </span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-// Category Summary Cards
-function CategorySummary({ items, activeCategory, onSelectCategory, inventoryType = 'uniform' }) {
-  const categories = inventoryType === 'uniform'
-    ? ['Uniform', 'Accessory', 'Clothing']
-    : ['Equipment', 'ID Card', 'Safety Gear', 'Security Kit', 'Other'];
-
-  const rows = categories
-    .map((category) => {
-      const matchingItems = items.filter((item) => item.category === category);
-      const total = matchingItems.reduce((sum, item) => sum + (Number(item.availableQuantity) || 0), 0);
-      return { category, total, count: matchingItems.length };
-    })
-    .filter((row) => row.count > 0 || (inventoryType === 'uniform' ? ['Uniform', 'Accessory'].includes(row.category) : ['Equipment', 'ID Card', 'Safety Gear'].includes(row.category)));
-
-  const max = Math.max(...rows.map((row) => row.total), 1);
-
-  return (
-    <section className={styles.categoryCard}>
-      <div className={styles.sectionHeader}>
-        <div>
-          <h2 className={styles.sectionTitle}>
-            {inventoryType === 'uniform' ? 'Uniform & Apparel Categories' : 'Asset & Equipment Categories'}
-          </h2>
-          <p className={styles.sectionSubtext}>
-            {inventoryType === 'uniform'
-              ? 'Click any uniform category to filter stock list instantly'
-              : 'Click any asset category to filter equipment list instantly'}
-          </p>
-        </div>
-        {activeCategory && (
-          <button
-            type="button"
-            className={styles.resetPill}
-            onClick={() => onSelectCategory('')}
-          >
-            Clear Filter: <strong>{activeCategory}</strong> ✕
-          </button>
-        )}
-      </div>
-      <div className={styles.categoryGrid}>
-        {rows.map((row) => {
-          const isSelected = activeCategory === row.category;
-          return (
-            <div
-              className={`${styles.categoryItem} ${isSelected ? styles.categoryItemActive : ''}`}
-              key={row.category}
-              onClick={() => onSelectCategory(isSelected ? '' : row.category)}
-              role="button"
-              tabIndex={0}
-            >
-              <div>
-                <strong>{row.category}</strong>
-                <span>{row.total} units</span>
-              </div>
-              <div className={styles.progress}>
-                <span style={{ width: `${Math.max((row.total / max) * 100, 10)}%` }} />
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </section>
-  );
-}
 
 // Filters Bar
 function Filters({ values, setValue, onReset, inventoryType = 'uniform' }) {
@@ -386,26 +280,31 @@ function DeleteItemConfirmModal({ isOpen, item, isDeleting, onClose, onConfirm }
 // 1. Enhanced Stock Table
 function StockTable({ rows, onView, onEdit, onIssue, onToggleStatus, onDelete, inventoryType = 'uniform' }) {
   const [openMenuId, setOpenMenuId] = useState(null);
+  const menuContainerRef = useRef(null);
   const isUniform = inventoryType === 'uniform';
 
+  useEffect(() => {
+    const handleOutsideClick = (event) => {
+      if (menuContainerRef.current && !menuContainerRef.current.contains(event.target)) {
+        setOpenMenuId(null);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, []);
+
   return (
-    <div className={styles.tableCard}>
+    <div className={styles.tableCard} ref={menuContainerRef}>
       <div className={styles.tableWrapper}>
         <table className={styles.table}>
           <thead>
             {isUniform ? (
               <tr>
-                <th>Vendor Name</th>
-                <th>Uniform Item Name</th>
+                <th>Uniform Item</th>
                 <th>Category</th>
                 <th>Size</th>
-                <th>Color</th>
-                <th>Unit & Brand</th>
-                <th>Opening Qty</th>
                 <th>Available Stock</th>
                 <th>Issued</th>
-                <th>Returned</th>
-                <th>Min. Stock</th>
                 <th>Purchase Rate</th>
                 <th>Stock Value</th>
                 <th>Status</th>
@@ -413,19 +312,12 @@ function StockTable({ rows, onView, onEdit, onIssue, onToggleStatus, onDelete, i
               </tr>
             ) : (
               <tr>
-                <th>Item Identity No.</th>
-                <th>Asset Item Name</th>
-                <th>Brand</th>
+                <th>Asset Item</th>
                 <th>Category</th>
-                <th>Unit</th>
-                <th>Opening Qty</th>
                 <th>Available Stock</th>
                 <th>Issued</th>
-                <th>Returned</th>
-                <th>Min. Stock</th>
                 <th>Purchase Rate</th>
                 <th>Stock Value</th>
-                <th>Warranty Period</th>
                 <th>Status</th>
                 <th style={{ textAlign: 'right' }}>Actions</th>
               </tr>
@@ -438,80 +330,45 @@ function StockTable({ rows, onView, onEdit, onIssue, onToggleStatus, onDelete, i
               const rate = Number(item.purchaseRate ?? 0);
               const stockValue = currentStock * rate;
               const isLow = currentStock <= (item.minimumStock ?? 0);
-              const opening = item.openingStock ?? item.totalQuantity ?? item.quantity ?? 0;
+              const rowId = item.id || item.itemId;
+              const subDetails = isUniform
+                ? [item.vendorName || item.vendor, item.color].filter(Boolean).join(' • ')
+                : [item.itemCode || item.itemId, item.brand].filter(Boolean).join(' • ');
 
               return (
-                <tr key={item.id || item.itemId}>
-                  <td className={styles.codeCell}>{isUniform ? (item.vendorName || item.vendor || item.itemCode || '—') : (item.itemCode || item.itemId)}</td>
+                <tr key={rowId}>
                   <td>
                     <div className={styles.itemCell}>
                       <span className={styles.itemIcon}>
-                        {isUniform ? <Shirt size={16} /> : <Shield size={16} />}
+                        {isUniform ? <Shirt size={18} /> : <Shield size={18} />}
                       </span>
                       <div>
-                        <strong>{item.itemName}</strong>
-                        {item.billNumber && <span className={styles.cellSub}>Bill: {item.billNumber}</span>}
+                        <strong className={styles.itemTitle}>{item.itemName}</strong>
+                        {subDetails && <span className={styles.cellSub}>{subDetails}</span>}
                       </div>
                     </div>
                   </td>
 
-                  {isUniform ? (
-                    <>
-                      <td>
-                        <span className={styles.categoryBadge}>{item.category}</span>
-                      </td>
-                      <td>
-                        <span className={styles.sizeTag}>{item.size || 'Free Size'}</span>
-                      </td>
-                      <td>
-                        {item.color ? <span className={styles.colorTag}>{item.color}</span> : '—'}
-                      </td>
-                      <td>
-                        <span className={styles.unitBrand}>
-                          {item.unit || 'Pcs'} • {item.brand || 'NovaGear'}
-                        </span>
-                      </td>
-                    </>
-                  ) : (
-                    <>
-                      <td>
-                        <strong>{item.brand || '—'}</strong>
-                      </td>
-                      <td>
-                        <span className={styles.categoryBadge}>{item.category}</span>
-                      </td>
-                      <td>
-                        <span className={styles.unitBrand}>{item.unit || 'Pcs'}</span>
-                      </td>
-                    </>
-                  )}
-
-                  <td>{opening} {item.unit || 'Pcs'}</td>
                   <td>
-                    <strong className={isLow ? styles.textDanger : styles.available}>
-                      {currentStock} {item.unit || 'Pcs'}
-                    </strong>
-                  </td>
-                  <td>{item.issuedQuantity ?? 0}</td>
-                  <td>{item.returnedQuantity ?? 0}</td>
-                  <td>{item.minimumStock ?? 0}</td>
-                  <td>₹{rate}</td>
-                  <td>
-                    <strong>₹{stockValue.toLocaleString('en-IN')}</strong>
+                    <span className={styles.categoryBadge}>{item.category}</span>
                   </td>
 
-                  {!isUniform && (
+                  {isUniform && (
                     <td>
-                      {item.warrantyStartDate || item.warrantyEndDate ? (
-                        <div className={styles.warrantyCell}>
-                          <span>{formatDate(item.warrantyStartDate)} to</span>
-                          <small>{formatDate(item.warrantyEndDate)}</small>
-                        </div>
-                      ) : (
-                        <span className={styles.cellMuted}>N/A</span>
-                      )}
+                      <span className={styles.sizeTag}>{item.size || 'Free Size'}</span>
                     </td>
                   )}
+
+                  <td>
+                    <span className={isLow ? styles.textDanger : styles.available}>
+                      {currentStock} {item.unit || 'Pcs'}
+                    </span>
+                  </td>
+                  <td className={styles.issuedCell}>{item.issuedQuantity ?? 0} {item.unit || 'Pcs'}</td>
+                  <td className={styles.rateCell}>₹{rate.toLocaleString('en-IN')}</td>
+                  <td>
+                    <strong className={styles.valueHighlight}>₹{stockValue.toLocaleString('en-IN')}</strong>
+                  </td>
 
                   <td>
                     <span className={`${styles.statusBadge} ${getStatusBadgeClass(status)}`}>
@@ -521,13 +378,15 @@ function StockTable({ rows, onView, onEdit, onIssue, onToggleStatus, onDelete, i
                   <td className={styles.actionCell}>
                     <button
                       type="button"
-                      className={styles.iconButton}
-                      aria-label="Open actions"
-                      onClick={() => setOpenMenuId(openMenuId === (item.id || item.itemId) ? null : (item.id || item.itemId))}
+                      className={styles.optionsButton}
+                      aria-label="Open options"
+                      aria-expanded={openMenuId === rowId}
+                      onClick={() => setOpenMenuId(openMenuId === rowId ? null : rowId)}
                     >
-                      <MoreVertical size={17} />
+                      <span>Options</span>
+                      <ChevronDown size={15} />
                     </button>
-                    {openMenuId === (item.id || item.itemId) && (
+                    {openMenuId === rowId && (
                       <div className={styles.actionMenu}>
                         <button
                           type="button"
@@ -536,7 +395,7 @@ function StockTable({ rows, onView, onEdit, onIssue, onToggleStatus, onDelete, i
                             setOpenMenuId(null);
                           }}
                         >
-                          <Eye size={14} style={{ marginRight: 6 }} /> View Stock Details
+                          <Eye size={15} style={{ marginRight: 8 }} /> View Stock Details
                         </button>
                         <button
                           type="button"
@@ -545,7 +404,7 @@ function StockTable({ rows, onView, onEdit, onIssue, onToggleStatus, onDelete, i
                             setOpenMenuId(null);
                           }}
                         >
-                          <Edit3 size={14} style={{ marginRight: 6 }} /> Edit Item Master
+                          <Edit3 size={15} style={{ marginRight: 8 }} /> Edit Item Master
                         </button>
                         {currentStock > 0 && (
                           <button
@@ -555,7 +414,7 @@ function StockTable({ rows, onView, onEdit, onIssue, onToggleStatus, onDelete, i
                               setOpenMenuId(null);
                             }}
                           >
-                            <ArrowUpRight size={14} style={{ marginRight: 6 }} /> Issue to Employee
+                            <ArrowUpRight size={15} style={{ marginRight: 8 }} /> Issue to Employee
                           </button>
                         )}
                         <button
@@ -576,7 +435,7 @@ function StockTable({ rows, onView, onEdit, onIssue, onToggleStatus, onDelete, i
                               setOpenMenuId(null);
                             }}
                           >
-                            <Trash2 size={14} style={{ marginRight: 6 }} /> Delete Item Master
+                            <Trash2 size={15} style={{ marginRight: 8 }} /> Delete Item Master
                           </button>
                         )}
                       </div>
@@ -596,24 +455,30 @@ function StockTable({ rows, onView, onEdit, onIssue, onToggleStatus, onDelete, i
 // 2. Enhanced Issued Items Register Table
 function IssuedTable({ rows, onViewEmployee, onReturn, onEdit, onDelete, onReceipt }) {
   const [openMenuId, setOpenMenuId] = useState(null);
+  const menuContainerRef = useRef(null);
+
+  useEffect(() => {
+    const handleOutsideClick = (event) => {
+      if (menuContainerRef.current && !menuContainerRef.current.contains(event.target)) {
+        setOpenMenuId(null);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, []);
 
   return (
-    <div className={styles.tableCard}>
+    <div className={styles.tableCard} ref={menuContainerRef}>
       <div className={styles.tableWrapper}>
         <table className={styles.table}>
           <thead>
             <tr>
-              <th>Issue ID</th>
-              <th>Employee Code & Name</th>
-              <th>Client</th>
-              <th>Site / Location</th>
+              <th>Employee</th>
+              <th>Client & Site</th>
               <th>Item & Category</th>
-              <th>Size</th>
               <th>Quantity</th>
               <th>Issue Date</th>
-              <th>Rate (₹)</th>
               <th>Total Amount</th>
-              <th>Issued By</th>
               <th>Status</th>
               <th style={{ textAlign: 'right' }}>Actions</th>
             </tr>
@@ -621,11 +486,11 @@ function IssuedTable({ rows, onViewEmployee, onReturn, onEdit, onDelete, onRecei
           <tbody>
             {rows.map((item) => {
               const pending = item.pendingQuantity ?? (item.quantity - (item.returnedQuantity || 0));
-              const totalAmount = item.totalAmount ?? ((item.quantity || 1) * (item.rate || item.issueRate || 450));
+              const rate = item.rate || item.issueRate || 450;
+              const totalAmount = item.totalAmount ?? ((item.quantity || 1) * rate);
 
               return (
                 <tr key={item.id}>
-                  <td className={styles.codeCell}>{item.id}</td>
                   <td>
                     <div
                       className={styles.employeeCell}
@@ -637,30 +502,29 @@ function IssuedTable({ rows, onViewEmployee, onReturn, onEdit, onDelete, onRecei
                       <span className={styles.avatar}>{item.initials || 'EM'}</span>
                       <div>
                         <strong className={styles.empLink}>{item.employeeName}</strong>
-                        <small className={styles.block}>{item.employeeId}</small>
+                        <span className={styles.cellSub}>{item.employeeId}</span>
                       </div>
                     </div>
                   </td>
-                  <td>{item.clientName || 'ABC Security'}</td>
-                  <td>{item.site || 'Site A'}</td>
                   <td>
-                    <div className={styles.itemName}>{item.itemName}</div>
-                    <span className={styles.categoryBadge}>{item.category}</span>
+                    <strong className={styles.itemTitle}>{item.clientName || 'ABC Security'}</strong>
+                    <span className={styles.cellSub}>{item.site || 'Site A'}</span>
                   </td>
                   <td>
-                    <span className={styles.sizeTag}>{item.size || 'Free Size'}</span>
+                    <strong className={styles.itemTitle}>{item.itemName}</strong>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 }}>
+                      <span className={styles.categoryBadge}>{item.category}</span>
+                      {item.size && <span className={styles.sizeTag}>{item.size}</span>}
+                    </div>
                   </td>
                   <td>
-                    <strong>{item.quantity}</strong>
-                    {pending > 0 && <span className={styles.pendingHint}>({pending} pend)</span>}
+                    <strong className={styles.itemTitle}>{item.quantity}</strong>
+                    {pending > 0 && <span className={styles.pendingHint}>{pending} pending</span>}
                   </td>
-                  <td>{formatDate(item.issueDate)}</td>
-                  <td>₹{item.rate || item.issueRate || 450}</td>
+                  <td className={styles.issuedCell}>{formatDate(item.issueDate)}</td>
                   <td>
-                    <strong>₹{totalAmount.toLocaleString('en-IN')}</strong>
-                  </td>
-                  <td>
-                    <span className={styles.cellSub}>{item.issuedBy || 'Store Admin'}</span>
+                    <strong className={styles.valueHighlight}>₹{totalAmount.toLocaleString('en-IN')}</strong>
+                    <span className={styles.cellSub}>Rate: ₹{rate}</span>
                   </td>
                   <td>
                     <span className={`${styles.statusBadge} ${getStatusBadgeClass(item.status)}`}>
@@ -670,11 +534,13 @@ function IssuedTable({ rows, onViewEmployee, onReturn, onEdit, onDelete, onRecei
                   <td className={styles.actionCell}>
                     <button
                       type="button"
-                      className={styles.iconButton}
-                      aria-label="Open actions"
+                      className={styles.optionsButton}
+                      aria-label="Open options"
+                      aria-expanded={openMenuId === item.id}
                       onClick={() => setOpenMenuId(openMenuId === item.id ? null : item.id)}
                     >
-                      <MoreVertical size={17} />
+                      <span>Options</span>
+                      <ChevronDown size={15} />
                     </button>
                     {openMenuId === item.id && (
                       <div className={styles.actionMenu}>
@@ -685,7 +551,7 @@ function IssuedTable({ rows, onViewEmployee, onReturn, onEdit, onDelete, onRecei
                             setOpenMenuId(null);
                           }}
                         >
-                          <Edit3 size={14} style={{ marginRight: 6 }} /> Edit Issue Record
+                          <Edit3 size={15} style={{ marginRight: 8 }} /> Edit Issue Record
                         </button>
                         {pending > 0 && (
                           <button
@@ -695,7 +561,7 @@ function IssuedTable({ rows, onViewEmployee, onReturn, onEdit, onDelete, onRecei
                               setOpenMenuId(null);
                             }}
                           >
-                            <RotateCcw size={14} style={{ marginRight: 6 }} /> Return Item to Stock
+                            <RotateCcw size={15} style={{ marginRight: 8 }} /> Return Item to Stock
                           </button>
                         )}
                         <button
@@ -705,7 +571,7 @@ function IssuedTable({ rows, onViewEmployee, onReturn, onEdit, onDelete, onRecei
                             setOpenMenuId(null);
                           }}
                         >
-                          <User size={14} style={{ marginRight: 6 }} /> View Employee Assets
+                          <User size={15} style={{ marginRight: 8 }} /> View Employee Assets
                         </button>
                         <button
                           type="button"
@@ -715,7 +581,7 @@ function IssuedTable({ rows, onViewEmployee, onReturn, onEdit, onDelete, onRecei
                             setOpenMenuId(null);
                           }}
                         >
-                          <Trash2 size={14} style={{ marginRight: 6, color: 'var(--danger, #dc2626)' }} /> Delete Issue Record
+                          <Trash2 size={15} style={{ marginRight: 8, color: 'var(--danger, #dc2626)' }} /> Delete Issue Record
                         </button>
                       </div>
                     )}
@@ -738,47 +604,42 @@ function ReturnTable({ rows }) {
         <table className={styles.table}>
           <thead>
             <tr>
-              <th>Return ID</th>
-              <th>Issue Ref</th>
               <th>Employee</th>
               <th>Item & Category</th>
-              <th>Size</th>
               <th>Returned Qty</th>
               <th>Return Date</th>
-              <th>Condition Assessment</th>
+              <th>Condition</th>
               <th>Total Value</th>
-              <th>Returned / Received By</th>
               <th>Remarks</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((item) => (
               <tr key={item.id}>
-                <td className={styles.codeCell}>{item.id}</td>
-                <td className={styles.refCode}>{item.issueId || 'ISS-REF'}</td>
                 <td>
-                  <strong>{item.employeeName}</strong>
-                  <small className={styles.block}>{item.employeeId}</small>
+                  <strong className={styles.itemTitle}>{item.employeeName}</strong>
+                  <span className={styles.cellSub}>{item.employeeId}</span>
                 </td>
                 <td>
-                  <div>{item.itemName}</div>
-                  <span className={styles.categoryBadge}>{item.category}</span>
+                  <strong className={styles.itemTitle}>{item.itemName}</strong>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 }}>
+                    <span className={styles.categoryBadge}>{item.category}</span>
+                    {item.size && <span className={styles.sizeTag}>{item.size}</span>}
+                  </div>
                 </td>
                 <td>
-                  <span className={styles.sizeTag}>{item.size || 'Free Size'}</span>
+                  <span className={styles.available}>{item.returnedQuantity || item.quantity}</span>
                 </td>
-                <td>
-                  <strong>{item.returnedQuantity || item.quantity}</strong>
-                </td>
-                <td>{formatDate(item.returnDate)}</td>
+                <td className={styles.issuedCell}>{formatDate(item.returnDate)}</td>
                 <td>
                   <span className={`${styles.statusBadge} ${getStatusBadgeClass(item.condition)}`}>
                     {item.condition}
                   </span>
                 </td>
-                <td>₹{(item.totalReturnValue || (item.returnedQuantity * (item.returnValue || 450))).toLocaleString('en-IN')}</td>
                 <td>
-                  <span className={styles.cellSub}>{item.returnedBy || item.receivedBy || 'Admin'}</span>
+                  <strong className={styles.valueHighlight}>
+                    ₹{(item.totalReturnValue || (item.returnedQuantity * (item.returnValue || 450))).toLocaleString('en-IN')}
+                  </strong>
                 </td>
                 <td className={styles.remarksCell}>{item.remarks || 'Returned'}</td>
               </tr>
@@ -798,9 +659,7 @@ function ClearanceTable({ rows, onInspectClearance }) {
         <table className={styles.table}>
           <thead>
             <tr>
-              <th>Clearance Ref</th>
               <th>Employee</th>
-              <th>Designation</th>
               <th>Client / Site</th>
               <th>Exit Date</th>
               <th>Assigned Items</th>
@@ -812,19 +671,29 @@ function ClearanceTable({ rows, onInspectClearance }) {
           <tbody>
             {rows.map((c) => {
               const pendingCount = c.assignedAssets.reduce((sum, a) => sum + (a.pendingQty || 0), 0);
+              const initials = (c.employeeName || 'EM')
+                .split(' ')
+                .map((w) => w[0])
+                .join('')
+                .slice(0, 2)
+                .toUpperCase();
               return (
                 <tr key={c.id}>
-                  <td className={styles.codeCell}>{c.id}</td>
                   <td>
-                    <strong>{c.employeeName}</strong>
-                    <small className={styles.block}>{c.employeeId}</small>
+                    <div className={styles.employeeCell}>
+                      <span className={styles.avatar}>{initials}</span>
+                      <div>
+                        <strong className={styles.itemTitle}>{c.employeeName}</strong>
+                        <span className={styles.cellSub}>{c.employeeId}{c.designation ? ` • ${c.designation}` : ''}</span>
+                      </div>
+                    </div>
                   </td>
-                  <td>{c.designation}</td>
                   <td>
-                    {c.clientName} ({c.site})
+                    <strong className={styles.itemTitle}>{c.clientName}</strong>
+                    <span className={styles.cellSub}>{c.site}</span>
                   </td>
-                  <td>{formatDate(c.exitDate)}</td>
-                  <td>{c.assignedAssets.length} item types</td>
+                  <td className={styles.issuedCell}>{formatDate(c.exitDate)}</td>
+                  <td className={styles.issuedCell}>{c.assignedAssets.length} item types</td>
                   <td>
                     {pendingCount > 0 ? (
                       <span className={styles.pendingTag}>{pendingCount} items pending</span>
@@ -840,7 +709,7 @@ function ClearanceTable({ rows, onInspectClearance }) {
                   <td style={{ textAlign: 'right' }}>
                     <button
                       type="button"
-                      className={styles.smallActionPrimary}
+                      className={styles.optionsButton}
                       onClick={() => onInspectClearance(c)}
                     >
                       Audit & Clearance
@@ -1098,6 +967,7 @@ export default function Inventory() {
 
   const navigate = useNavigate();
   const location = useLocation();
+  const isUserPanel = location.pathname.startsWith('/user');
   const isFromRequestsHub = Boolean(location.state?.fromRequestsHub);
   const [searchParams, setSearchParams] = useSearchParams();
   const requestTypeFilter = searchParams.get('type'); // 'asset' | 'uniform' | null
@@ -1246,6 +1116,66 @@ export default function Inventory() {
     return returns.filter((i) => (inventoryType === 'uniform' ? isUniformItem(i) : isAssetItem(i)));
   }, [returns, inventoryType]);
 
+  const itemTypeLookup = useMemo(() => {
+    const map = new Map();
+    const register = (record) => {
+      if (!record) return;
+      const resolved = isUniformItem(record) ? 'uniform' : 'asset';
+      [record.id, record._id, record.itemId, record.itemCode]
+        .filter(Boolean)
+        .forEach((k) => map.set(`id:${String(k).toLowerCase()}`, resolved));
+      if (record.itemName) {
+        map.set(`name:${String(record.itemName).toLowerCase().trim()}`, resolved);
+      }
+    };
+    (issued || []).forEach(register);
+    (items || []).forEach(register);
+    return map;
+  }, [items, issued]);
+
+  const resolveRecordInventoryType = useCallback((record) => {
+    if (!record) return 'asset';
+    if (record.itemType === 'uniform' || record.itemType === 'asset') {
+      return record.itemType;
+    }
+    const idCandidates = [record.itemId, record.itemCode, record.id, record._id]
+      .filter(Boolean)
+      .map((k) => `id:${String(k).toLowerCase()}`);
+    for (const key of idCandidates) {
+      if (itemTypeLookup.has(key)) return itemTypeLookup.get(key);
+    }
+    if (record.itemName) {
+      const nameKey = `name:${String(record.itemName).toLowerCase().trim()}`;
+      if (itemTypeLookup.has(nameKey)) return itemTypeLookup.get(nameKey);
+    }
+    if (record.category) {
+      return isUniformItem(record) ? 'uniform' : 'asset';
+    }
+    const nameLower = String(record.itemName || '').toLowerCase();
+    if (/\b(pant|pants|trouser|trousers|shirt|uniform|blazer|jacket|cap|belt|tie|shoe|shoes|saree|kurta|apron)\b/.test(nameLower)) {
+      return 'uniform';
+    }
+    return isUniformItem(record) ? 'uniform' : 'asset';
+  }, [itemTypeLookup]);
+
+  const currentBaseMovements = useMemo(() => {
+    return movements.filter((m) => resolveRecordInventoryType(m) === inventoryType);
+  }, [movements, inventoryType, resolveRecordInventoryType]);
+
+  const currentBaseClearances = useMemo(() => {
+    return clearances
+      .map((c) => {
+        const assets = Array.isArray(c.assignedAssets) ? c.assignedAssets : [];
+        if (assets.length === 0) {
+          return resolveRecordInventoryType(c) === inventoryType ? c : null;
+        }
+        const filteredAssets = assets.filter((a) => resolveRecordInventoryType(a) === inventoryType);
+        if (filteredAssets.length === 0) return null;
+        return { ...c, assignedAssets: filteredAssets };
+      })
+      .filter(Boolean);
+  }, [clearances, inventoryType, resolveRecordInventoryType]);
+
   // Filtered Stock rows
   const filteredStock = useMemo(() => {
     return currentBaseItems.filter((item) => {
@@ -1307,7 +1237,7 @@ export default function Inventory() {
   }, [requests, filters, requestTypeFilter]);
 
   // Active rows & pagination
-  const activeRows = tab === 'stock' ? filteredStock : tab === 'requests' ? filteredRequests : tab === 'issued' ? filteredIssued : tab === 'returns' ? filteredReturns : clearances;
+  const activeRows = tab === 'stock' ? filteredStock : tab === 'requests' ? filteredRequests : tab === 'issued' ? filteredIssued : tab === 'returns' ? filteredReturns : currentBaseClearances;
   const pageRows = activeRows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   // Quick Assign Requisition Handler
@@ -1538,7 +1468,7 @@ export default function Inventory() {
           <button
             type="button"
             style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--primary)', font: 'inherit' }}
-            onClick={() => navigate('/admin/dashboard')}
+            onClick={() => navigate(isUserPanel ? '/user/dashboard' : '/admin/dashboard')}
           >
             Dashboard
           </button>
@@ -1550,12 +1480,16 @@ export default function Inventory() {
                 : requestTypeFilter === 'uniform'
                 ? 'Uniform Requisitions'
                 : 'Uniform & Asset Requisitions'
-              : tab === 'movement'
-              ? 'Stock Movements'
-              : tab === 'clearance'
-              ? 'Asset Exit Clearance'
-              : `${inventoryType === 'asset' ? 'Assets' : 'Uniforms'}${
-                  tab === 'issued' ? ' / Issued' : tab === 'returns' ? ' / Return History' : ''
+              : `${inventoryType === 'asset' ? 'Asset Management' : 'Uniform Management'}${
+                  tab === 'issued'
+                    ? (inventoryType === 'asset' ? ' / Issued Assets' : ' / Issued Uniforms')
+                    : tab === 'returns'
+                    ? ' / Return History'
+                    : tab === 'movement'
+                    ? ' / Stock Movements'
+                    : tab === 'clearance'
+                    ? (inventoryType === 'asset' ? ' / Asset Clearance' : ' / Uniform Clearance')
+                    : ''
                 }`}
           </strong>
         </div>
@@ -1566,7 +1500,7 @@ export default function Inventory() {
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
               <RequestBackButton />
               <h1>
-                <Package size={18} />
+                {inventoryType === 'asset' ? <Shield size={18} /> : <Shirt size={18} />}
                 <span>
                   {tab === 'requests'
                     ? requestTypeFilter === 'asset'
@@ -1574,10 +1508,6 @@ export default function Inventory() {
                       : requestTypeFilter === 'uniform'
                       ? 'Uniform Requisitions'
                       : 'Uniform & Asset Requisitions'
-                    : tab === 'movement'
-                    ? 'Stock Movement & Audit Trail'
-                    : tab === 'clearance'
-                    ? 'Employee Exit Asset Clearance'
                     : inventoryType === 'asset'
                     ? 'Asset Management'
                     : 'Uniform Management'}
@@ -1591,35 +1521,31 @@ export default function Inventory() {
                   : requestTypeFilter === 'uniform'
                   ? 'Review employee requests for uniform sets, safety shoes, and assign custody stock.'
                   : 'Review employee requests for uniform sets, tactical equipment and assign custody stock.'
-                : tab === 'movement'
-                ? 'Detailed inbound, outbound, opening balance, and adjustment transaction audit logs.'
-                : tab === 'clearance'
-                ? 'Separating employee no-due asset recovery, handover approvals, and clearance certificates.'
                 : inventoryType === 'asset'
-                ? 'Asset stock registers, equipment custody issues, and return inspection logs'
-                : 'Uniform stock registers, employee uniform issues, sizes & return logs'}
+                ? 'Asset stock registers, equipment custody issues, return logs, stock movements, and exit clearance.'
+                : 'Uniform stock registers, employee uniform issues, sizes, return logs, stock movements, and exit clearance.'}
             </p>
           </div>
           <div className={styles.headerActions}>
             {tab === 'stock' && (
               <button
                 type="button"
-                className={styles.secondaryButton}
+                className={styles.headerBtnTeal}
                 onClick={() => {
                   setDrawerTargetItem(currentBaseItems[0] || items[0]);
                   setDetailsDrawerOpen(true);
                 }}
               >
-                <Package size={16} /> View Stock
+                <Package size={15} /> View Stock
               </button>
             )}
             {canExport('inventory') && (
               <button
                 type="button"
-                className={styles.secondaryButton}
+                className={styles.headerBtnGreen}
                 onClick={() => setReportsModalOpen(true)}
               >
-                <FileSpreadsheet size={16} /> Export Report
+                <Download size={15} /> Download
               </button>
             )}
             {tab === 'stock' && canAdd('inventory') && (
@@ -1652,59 +1578,54 @@ export default function Inventory() {
           </div>
         </header>
 
-        {/* Section Tabs inside Uniforms / Assets: Stock | Issued | Return History */}
-        {(tab === 'stock' || tab === 'issued' || tab === 'returns') && (
+        {/* Section Tabs inside Uniform Management / Asset Management */}
+        {(tab === 'stock' || tab === 'issued' || tab === 'returns' || tab === 'movement' || tab === 'clearance') && (
           <div className={styles.typeSwitcherCard}>
             <div className={styles.subTabs}>
-              <button
-                type="button"
-                className={tab === 'stock' ? styles.subTabActive : styles.subTab}
-                onClick={() => handleSectionTabChange('stock')}
-              >
-                {inventoryType === 'asset' ? <Shield size={16} /> : <Shirt size={16} />}
-                <span>{inventoryType === 'asset' ? 'Asset Stock' : 'Uniform Stock'} ({currentBaseItems.length})</span>
-              </button>
-              <button
-                type="button"
-                className={tab === 'issued' ? styles.subTabActive : styles.subTab}
-                onClick={() => handleSectionTabChange('issued')}
-              >
-                <PackageOpen size={16} />
-                <span>{inventoryType === 'asset' ? 'Issued Assets' : 'Issued Uniforms'} ({currentBaseIssued.length})</span>
-              </button>
-              <button
-                type="button"
-                className={tab === 'returns' ? styles.subTabActive : styles.subTab}
-                onClick={() => handleSectionTabChange('returns')}
-              >
-                <RotateCcw size={16} />
-                <span>Return History ({currentBaseReturns.length})</span>
-              </button>
+              {[
+                {
+                  key: 'stock',
+                  label: inventoryType === 'asset' ? 'Asset Stock' : 'Uniform Stock',
+                  icon: inventoryType === 'asset' ? <Shield size={16} /> : <Shirt size={16} />,
+                  colorClass: styles.tabBlue,
+                },
+                {
+                  key: 'issued',
+                  label: inventoryType === 'asset' ? 'Issued Assets' : 'Issued Uniforms',
+                  icon: <PackageOpen size={16} />,
+                  colorClass: styles.tabPurple,
+                },
+                {
+                  key: 'returns',
+                  label: 'Return History',
+                  icon: <RotateCcw size={16} />,
+                  colorClass: styles.tabAmber,
+                },
+                {
+                  key: 'movement',
+                  label: 'Stock Movements',
+                  icon: <ArrowRightLeft size={16} />,
+                  colorClass: styles.tabTeal,
+                },
+                {
+                  key: 'clearance',
+                  label: inventoryType === 'asset' ? 'Asset Clearance' : 'Uniform Clearance',
+                  icon: <ShieldCheck size={16} />,
+                  colorClass: styles.tabGreen,
+                },
+              ].map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  className={`${tab === item.key ? styles.subTabActive : styles.subTab} ${item.colorClass}`}
+                  onClick={() => handleSectionTabChange(item.key)}
+                >
+                  {item.icon}
+                  <span>{item.label}</span>
+                </button>
+              ))}
             </div>
           </div>
-        )}
-
-        {/* 6 Responsive Summary KPIs (hidden in focused Request Hub view) */}
-        {!(isFromRequestsHub && tab === 'requests') && (
-          <EnhancedSummaryCards
-            items={currentBaseItems}
-            issued={currentBaseIssued}
-            returns={currentBaseReturns}
-            onLowStockClick={() => {
-              handleSectionTabChange('stock');
-              setFilter('status', 'low-stock');
-            }}
-          />
-        )}
-
-        {/* Dynamic Interactive Category Cards */}
-        {tab === 'stock' && (
-          <CategorySummary
-            items={currentBaseItems}
-            activeCategory={filters.category}
-            onSelectCategory={(cat) => setFilter('category', cat)}
-            inventoryType={inventoryType}
-          />
         )}
 
         {/* Section Header with Quick Actions */}
@@ -1719,8 +1640,8 @@ export default function Inventory() {
                   : tab === 'returns'
                     ? (inventoryType === 'uniform' ? 'Uniform Return History' : 'Asset Return History')
                     : tab === 'movement'
-                      ? 'Stock Movement & Audit Trail'
-                      : 'Employee Exit Asset Clearance'}
+                      ? (inventoryType === 'uniform' ? 'Uniform Stock Movements & Audit Trail' : 'Asset Stock Movements & Audit Trail')
+                      : (inventoryType === 'uniform' ? 'Employee Exit Uniform Clearance' : 'Employee Exit Asset Clearance')}
             </h2>
             <p className={styles.sectionSubtext}>
               {tab === 'stock'
@@ -1741,35 +1662,6 @@ export default function Inventory() {
             </p>
           </div>
           <div className={styles.introActions}>
-            {tab === 'stock' && (
-              inventoryType === 'uniform' ? (
-                <button
-                  type="button"
-                  className={styles.primaryButton}
-                  onClick={() => {
-                    setIssueType('uniform');
-                    const firstUniform = currentBaseItems.find((i) => (i.availableQuantity || 0) > 0) || currentBaseItems[0] || items[0];
-                    setIssueTargetItem(firstUniform);
-                    setIssueModalOpen(true);
-                  }}
-                >
-                  <Shirt size={16} /> Issue Uniform
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className={styles.primaryButton}
-                  onClick={() => {
-                    setIssueType('asset');
-                    const firstAsset = currentBaseItems.find((i) => (i.availableQuantity || 0) > 0) || currentBaseItems[0] || items[0];
-                    setIssueTargetItem(firstAsset);
-                    setIssueModalOpen(true);
-                  }}
-                >
-                  <Shield size={16} /> Issue Asset
-                </button>
-              )
-            )}
             {tab === 'issued' && (
               inventoryType === 'uniform' ? (
                 <button
@@ -1994,17 +1886,26 @@ export default function Inventory() {
             )}
 
             {tab === 'movement' && (
-              <StockMovementTable movements={movements} items={items} />
+              <StockMovementTable movements={currentBaseMovements} items={currentBaseItems} />
             )}
 
             {tab === 'clearance' && (
-              <ClearanceTable
-                rows={clearances}
-                onInspectClearance={(c) => {
-                  setSelectedClearanceRecord(c);
-                  setClearanceModalOpen(true);
-                }}
-              />
+              currentBaseClearances.length ? (
+                <ClearanceTable
+                  rows={currentBaseClearances}
+                  onInspectClearance={(c) => {
+                    setSelectedClearanceRecord(c);
+                    setClearanceModalOpen(true);
+                  }}
+                />
+              ) : (
+                <div className={styles.emptyWrap}>
+                  <EmptyState
+                    title={`No ${inventoryType === 'uniform' ? 'uniform' : 'asset'} clearance records found.`}
+                    description={`Exit clearance records for ${inventoryType === 'uniform' ? 'uniforms' : 'assets'} will appear here.`}
+                  />
+                </div>
+              )
             )}
           </>
         )}
@@ -2017,7 +1918,7 @@ export default function Inventory() {
               <AlertTriangle size={20} color="#ea580c" />
             </div>
             <div>
-              <strong>Low Stock Items ({items.filter((item) => (item.availableQuantity || 0) <= (item.minimumStock || 0) && item.status !== 'Inactive').length})</strong>
+              <strong>Low Stock Items ({currentBaseItems.filter((item) => (item.availableQuantity || 0) <= (item.minimumStock || 0) && item.status !== 'Inactive').length})</strong>
               <p>Items have reached or fallen below minimum buffer levels. Reorder to prevent shortages.</p>
             </div>
             <button
@@ -2033,13 +1934,15 @@ export default function Inventory() {
           </div>
 
           <div className={styles.overviewCard}>
-            <h3 className={styles.overviewHeading}>Overall Inventory Health</h3>
+            <h3 className={styles.overviewHeading}>
+              {inventoryType === 'uniform' ? 'Uniform Stock Health' : 'Asset Stock Health'}
+            </h3>
             <div className={styles.overviewGrid}>
-              <span>Total Master SKUs: <strong>{items.length}</strong></span>
-              <span>In Stock: <strong>{items.filter((i) => (i.availableQuantity || 0) > (i.minimumStock || 0)).length}</strong></span>
-              <span>Low Stock: <strong style={{ color: '#ea580c' }}>{items.filter((i) => (i.availableQuantity || 0) <= (i.minimumStock || 0) && (i.availableQuantity || 0) > 0).length}</strong></span>
-              <span>Out of Stock: <strong style={{ color: '#dc2626' }}>{items.filter((i) => (i.availableQuantity || 0) === 0).length}</strong></span>
-              <span>Damaged Qty: <strong>{items.reduce((s, i) => s + (i.damagedQuantity || 0), 0)}</strong></span>
+              <span>Total Master SKUs: <strong>{currentBaseItems.length}</strong></span>
+              <span>In Stock: <strong>{currentBaseItems.filter((i) => (i.availableQuantity || 0) > (i.minimumStock || 0)).length}</strong></span>
+              <span>Low Stock: <strong style={{ color: '#ea580c' }}>{currentBaseItems.filter((i) => (i.availableQuantity || 0) <= (i.minimumStock || 0) && (i.availableQuantity || 0) > 0).length}</strong></span>
+              <span>Out of Stock: <strong style={{ color: '#dc2626' }}>{currentBaseItems.filter((i) => (i.availableQuantity || 0) === 0).length}</strong></span>
+              <span>Damaged Qty: <strong>{currentBaseItems.reduce((s, i) => s + (i.damagedQuantity || 0), 0)}</strong></span>
             </div>
           </div>
           </div>
@@ -2127,11 +2030,11 @@ export default function Inventory() {
 
         <InventoryReportsModal
           isOpen={reportsModalOpen}
-          items={items}
-          issuedList={issued}
-          returnHistory={returns}
-          movements={movements}
-          clearances={clearances}
+          items={currentBaseItems}
+          issuedList={currentBaseIssued}
+          returnHistory={currentBaseReturns}
+          movements={currentBaseMovements}
+          clearances={currentBaseClearances}
           onClose={() => setReportsModalOpen(false)}
         />
 
