@@ -27,6 +27,13 @@ import {
 } from 'lucide-react';
 import styles from './LetterManagement.module.css';
 import AdminLayout from '../../components/layout/AdminLayout';
+
+const formatLetterDate = (value) => {
+  if (!value) return '—';
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value;
+  return new Intl.DateTimeFormat('en-US', { month: 'short', day: '2-digit', year: 'numeric' }).format(parsed);
+};
 import RequestBackButton from '../../components/common/RequestBackButton';
 import { useCompany } from '../../context/CompanyContext';
 import letterService from '../../services/letterService';
@@ -814,7 +821,12 @@ function LetterManagement() {
             <div className={styles.breadcrumb}>
               <span>Workforce</span>
               <ChevronRight size={12} />
-              <span onClick={() => navigate('/admin/hr-management')} style={{ cursor: 'pointer' }}>HR Management</span>
+              <span
+                onClick={() => navigate(location.pathname.startsWith('/user') ? '/user/hr-management/requests' : '/admin/hr-management')}
+                style={{ cursor: 'pointer' }}
+              >
+                HR Management
+              </span>
               <ChevronRight size={12} />
               <span>Letter Management</span>
             </div>
@@ -837,143 +849,9 @@ function LetterManagement() {
             onClick={() => handleOpenGenerate()}
           >
             <Plus size={16} />
-            <span>Generate New Letter</span>
+            <span>Add New</span>
           </button>
         </div>
-      </div>
-
-      {/* KPI Stats Cards */}
-      <div className={styles.statsGrid}>
-        {/* Total Letters */}
-        <div
-          className={`${styles.statCard} ${styles.cardTotal} ${activeTab === 'all' ? styles.statCardActive : ''}`}
-          onClick={() => handleTabChange('all')}
-        >
-          <div className={styles.statHeader}>
-            <div className={styles.statIconWrap} style={{ background: '#ffffff', color: '#475569', border: '1px solid #e2e8f0' }}>
-              <FileSignature size={18} />
-            </div>
-            <span className={styles.statBadge} style={{ background: '#e2e8f0', color: '#334155' }}>
-              Catalog
-            </span>
-          </div>
-          <div className={styles.statFooter}>
-            <span className={styles.statTitle}>Total Issued</span>
-            <span className={styles.statValue}>{stats.total}</span>
-          </div>
-        </div>
-
-        {/* Appointment Letters */}
-        <div
-          className={`${styles.statCard} ${styles.cardAppt} ${activeTab === 'appointment-letter' ? styles.statCardActive : ''}`}
-          onClick={() => handleTabChange('appointment-letter')}
-        >
-          <div className={styles.statHeader}>
-            <div className={styles.statIconWrap} style={{ background: '#ffffff', color: '#2563eb', border: '1px solid #bfdbfe' }}>
-              <FileCheck size={18} />
-            </div>
-            <span className={styles.statBadge} style={{ background: '#dbeafe', color: '#1e40af' }}>
-              APPT
-            </span>
-          </div>
-          <div className={styles.statFooter}>
-            <span className={styles.statTitle}>Appointment</span>
-            <span className={styles.statValue}>{stats.appointment}</span>
-          </div>
-        </div>
-
-        {/* Joining Letters */}
-        <div
-          className={`${styles.statCard} ${styles.cardJoin} ${activeTab === 'joining-letter' ? styles.statCardActive : ''}`}
-          onClick={() => handleTabChange('joining-letter')}
-        >
-          <div className={styles.statHeader}>
-            <div className={styles.statIconWrap} style={{ background: '#ffffff', color: '#16a34a', border: '1px solid #bbf7d0' }}>
-              <UserCheck size={18} />
-            </div>
-            <span className={styles.statBadge} style={{ background: '#dcfce7', color: '#15803d' }}>
-              JOIN
-            </span>
-          </div>
-          <div className={styles.statFooter}>
-            <span className={styles.statTitle}>Joining Letters</span>
-            <span className={styles.statValue}>{stats.joining}</span>
-          </div>
-        </div>
-
-        {/* Experience Letters */}
-        <div
-          className={`${styles.statCard} ${styles.cardExp} ${activeTab === 'experience-letter' ? styles.statCardActive : ''}`}
-          onClick={() => handleTabChange('experience-letter')}
-        >
-          <div className={styles.statHeader}>
-            <div className={styles.statIconWrap} style={{ background: '#ffffff', color: '#9333ea', border: '1px solid #e9d5ff' }}>
-              <Award size={18} />
-            </div>
-            <span className={styles.statBadge} style={{ background: '#f3e8ff', color: '#7e22ce' }}>
-              EXP
-            </span>
-          </div>
-          <div className={styles.statFooter}>
-            <span className={styles.statTitle}>Experience Letters</span>
-            <span className={styles.statValue}>{stats.experience}</span>
-          </div>
-        </div>
-
-        {/* Full & Final Settlement */}
-        <div
-          className={`${styles.statCard} ${styles.cardFnf} ${activeTab === 'full-final-letter' ? styles.statCardActive : ''}`}
-          onClick={() => handleTabChange('full-final-letter')}
-        >
-          <div className={styles.statHeader}>
-            <div className={styles.statIconWrap} style={{ background: '#ffffff', color: '#ea580c', border: '1px solid #fed7aa' }}>
-              <HeartHandshake size={18} />
-            </div>
-            <span className={styles.statBadge} style={{ background: '#ffedd5', color: '#c2410c' }}>
-              FNF
-            </span>
-          </div>
-          <div className={styles.statFooter}>
-            <span className={styles.statTitle}>Full & Final</span>
-            <span className={styles.statValue}>{stats.fullFinal}</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Tabs Navigation */}
-      <div className={styles.tabsContainer}>
-        <button
-          type="button"
-          className={`${styles.tabBtn} ${activeTab === 'all' ? styles.tabBtnActive : ''}`}
-          onClick={() => handleTabChange('all')}
-        >
-          <span>All Letters</span>
-          <span className={styles.tabCount}>{stats.total}</span>
-        </button>
-
-        {LETTER_TYPES.map((type) => {
-          const count =
-            type.id === 'appointment-letter'
-              ? stats.appointment
-              : type.id === 'joining-letter'
-              ? stats.joining
-              : type.id === 'experience-letter'
-              ? stats.experience
-              : stats.fullFinal;
-
-          return (
-            <button
-              key={type.id}
-              type="button"
-              className={`${styles.tabBtn} ${activeTab === type.id ? styles.tabBtnActive : ''}`}
-              onClick={() => handleTabChange(type.id)}
-            >
-              {getTypeIcon(type.id, 15)}
-              <span>{type.name}</span>
-              <span className={styles.tabCount}>{count}</span>
-            </button>
-          );
-        })}
       </div>
 
       {/* Filters Toolbar */}
@@ -989,6 +867,19 @@ function LetterManagement() {
               onChange={(e) => setSearchTerm(e.target.value)}
             />
           </div>
+
+          <select
+            className={styles.selectFilter}
+            value={activeTab}
+            onChange={(e) => handleTabChange(e.target.value)}
+          >
+            <option value="all">Letter Type: All</option>
+            {LETTER_TYPES.map((type) => (
+              <option key={type.id} value={type.id}>
+                {type.name}
+              </option>
+            ))}
+          </select>
 
           <select
             className={styles.selectFilter}
@@ -1014,12 +905,13 @@ function LetterManagement() {
             ))}
           </select>
 
-          {(searchTerm || statusFilter !== 'All' || deptFilter !== 'All') && (
+          {(searchTerm || activeTab !== 'all' || statusFilter !== 'All' || deptFilter !== 'All') && (
             <button
               type="button"
               className={styles.resetBtn}
               onClick={() => {
                 setSearchTerm('');
+                handleTabChange('all');
                 setStatusFilter('All');
                 setDeptFilter('All');
               }}
@@ -1039,9 +931,6 @@ function LetterManagement() {
             <RefreshCw size={13} className={loading ? styles.spinner : ''} style={{ marginRight: '5px' }} />
             Refresh
           </button>
-          <span className={styles.countLabel}>
-            Showing {filteredLetters.length} of {letters.length} letters
-          </span>
         </div>
       </div>
 
@@ -1051,18 +940,16 @@ function LetterManagement() {
           <table className={styles.table}>
             <thead>
               <tr>
-                <th>Reference No & Date</th>
-                <th>Employee Details</th>
-                <th>Letter Type</th>
-                <th>Authorized Signatory</th>
-                <th>Status</th>
-                <th style={{ textAlign: 'right' }}>Actions</th>
+                <th style={{ width: '26%' }}>Letter Name</th>
+                <th style={{ width: '22%' }}>Last Updated</th>
+                <th style={{ width: '20%' }}>Status</th>
+                <th style={{ width: '32%', textAlign: 'center' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={6}>
+                  <td colSpan={4}>
                     <div className={styles.loadingContainer}>
                       <Loader2 size={24} className={styles.spinner} />
                       <span>Loading issued letters from database...</span>
@@ -1073,103 +960,67 @@ function LetterManagement() {
                 filteredLetters.map((letter) => {
                   const typeObj = LETTER_TYPES.find((t) => t.id === letter.letterType);
                   const letterKey = letter.letterId || letter._id || letter.id || letter.refNo;
+                  const lastUpdatedRaw = letter.updatedAt || letter.issueDate || letter.createdAt;
                   return (
                     <tr key={letterKey}>
-                      {/* Ref No & Date */}
+                      {/* Letter Name */}
                       <td>
-                        <div className={styles.refNoCell}>
-                          <span className={styles.refNo}>{letter.refNo}</span>
-                          <span className={styles.issueDate}>Issued: {letter.issueDate}</span>
-                        </div>
-                      </td>
-
-                      {/* Employee Details */}
-                      <td>
-                        <div className={styles.empCell}>
-                          <div className={styles.empAvatar}>
-                            {letter.employeeName
-                              .split(' ')
-                              .map((n) => n[0])
-                              .join('')
-                              .toUpperCase()}
-                          </div>
-                          <div className={styles.empInfo}>
-                            <span className={styles.empName}>{letter.employeeName}</span>
-                            <span className={styles.empMeta}>
-                              {letter.employeeCode} • {letter.designation} ({letter.department})
-                            </span>
-                          </div>
-                        </div>
-                      </td>
-
-                      {/* Letter Type */}
-                      <td>
-                        <span
-                          className={styles.letterTypeBadge}
-                          style={{
-                            background: typeObj?.bgColor || '#f1f5f9',
-                            color: typeObj?.color || '#334155',
-                            borderColor: typeObj?.borderColor || '#cbd5e1'
-                          }}
-                        >
-                          {getTypeIcon(letter.letterType, 13)}
-                          <span>{typeObj?.name || letter.letterType}</span>
+                        <span style={{ fontWeight: 600, fontSize: '14px', color: '#0f172a' }}>
+                          {typeObj?.name || letter.letterType}
                         </span>
                       </td>
 
-                      {/* Signatory */}
+                      {/* Last Updated */}
                       <td>
-                        <div style={{ display: 'flex', flexDirection: 'column' }}>
-                          <span style={{ fontWeight: 600, fontSize: '13px' }}>{letter.signatoryName}</span>
-                          <span style={{ fontSize: '11px', color: '#64748b' }}>{letter.signatoryDesignation}</span>
-                        </div>
+                        <span style={{ fontSize: '13.5px', color: '#334155', fontWeight: 500 }}>
+                          {formatLetterDate(lastUpdatedRaw)}
+                        </span>
                       </td>
 
                       {/* Status */}
                       <td>
-                        <span className={`${styles.statusBadge} ${styles[`status${letter.status}`] || ''}`}>
-                          <span className={styles.statusDot} />
-                          <span>{letter.status}</span>
+                        <span style={{ fontSize: '13.5px', color: '#334155', fontWeight: 500 }}>
+                          {letter.status}
                         </span>
                       </td>
 
                       {/* Actions */}
                       <td>
-                        <div className={styles.actionsCell} style={{ justifyContent: 'flex-end' }}>
+                        <div className={styles.actionsCell} style={{ justifyContent: 'center' }}>
                           <button
                             type="button"
-                            className={styles.actionIconBtn}
+                            className={`${styles.tableActionBtn} ${styles.actionBtnTeal}`}
                             onClick={() => handleOpenPreview(letter)}
                             title="Preview Letterhead Document"
                           >
-                            <Eye size={15} />
+                            <span>View</span>
                           </button>
 
                           <button
                             type="button"
-                            className={styles.actionIconBtn}
-                            onClick={() => handleDownload(letter)}
-                            title="Download Official PDF"
+                            className={`${styles.tableActionBtn} ${styles.actionBtnAmber}`}
+                            onClick={() => handleOpenGenerate(letter.letterType)}
+                            title="Generate Letter"
                           >
-                            <Download size={15} />
+                            <span>Generate</span>
                           </button>
 
                           <button
                             type="button"
-                            className={styles.actionIconBtn}
+                            className={`${styles.tableActionBtn} ${styles.actionBtnBlue}`}
                             onClick={() => handleOpenEdit(letter)}
                             title="Edit Details"
                           >
-                            <Edit3 size={15} />
+                            <span>Edit</span>
                           </button>
 
                           <button
                             type="button"
-                            className={`${styles.actionIconBtn} ${styles.actionIconBtnDanger}`}
+                            className={`${styles.tableActionBtn} ${styles.actionBtnRed}`}
                             onClick={() => handleDeleteLetter(letter)}
                             title="Delete Letter"
                           >
-                            <Trash2 size={15} />
+                            <span>Delete</span>
                           </button>
                         </div>
                       </td>
@@ -1178,7 +1029,7 @@ function LetterManagement() {
                 })
               ) : (
                 <tr>
-                  <td colSpan={6}>
+                  <td colSpan={4}>
                     <div className={styles.emptyState}>
                       <div className={styles.emptyIcon}>
                         <FileSignature size={24} />
@@ -1203,6 +1054,10 @@ function LetterManagement() {
             </tbody>
           </table>
         </div>
+      </div>
+
+      <div className={styles.tableFooter}>
+        Showing {filteredLetters.length} of {letters.length} letters
       </div>
 
       {/* ================= MODAL 1: GENERATE NEW LETTER ================= */}

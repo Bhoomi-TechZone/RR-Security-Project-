@@ -194,9 +194,11 @@
   background: #f8fafc;
   border-color: #e2e8f0;
 }
+
 .cardTotal:hover {
   border-color: #94a3b8;
 }
+
 .cardTotal.statCardActive {
   border-color: #475569;
   box-shadow: 0 0 0 1.5px #475569;
@@ -206,16 +208,20 @@
   background: #eff6ff;
   border-color: #bfdbfe;
 }
+
 .cardAppt:hover {
   border-color: #60a5fa;
 }
+
 .cardAppt.statCardActive {
   border-color: #2563eb;
   box-shadow: 0 0 0 1.5px #2563eb;
 }
+
 .cardAppt .statTitle {
   color: #1e40af;
 }
+
 .cardAppt .statValue {
   color: #1d4ed8;
 }
@@ -224,16 +230,20 @@
   background: #f0fdf4;
   border-color: #bbf7d0;
 }
+
 .cardJoin:hover {
   border-color: #4ade80;
 }
+
 .cardJoin.statCardActive {
   border-color: #16a34a;
   box-shadow: 0 0 0 1.5px #16a34a;
 }
+
 .cardJoin .statTitle {
   color: #166534;
 }
+
 .cardJoin .statValue {
   color: #15803d;
 }
@@ -242,16 +252,20 @@
   background: #faf5ff;
   border-color: #e9d5ff;
 }
+
 .cardExp:hover {
   border-color: #c084fc;
 }
+
 .cardExp.statCardActive {
   border-color: #9333ea;
   box-shadow: 0 0 0 1.5px #9333ea;
 }
+
 .cardExp .statTitle {
   color: #7e22ce;
 }
+
 .cardExp .statValue {
   color: #6b21a8;
 }
@@ -260,16 +274,20 @@
   background: #fff7ed;
   border-color: #fed7aa;
 }
+
 .cardFnf:hover {
   border-color: #fb923c;
 }
+
 .cardFnf.statCardActive {
   border-color: #ea580c;
   box-shadow: 0 0 0 1.5px #ea580c;
 }
+
 .cardFnf .statTitle {
   color: #c2410c;
 }
+
 .cardFnf .statValue {
   color: #9a3412;
 }
@@ -362,10 +380,13 @@
 
 .searchInput {
   width: 100%;
-  padding: 8px 12px 8px 34px;
-  border: 1px solid var(--border, #cbd5e1);
+  min-height: 42px;
+  padding: 9px 14px 9px 36px;
+  border: 1.5px solid #cbd5e1;
   border-radius: 8px;
-  font-size: 13px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #0f172a;
   outline: none;
   background: #ffffff;
   transition: all 0.15s ease;
@@ -377,19 +398,23 @@
 }
 
 .selectFilter {
-  padding: 8px 12px;
-  border: 1px solid var(--border, #cbd5e1);
+  min-height: 42px;
+  padding: 9px 14px;
+  border: 1.5px solid #cbd5e1;
   border-radius: 8px;
-  font-size: 13px;
-  color: var(--text-primary, #334155);
-  background: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  color: #0f172a;
+  background: #f8fafc;
   outline: none;
   cursor: pointer;
   transition: all 0.15s ease;
 }
 
+.selectFilter:hover,
 .selectFilter:focus {
   border-color: var(--primary, #2563eb);
+  background: #eff6ff;
 }
 
 .resetBtn {
@@ -413,6 +438,28 @@
   gap: 8px;
 }
 
+.refreshBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  padding: 9px 16px;
+  border: 1.5px solid #bfdbfe;
+  border-radius: 8px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.refreshBtn:hover {
+  background: #dbeafe;
+  border-color: #93c5fd;
+}
+
 .countLabel {
   font-size: 12px;
   color: var(--text-muted, #64748b);
@@ -432,38 +479,51 @@
   overflow-x: auto;
 }
 
+.tableFooter {
+  padding: 4px 4px 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: #64748b;
+}
+
 .table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   text-align: left;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .table th {
-  background: #f8fafc;
-  padding: 12px 16px;
-  font-size: 11px;
+  background: #f1f5f9;
+  padding: 14px 18px;
+  font-size: 12.5px;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--text-muted, #475569);
-  border-bottom: 1px solid var(--border, #e2e8f0);
+  letter-spacing: 0.04em;
+  color: #1e293b;
+  border-bottom: 1px solid #cbd5e1;
   white-space: nowrap;
 }
 
 .table td {
-  padding: 14px 16px;
-  border-bottom: 1px solid var(--border-light, #f1f5f9);
-  color: var(--text-primary, #0f172a);
+  padding: 15px 18px;
+  border-bottom: 1px solid #e2e8f0;
+  color: #1e293b;
   vertical-align: middle;
 }
 
 .table tbody tr {
+  background: #ffffff;
   transition: background 0.12s ease;
 }
 
-.table tbody tr:hover {
+.table tbody tr:nth-child(even) {
   background: #f8fafc;
+}
+
+.table tbody tr:hover {
+  background: #eff6ff;
 }
 
 /* Cell Elements */
@@ -477,23 +537,23 @@
   font-weight: 700;
   color: var(--primary, #2563eb);
   font-family: monospace;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .issueDate {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-muted, #64748b);
 }
 
 .empCell {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 }
 
 .empAvatar {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
   background: #e2e8f0;
   color: #1e293b;
@@ -501,23 +561,24 @@
   align-items: center;
   justify-content: center;
   font-weight: 700;
-  font-size: 12px;
+  font-size: 12.5px;
   flex-shrink: 0;
 }
 
 .empInfo {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
 }
 
 .empName {
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 700;
   color: var(--text-primary, #0f172a);
 }
 
 .empMeta {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-muted, #64748b);
 }
 
@@ -552,6 +613,7 @@
   background: #dcfce7;
   color: #166534;
 }
+
 .statusIssued .statusDot {
   background: #16a34a;
 }
@@ -560,6 +622,7 @@
   background: #e0f2fe;
   color: #075985;
 }
+
 .statusSent .statusDot {
   background: #0284c7;
 }
@@ -568,6 +631,7 @@
   background: #fef3c7;
   color: #92400e;
 }
+
 .statusDraft .statusDot {
   background: #d97706;
 }
@@ -576,6 +640,7 @@
   background: #f3e8ff;
   color: #6b21a8;
 }
+
 .statusDownloaded .statusDot {
   background: #9333ea;
 }
@@ -584,6 +649,7 @@
   background: #fee2e2;
   color: #991b1b;
 }
+
 .statusRevoked .statusDot {
   background: #dc2626;
 }
@@ -592,7 +658,45 @@
 .actionsCell {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+}
+
+.tableActionBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: none;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #ffffff;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.15);
+  transition: all 0.15s ease;
+}
+
+.tableActionBtn:hover {
+  filter: brightness(0.92);
+  box-shadow: 0 3px 8px rgba(15, 23, 42, 0.2);
+}
+
+.actionBtnBlue {
+  background: #1d4ed8;
+}
+
+.actionBtnAmber {
+  background: #99560a;
+}
+
+.actionBtnTeal {
+  background: #0d9488;
+}
+
+.actionBtnRed {
+  background: #dc2626;
 }
 
 .actionIconBtn {
@@ -677,6 +781,7 @@
   from {
     transform: rotate(0deg);
   }
+
   to {
     transform: rotate(360deg);
   }
@@ -719,8 +824,13 @@
 }
 
 @keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
 .modal {
@@ -754,6 +864,7 @@
     opacity: 0;
     transform: translateY(16px) scale(0.98);
   }
+
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
@@ -1045,7 +1156,8 @@
     margin: 12mm 15mm;
   }
 
-  html, body {
+  html,
+  body {
     margin: 0 !important;
     padding: 0 !important;
     background: #ffffff !important;
@@ -1102,6 +1214,7 @@
     transform: translateX(100%);
     opacity: 0;
   }
+
   to {
     transform: translateX(0);
     opacity: 1;
@@ -1119,12 +1232,15 @@
   .statsGrid {
     grid-template-columns: repeat(2, 1fr);
   }
+
   .formGrid {
     grid-template-columns: 1fr;
   }
+
   .typeGrid {
     grid-template-columns: 1fr;
   }
+
   .documentSheet {
     padding: 24px 20px;
   }
@@ -1141,10 +1257,12 @@
   body * {
     visibility: hidden;
   }
+
   .documentSheet,
   .documentSheet * {
     visibility: visible;
   }
+
   .documentSheet {
     position: absolute;
     left: 0;
@@ -1160,6 +1278,7 @@
   from {
     transform: rotate(0deg);
   }
+
   to {
     transform: rotate(360deg);
   }
@@ -1168,4 +1287,3 @@
 .spinIcon {
   animation: spinLoader 0.9s linear infinite;
 }
-

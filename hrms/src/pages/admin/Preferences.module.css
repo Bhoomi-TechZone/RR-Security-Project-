@@ -58,8 +58,9 @@
 }
 
 .pageSubtitle {
-  font-size: var(--text-sm, 12px);
-  color: var(--text-muted, #64748b);
+  font-size: 12px;
+  font-weight: 500;
+  color: #334155;
   margin: 0;
 }
 
@@ -67,6 +68,70 @@
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+/* Section Tabs (matching Uniform Management & Policies) */
+.subTabs {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.subTab,
+.subTabActive {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 18px;
+  border-radius: var(--radius-sm, 8px);
+  font-size: var(--text-sm, 13.5px);
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.subTab:hover {
+  filter: brightness(0.95);
+}
+
+.subTabActive {
+  transform: translateY(-2px);
+}
+
+.subTabActive::after {
+  content: '';
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  bottom: -7px;
+  height: 3.5px;
+  border-radius: 999px;
+  background: inherit;
+}
+
+.tabRed {
+  background: #c04848;
+  color: #ffffff;
+  border-color: #c04848;
+}
+
+.tabSlate {
+  background: #7b8490;
+  color: #ffffff;
+  border-color: #7b8490;
+}
+
+.tabPeach {
+  background: #e9b677;
+  color: #1e293b;
+  border-color: #865f2e;
+}
+
+.tabRose {
+  background: #ea5278;
+  color: #ffffff;
+  border-color: #ea5278;
 }
 
 /* Tabs Scroller Container */
@@ -220,11 +285,11 @@
 
 /* Card & Section Container */
 .configCard {
-  background: var(--surface, #ffffff);
-  border: 1px solid var(--border, #e2e8f0);
-  border-radius: var(--radius-lg, 14px);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-  overflow: hidden;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
 }
 
 .cardHeader {
@@ -252,13 +317,14 @@
 }
 
 .cardSubtitle {
-  font-size: 13px;
-  color: var(--text-muted, #64748b);
+  font-size: 14px;
+  font-weight: 500;
+  color: #334155;
   margin: 0;
 }
 
 .cardBody {
-  padding: 24px;
+  padding: 8px 0 20px;
 }
 
 /* Form layouts */
@@ -279,9 +345,9 @@
 }
 
 .label {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary, #334155);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary, #0f172a);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -337,9 +403,10 @@
 }
 
 .helperText {
-  font-size: 11px;
-  color: var(--text-muted, #64748b);
-  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #475569;
+  margin-top: 3px;
 }
 
 /* Switch & Checkbox Cards */
@@ -347,28 +414,30 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 16px;
-  background: var(--surface-hover, #f8fafc);
-  border: 1px solid var(--border, #e2e8f0);
-  border-radius: var(--radius-md, 10px);
+  padding: 4px 0 18px 0;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border, #e2e8f0);
+  border-radius: 0;
   margin-bottom: 20px;
 }
 
 .toggleInfo {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
 }
 
 .toggleTitle {
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 700;
   color: var(--text-primary, #0f172a);
 }
 
 .toggleDesc {
-  font-size: 12px;
-  color: var(--text-muted, #64748b);
+  font-size: 13.5px;
+  font-weight: 500;
+  color: #334155;
 }
 
 .switch {
@@ -426,48 +495,77 @@
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  padding: 14px 16px;
-  background: #ffffff;
-  border: 1px solid var(--border, #e2e8f0);
+  padding: 15px 16px;
+  background: #f8fafc;
+  border: 1.5px solid #cbd5e1;
   border-radius: var(--radius-md, 10px);
   cursor: pointer;
   transition: all 0.15s ease;
 }
 
 .checklistItem:hover {
-  border-color: #cbd5e1;
-  background: var(--surface-hover, #f8fafc);
+  border-color: #94a3b8;
+  background: #f1f5f9;
 }
 
 .checklistItemActive {
-  background: #f8faff !important;
-  border-color: #c7d2fe !important;
+  background: #eef2ff !important;
+  border-color: #818cf8 !important;
 }
 
 .checkboxInput {
+  appearance: none;
+  -webkit-appearance: none;
   margin-top: 2px;
-  width: 17px;
-  height: 17px;
-  accent-color: #4f46e5;
+  width: 20px;
+  height: 20px;
+  border: 2px solid #475569;
+  border-radius: 5px;
+  background: #ffffff;
+  position: relative;
+  flex-shrink: 0;
   cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.checkboxInput:hover {
+  border-color: #4f46e5;
+}
+
+.checkboxInput:checked {
+  background: #4f46e5;
+  border-color: #4f46e5;
+}
+
+.checkboxInput:checked::after {
+  content: '✓';
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 800;
 }
 
 .checklistText {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
 }
 
 .checklistLabel {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary, #1e293b);
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #0f172a;
 }
 
 .checklistDesc {
-  font-size: 11.5px;
-  color: var(--text-muted, #64748b);
-  line-height: 1.4;
+  font-size: 13px;
+  font-weight: 500;
+  color: #334155;
+  line-height: 1.45;
 }
 
 /* Callout Note */
@@ -495,16 +593,17 @@
 .matrixTable {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .matrixTable th {
   text-align: left;
-  padding: 12px 16px;
-  background: var(--surface-hover, #f8fafc);
-  color: var(--text-muted, #475569);
-  font-weight: 600;
-  border-bottom: 1px solid var(--border, #e2e8f0);
+  padding: 14px 16px;
+  background: #f1f5f9;
+  color: #1e293b;
+  font-size: 13px;
+  font-weight: 700;
+  border-bottom: 1px solid var(--border, #cbd5e1);
 }
 
 .matrixTable td {
@@ -529,13 +628,60 @@
 }
 
 .moduleWorkflowCard {
-  border: 1px solid var(--border, #e2e8f0);
-  border-radius: var(--radius-md, 10px);
-  padding: 18px 20px;
-  background: #ffffff;
+  border: none;
+  border-bottom: 1px solid var(--border, #e2e8f0);
+  border-radius: 0;
+  padding: 12px 0 22px 0;
+  background: transparent;
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+.moduleWorkflowCard:last-child {
+  border-bottom: none;
+}
+
+.workflowTypeSelect {
+  width: auto;
+  padding: 7px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #1d4ed8;
+  background: #eff6ff;
+  border: 1.5px solid #93c5fd;
+  border-radius: 7px;
+  outline: none;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.workflowTypeSelect:hover,
+.workflowTypeSelect:focus {
+  background: #dbeafe;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+.addLevelBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 14px;
+  border: none;
+  border-radius: 7px;
+  background: #c04848;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(192, 72, 72, 0.28);
+  transition: all 0.15s ease;
+}
+
+.addLevelBtn:hover {
+  background: #a83b3b;
+  box-shadow: 0 4px 10px rgba(192, 72, 72, 0.35);
 }
 
 .workflowHeader {
@@ -594,6 +740,10 @@
 .levelSelect {
   flex: 1;
   max-width: 240px;
+  border: 1.5px solid #cbd5e1;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #0f172a;
 }
 
 .levelActions {
@@ -636,8 +786,8 @@
 
 /* Card Action Footer */
 .cardFooter {
-  padding: 16px 24px;
-  background: var(--surface-hover, #f8fafc);
+  padding: 16px 0 0;
+  background: transparent;
   border-top: 1px solid var(--border, #e2e8f0);
   display: flex;
   justify-content: space-between;
@@ -647,8 +797,9 @@
 }
 
 .footerLeft {
-  font-size: 12px;
-  color: var(--text-muted, #64748b);
+  font-size: 13px;
+  font-weight: 500;
+  color: #475569;
 }
 
 .footerActions {

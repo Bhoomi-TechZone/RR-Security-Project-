@@ -18,14 +18,13 @@ import {
   HelpCircle
 } from 'lucide-react';
 import styles from './PermissionMatrix.module.css';
-import PermissionSummary from './PermissionSummary';
 import { PERMISSION_MODULES, normalizePermissions, createFullPermissions, createEmptyPermissions } from '../../data/rolesPermissionsData';
 
 // Standard action keys aligned in fixed table columns
 const STANDARD_ACTIONS = [
   { key: 'view', label: 'View', headerTip: 'Read-only visibility access' },
-  { key: 'add', label: 'Add / Create', headerTip: 'Permission to create new entries' },
-  { key: 'edit', label: 'Edit / Update', headerTip: 'Permission to modify existing records' },
+  { key: 'add', label: 'Add', headerTip: 'Permission to create new entries' },
+  { key: 'edit', label: 'Edit', headerTip: 'Permission to modify existing records' },
   { key: 'delete', label: 'Delete', headerTip: 'Permission to remove records' },
   { key: 'approve', label: 'Approve', headerTip: 'Permission to authorize workflows' },
 ];
@@ -218,21 +217,13 @@ function PermissionMatrix({
               <h1 className={styles.roleTitle}>{currentRole.name}</h1>
               {roles && roles.length > 1 && (
                 <select
+                  className={styles.roleSelectDropdown}
                   value={currentRole.id || currentRole.roleId}
                   onChange={(e) => {
                     const selected = roles.find(r => (r.id || r.roleId) === e.target.value);
                     if (selected) {
                       setCurrentRole(selected);
                     }
-                  }}
-                  style={{
-                    padding: '4px 10px',
-                    borderRadius: '6px',
-                    border: '1px solid #cbd5e1',
-                    fontSize: '13px',
-                    background: '#fff',
-                    color: '#334155',
-                    cursor: 'pointer'
                   }}
                 >
                   {roles.map(r => (
@@ -256,11 +247,6 @@ function PermissionMatrix({
             </div>
             <p className={styles.roleDesc}>{currentRole.description || 'Configured system access control role.'}</p>
           </div>
-        </div>
-
-        {/* Live Summary Component */}
-        <div className={styles.summaryWrapper}>
-          <PermissionSummary role={currentRole} permissions={workingPerms} />
         </div>
       </div>
 
@@ -288,25 +274,25 @@ function PermissionMatrix({
             )}
           </div>
 
-          <div className={styles.categoryPills}>
+          <select
+            className={styles.categorySelect}
+            value={selectedCategory}
+            onChange={(e) => setSelectedCategory(e.target.value)}
+            aria-label="Filter by module category"
+          >
             {SIDEBAR_CATEGORIES.map(cat => (
-              <button
-                key={cat.id}
-                type="button"
-                className={`${styles.categoryPill} ${selectedCategory === cat.id ? styles.categoryActive : ''}`}
-                onClick={() => setSelectedCategory(cat.id)}
-              >
+              <option key={cat.id} value={cat.id}>
                 {cat.label}
-              </button>
+              </option>
             ))}
-          </div>
+          </select>
         </div>
 
         {/* Bulk Action Controls */}
         <div className={styles.bulkActions}>
           <button
             type="button"
-            className={styles.btnBulk}
+            className={`${styles.btnBulk} ${styles.btnSelectAll}`}
             onClick={handleGlobalSelectAll}
             title="Enable all permissions for all modules"
           >
@@ -315,7 +301,7 @@ function PermissionMatrix({
           </button>
           <button
             type="button"
-            className={styles.btnBulk}
+            className={`${styles.btnBulk} ${styles.btnClearAll}`}
             onClick={handleGlobalClearAll}
             title="Clear all permissions"
           >

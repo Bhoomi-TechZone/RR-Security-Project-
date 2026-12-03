@@ -247,25 +247,53 @@ export default function MyAssetsUniform() {
     fetchData();
   }, [companyId, employeeId]);
 
+  const isUniformMaster = (m) => {
+    if (!m) return false;
+    const cat = (m.category || '').toLowerCase();
+    if (['uniform', 'accessory', 'clothing', 'apparel'].includes(cat)) return true;
+    return m.itemType === 'uniform';
+  };
+
+  const itemTypeLookup = useMemo(() => {
+    const map = new Map();
+    masterItems.forEach((m) => {
+      const resolved = isUniformMaster(m) ? 'uniform' : 'asset';
+      if (m.id) map.set(`id:${String(m.id).toLowerCase()}`, resolved);
+      if (m.itemId) map.set(`id:${String(m.itemId).toLowerCase()}`, resolved);
+      if (m._id) map.set(`id:${String(m._id).toLowerCase()}`, resolved);
+      if (m.itemCode) map.set(`code:${String(m.itemCode).trim().toLowerCase()}`, resolved);
+      if (m.itemName) map.set(`name:${String(m.itemName).trim().toLowerCase()}`, resolved);
+    });
+    return map;
+  }, [masterItems]);
+
   const isUniformRecord = (item) => {
     if (!item) return false;
+    const cat = (item.category || '').toLowerCase();
+    if (['uniform', 'accessory', 'clothing', 'apparel'].includes(cat)) return true;
+    const byId = item.itemId ? itemTypeLookup.get(`id:${String(item.itemId).toLowerCase()}`) : null;
+    if (byId) return byId === 'uniform';
+    const byCode = item.itemCode ? itemTypeLookup.get(`code:${String(item.itemCode).trim().toLowerCase()}`) : null;
+    if (byCode) return byCode === 'uniform';
+    const byName = item.itemName ? itemTypeLookup.get(`name:${String(item.itemName).trim().toLowerCase()}`) : null;
+    if (byName) return byName === 'uniform';
     if (item.itemType === 'uniform' || item.requestType === 'uniform') return true;
     if (item.itemType === 'asset' || item.requestType === 'asset') return false;
-    return ['uniform', 'accessory', 'clothing', 'apparel'].includes((item.category || '').toLowerCase());
+    return false;
   };
 
   // Partitioned data scoped to the current sidebar section ('uniform' vs 'asset')
   const scopedIssuedItems = useMemo(() => {
     return issuedItems.filter((i) => (isUniformMode ? isUniformRecord(i) : !isUniformRecord(i)));
-  }, [issuedItems, isUniformMode]);
+  }, [issuedItems, isUniformMode, itemTypeLookup]);
 
   const scopedRequests = useMemo(() => {
     return requests.filter((r) => (isUniformMode ? isUniformRecord(r) : !isUniformRecord(r)));
-  }, [requests, isUniformMode]);
+  }, [requests, isUniformMode, itemTypeLookup]);
 
   const scopedReturns = useMemo(() => {
     return returnRecords.filter((r) => (isUniformMode ? isUniformRecord(r) : !isUniformRecord(r)));
-  }, [returnRecords, isUniformMode]);
+  }, [returnRecords, isUniformMode, itemTypeLookup]);
 
   const issuedCount = scopedIssuedItems.length;
   const requestsCount = scopedRequests.length;
@@ -577,7 +605,7 @@ export default function MyAssetsUniform() {
             className={styles.applyActionBtn}
             onClick={() => setIsApplyModalOpen(true)}
           >
-            <Plus size={16} strokeWidth={2.5} />
+            <Plus size={15} strokeWidth={2.5} />
             <span>
               {isUniformMode ? 'Apply for Uniform' : 'Apply for Asset'}
             </span>
@@ -596,90 +624,36 @@ export default function MyAssetsUniform() {
         </div>
       </div>
 
-      {/* KPI Cards */}
-      {!isFromRequestsHub && (
-        <div className={styles.kpiGrid}>
-        <div className={styles.kpiCard}>
-          <div className={`${styles.kpiIconWrap} ${styles.kpiIconBlue}`}>
-            {isUniformMode ? <Shirt size={22} /> : <Shield size={22} />}
-          </div>
-          <div className={styles.kpiContent}>
-            <span className={styles.kpiLabel}>{isUniformMode ? 'Issued Uniforms' : 'Issued Assets'}</span>
-            <span className={styles.kpiValue}>{issuedCount}</span>
-            <span className={styles.kpiMeta}>Active in your custody</span>
-          </div>
-        </div>
-
-        <div className={styles.kpiCard}>
-          <div className={`${styles.kpiIconWrap} ${styles.kpiIconIndigo}`}>
-            <FileText size={22} />
-          </div>
-          <div className={styles.kpiContent}>
-            <span className={styles.kpiLabel}>My Requisitions</span>
-            <span className={styles.kpiValue}>{requestsCount}</span>
-            <span className={styles.kpiMeta}>
-              {scopedRequests.filter((r) => r.status === 'Pending Review').length} Pending Review
-            </span>
-          </div>
-        </div>
-
-        <div className={styles.kpiCard}>
-          <div className={`${styles.kpiIconWrap} ${styles.kpiIconAmber}`}>
-            <CheckCircle2 size={22} />
-          </div>
-          <div className={styles.kpiContent}>
-            <span className={styles.kpiLabel}>Approved / Assigned</span>
-            <span className={styles.kpiValue}>{assignedCount}</span>
-            <span className={styles.kpiMeta}>Fulfilled requests</span>
-          </div>
-        </div>
-
-        <div className={styles.kpiCard}>
-          <div className={`${styles.kpiIconWrap} ${styles.kpiIconGreen}`}>
-            <RotateCcw size={22} />
-          </div>
-          <div className={styles.kpiContent}>
-            <span className={styles.kpiLabel}>Returned / Replaced</span>
-            <span className={styles.kpiValue}>{returnCount}</span>
-            <span className={styles.kpiMeta}>Cleared back to warehouse</span>
-          </div>
-        </div>
-        </div>
-      )}
-
       {/* Main Card with Tabs & Grid */}
       <div className={styles.mainCard}>
         {/* Toolbar */}
         <div className={styles.toolbar}>
           {!isFromRequestsHub && (
             <div className={styles.tabsGroup}>
-            <button
-              type="button"
-              className={`${styles.tabBtn} ${activeTab === 'issued' ? styles.tabBtnActive : ''}`}
-              onClick={() => handleTabChange('issued')}
-            >
-              {isUniformMode ? <Shirt size={14} /> : <Shield size={14} />}
-              <span>{isUniformMode ? 'Issued Uniforms' : 'Issued Assets'}</span>
-              <span className={styles.tabCount}>{issuedCount}</span>
-            </button>
-            <button
-              type="button"
-              className={`${styles.tabBtn} ${activeTab === 'requests' ? styles.tabBtnActive : ''}`}
-              onClick={() => handleTabChange('requests')}
-            >
-              <FileText size={14} />
-              <span>My Requests</span>
-              <span className={styles.tabCount}>{requestsCount}</span>
-            </button>
-            <button
-              type="button"
-              className={`${styles.tabBtn} ${activeTab === 'returns' ? styles.tabBtnActive : ''}`}
-              onClick={() => handleTabChange('returns')}
-            >
-              <RotateCcw size={14} />
-              <span>Return History</span>
-              <span className={styles.tabCount}>{returnCount}</span>
-            </button>
+              <button
+                type="button"
+                className={`${activeTab === 'issued' ? styles.tabBtnActive : styles.tabBtn} ${styles.tabRed}`}
+                onClick={() => handleTabChange('issued')}
+              >
+                {isUniformMode ? <Shirt size={15} /> : <Shield size={15} />}
+                <span>{isUniformMode ? 'Issued Uniforms' : 'Issued Assets'}</span>
+              </button>
+              <button
+                type="button"
+                className={`${activeTab === 'requests' ? styles.tabBtnActive : styles.tabBtn} ${styles.tabSlate}`}
+                onClick={() => handleTabChange('requests')}
+              >
+                <FileText size={15} />
+                <span>My Requests</span>
+              </button>
+              <button
+                type="button"
+                className={`${activeTab === 'returns' ? styles.tabBtnActive : styles.tabBtn} ${styles.tabPeach}`}
+                onClick={() => handleTabChange('returns')}
+              >
+                <RotateCcw size={15} />
+                <span>Return History</span>
+              </button>
             </div>
           )}
 
@@ -744,18 +718,17 @@ export default function MyAssetsUniform() {
                 </button>
               </div>
             ) : (
-              <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+              <div className={styles.tableWrap}>
+                <table className={styles.table}>
                   <thead>
-                    <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', textAlign: 'left' }}>
-                      <th style={{ padding: '12px 16px', color: '#475569' }}>Request ID</th>
-                      <th style={{ padding: '12px 16px', color: '#475569' }}>Item Name & Category</th>
-                      <th style={{ padding: '12px 16px', color: '#475569' }}>Size / Qty</th>
-                      <th style={{ padding: '12px 16px', color: '#475569' }}>Reason</th>
-                      <th style={{ padding: '12px 16px', color: '#475569' }}>Urgency</th>
-                      <th style={{ padding: '12px 16px', color: '#475569' }}>Request Date</th>
-                      <th style={{ padding: '12px 16px', color: '#475569' }}>Status</th>
-                      <th style={{ padding: '12px 16px', color: '#475569', textAlign: 'right' }}>Action / Remarks</th>
+                    <tr>
+                      <th>Item & Category</th>
+                      <th>Size / Qty</th>
+                      <th>Reason</th>
+                      <th>Urgency</th>
+                      <th>Request Date</th>
+                      <th>Status</th>
+                      <th style={{ textAlign: 'right' }}>Action / Remarks</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -763,26 +736,20 @@ export default function MyAssetsUniform() {
                       const isPending = req.status === 'Pending Review';
                       const isApproved = req.status === 'Approved';
                       const isAssigned = req.status === 'Assigned';
-                      const isRejected = req.status === 'Rejected';
 
                       return (
-                        <tr key={req.id || req._id || req.requestId} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                          <td style={{ padding: '12px 16px', fontWeight: 600, fontFamily: 'monospace' }}>
-                            {req.requestId}
-                          </td>
-                          <td style={{ padding: '12px 16px' }}>
-                            <strong style={{ color: '#0f172a' }}>{req.itemName}</strong>
-                            <div style={{ fontSize: '11px', color: '#64748b' }}>
+                        <tr key={req.id || req._id || req.requestId}>
+                          <td>
+                            <strong className={styles.tableItemTitle}>{req.itemName}</strong>
+                            <div className={styles.tableSub}>
                               {req.category} {req.brand ? `• ${req.brand}` : ''}
                             </div>
                           </td>
-                          <td style={{ padding: '12px 16px' }}>
-                            {req.size || 'Free Size'} ({req.quantity} {req.unit || 'Pcs'})
+                          <td>
+                            <strong>{req.size || 'Free Size'}</strong> ({req.quantity} {req.unit || 'Pcs'})
                           </td>
-                          <td style={{ padding: '12px 16px', color: '#334155' }}>
-                            {req.reason}
-                          </td>
-                          <td style={{ padding: '12px 16px' }}>
+                          <td>{req.reason}</td>
+                          <td>
                             <span
                               className={
                                 req.urgency === 'Urgent'
@@ -795,13 +762,11 @@ export default function MyAssetsUniform() {
                               {req.urgency || 'Normal'}
                             </span>
                           </td>
-                          <td style={{ padding: '12px 16px', color: '#64748b' }}>
-                            {req.requestDate || '—'}
-                          </td>
-                          <td style={{ padding: '12px 16px' }}>
+                          <td>{req.requestDate || '—'}</td>
+                          <td>
                             <StatusBadge status={req.status || 'Pending Review'} />
                           </td>
-                          <td style={{ padding: '12px 16px', textAlign: 'right' }}>
+                          <td style={{ textAlign: 'right' }}>
                             {isPending ? (
                               <button
                                 type="button"
@@ -809,10 +774,10 @@ export default function MyAssetsUniform() {
                                 onClick={() => handleCancelRequest(req.id || req.requestId)}
                                 title="Cancel this pending request"
                               >
-                                <Trash2 size={13} /> Cancel
+                                <Trash2 size={14} /> Cancel
                               </button>
                             ) : (
-                              <span style={{ fontSize: '12px', color: '#64748b' }}>
+                              <span className={styles.tableSub}>
                                 {req.adminRemarks || (isAssigned ? 'Item Assigned' : isApproved ? 'Approved by Admin' : 'Closed')}
                               </span>
                             )}
@@ -840,32 +805,32 @@ export default function MyAssetsUniform() {
                 </p>
               </div>
             ) : (
-              <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+              <div className={styles.tableWrap}>
+                <table className={styles.table}>
                   <thead>
-                    <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', textAlign: 'left' }}>
-                      <th style={{ padding: '12px 16px', color: '#475569' }}>Return ID</th>
-                      <th style={{ padding: '12px 16px', color: '#475569' }}>Item Name & Code</th>
-                      <th style={{ padding: '12px 16px', color: '#475569' }}>Return Date</th>
-                      <th style={{ padding: '12px 16px', color: '#475569' }}>Returned Condition</th>
-                      <th style={{ padding: '12px 16px', color: '#475569' }}>Quantity</th>
-                      <th style={{ padding: '12px 16px', color: '#475569' }}>Received By</th>
+                    <tr>
+                      <th>Item Name & Code</th>
+                      <th>Return Date</th>
+                      <th>Returned Condition</th>
+                      <th>Quantity</th>
+                      <th>Received By</th>
                     </tr>
                   </thead>
                   <tbody>
                     {scopedReturns.map((ret) => (
-                      <tr key={ret.id || ret._id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                        <td style={{ padding: '12px 16px', fontWeight: 600 }}>{ret.returnId || 'RET-001'}</td>
-                        <td style={{ padding: '12px 16px' }}>
-                          <strong>{ret.itemName}</strong>
-                          <div style={{ fontSize: '11px', color: '#64748b' }}>{ret.itemCode}</div>
+                      <tr key={ret.id || ret._id}>
+                        <td>
+                          <strong className={styles.tableItemTitle}>{ret.itemName}</strong>
+                          <div className={styles.tableSub}>{ret.itemCode}</div>
                         </td>
-                        <td style={{ padding: '12px 16px' }}>{ret.returnDate || '—'}</td>
-                        <td style={{ padding: '12px 16px' }}>
+                        <td>{ret.returnDate || '—'}</td>
+                        <td>
                           <StatusBadge status={ret.condition || 'Good'} />
                         </td>
-                        <td style={{ padding: '12px 16px' }}>{ret.quantity || 1} {ret.unit || 'Pcs'}</td>
-                        <td style={{ padding: '12px 16px', color: '#64748b' }}>{ret.receivedBy || 'Logistics Admin'}</td>
+                        <td>
+                          <strong>{ret.quantity || 1} {ret.unit || 'Pcs'}</strong>
+                        </td>
+                        <td>{ret.receivedBy || 'Logistics Admin'}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -874,8 +839,8 @@ export default function MyAssetsUniform() {
             )}
           </div>
         ) : (
-          /* 3. ISSUED ASSETS & UNIFORMS GRID */
-          <>
+          /* 3. ISSUED ASSETS & UNIFORMS TABLE */
+          <div style={{ padding: '20px' }}>
             {filteredItems.length === 0 ? (
               <div className={styles.emptyState}>
                 <div className={styles.emptyIcon}>
@@ -895,78 +860,78 @@ export default function MyAssetsUniform() {
                 </button>
               </div>
             ) : (
-              <div className={styles.assetsGrid}>
-                {filteredItems.map((item) => {
-                  const ItemIcon = getItemIcon(item.category, item.itemType);
-                  return (
-                    <div key={item.id || item._id || item.issueId} className={styles.assetCard}>
-                      <div className={styles.cardHeader}>
-                        <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-                          <div className={styles.itemIconCircle}>
-                            <ItemIcon size={20} />
-                          </div>
-                          <div className={styles.itemHeadInfo}>
-                            <span className={styles.itemName}>{item.itemName}</span>
-                            <span className={styles.itemCode}>
-                              {item.itemCode} • {item.brand || 'NovaGear'}
+              <div className={styles.tableWrap}>
+                <table className={styles.table}>
+                  <thead>
+                    <tr>
+                      <th>{isUniformMode ? 'Uniform Item' : 'Asset Item'}</th>
+                      <th>Quantity</th>
+                      <th>{isUniformMode ? 'Size / Color' : 'Serial / Spec'}</th>
+                      <th>Issued Date</th>
+                      <th>Condition</th>
+                      <th>Status</th>
+                      <th style={{ textAlign: 'right' }}>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredItems.map((item) => {
+                      const ItemIcon = getItemIcon(item.category, item.itemType);
+                      return (
+                        <tr key={item.id || item._id || item.issueId}>
+                          <td>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                              <div className={styles.itemIconCircle}>
+                                <ItemIcon size={18} />
+                              </div>
+                              <div>
+                                <strong className={styles.tableItemTitle}>{item.itemName}</strong>
+                                <div className={styles.tableSub}>
+                                  {[item.itemCode, item.brand || 'NovaGear'].filter(Boolean).join(' • ')}
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+                          <td>
+                            <span className={styles.qtyBadge}>
+                              {item.quantity} {item.unit || 'Pcs'}
                             </span>
-                          </div>
-                        </div>
-                        <StatusBadge status={item.status || 'Issued'} />
-                      </div>
-
-                      <div className={styles.cardDetails}>
-                        <div className={styles.detailRow}>
-                          <span className={styles.detailLabel}>Quantity & Unit</span>
-                          <span className={styles.detailValue}>
-                            {item.quantity} {item.unit || 'Pcs'}
-                          </span>
-                        </div>
-
-                        <div className={styles.detailRow}>
-                          <span className={styles.detailLabel}>Size / Color</span>
-                          <span className={styles.detailValue}>
-                            {item.size || 'Free Size'} {item.color ? `• ${item.color}` : ''}
-                          </span>
-                        </div>
-
-                        <div className={styles.detailRow}>
-                          <span className={styles.detailLabel}>Issued Date</span>
-                          <span className={styles.detailValue}>{item.issueDate || '—'}</span>
-                        </div>
-
-                        <div className={styles.detailRow}>
-                          <span className={styles.detailLabel}>Issued Condition</span>
-                          <span className={styles.detailValue}>{item.condition || 'Brand New'}</span>
-                        </div>
-
-                        {item.serialNumber && (
-                          <div className={styles.detailRow} style={{ gridColumn: 'span 2' }}>
-                            <span className={styles.detailLabel}>Serial Number / Tag</span>
-                            <span className={styles.detailValue} style={{ fontFamily: 'monospace' }}>
-                              {item.serialNumber}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-
-                      <div className={styles.cardFooter}>
-                        <span>Issue ID: <strong>{item.issueId || 'ISS-2026'}</strong></span>
-                        <button
-                          type="button"
-                          className={styles.viewDetailBtn}
-                          onClick={() => setSelectedItem(item)}
-                        >
-                          <Eye size={14} />
-                          <span>View Custody Details</span>
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
+                          </td>
+                          <td>
+                            {isUniformMode ? (
+                              <>
+                                <strong>{item.size || 'Free Size'}</strong>
+                                {item.color && <div className={styles.tableSub}>{item.color}</div>}
+                              </>
+                            ) : (
+                              <>
+                                <strong>{item.serialNumber || item.size || 'Standard'}</strong>
+                                {item.color && <div className={styles.tableSub}>{item.color}</div>}
+                              </>
+                            )}
+                          </td>
+                          <td>{item.issueDate || '—'}</td>
+                          <td>{item.condition || 'Brand New'}</td>
+                          <td>
+                            <StatusBadge status={item.status || 'Issued'} />
+                          </td>
+                          <td style={{ textAlign: 'right' }}>
+                            <button
+                              type="button"
+                              className={styles.viewTableBtn}
+                              onClick={() => setSelectedItem(item)}
+                            >
+                              <Eye size={14} />
+                              <span>View Details</span>
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
             )}
-          </>
+          </div>
         )}
       </div>
 

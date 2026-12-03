@@ -93,7 +93,6 @@
 
 .primaryButton:hover {
   background-color: #0b3094;
-  transform: translateY(-1px);
   box-shadow: var(--shadow-md);
 }
 
@@ -216,7 +215,6 @@
 }
 
 .subTab:hover {
-  transform: translateY(-1px);
   filter: brightness(0.95);
 }
 
@@ -811,7 +809,6 @@
 .optionsButton:hover {
   background: linear-gradient(135deg, #1d4ed8, #1e40af);
   border-color: #1e40af;
-  transform: translateY(-1px);
   box-shadow: 0 4px 10px rgba(37, 99, 235, 0.32);
 }
 

@@ -14,7 +14,8 @@ import {
   Building2,
   Mail,
   UserX,
-  Loader2
+  Loader2,
+  ChevronDown
 } from 'lucide-react';
 import styles from './AssignedUsersTable.module.css';
 import Avatar from '../common/Avatar';
@@ -115,15 +116,6 @@ function AssignedUsersTable({
               <span>Reset</span>
             </button>
           )}
-
-          <button
-            type="button"
-            className={styles.btnAssignUser}
-            onClick={() => onAssignUser()}
-          >
-            <UserPlus size={15} />
-            <span>Assign Role to User</span>
-          </button>
         </div>
       </div>
 
@@ -244,16 +236,6 @@ function AssignedUsersTable({
 
                       <td className={styles.tdActions}>
                         <div className={styles.actionBtns}>
-                          <button
-                            type="button"
-                            className={styles.btnChangeRole}
-                            onClick={() => onChangeRole(user)}
-                            title="Change user's assigned role"
-                          >
-                            <KeyRound size={13} />
-                            <span>Change Role</span>
-                          </button>
-
                           <Dropdown
                             align="right"
                             trigger={
@@ -262,7 +244,8 @@ function AssignedUsersTable({
                                 className={styles.btnMore}
                                 aria-label={`Actions for ${user.name}`}
                               >
-                                <MoreVertical size={16} />
+                                <span>Options</span>
+                                <ChevronDown size={14} />
                               </button>
                             }
                           >

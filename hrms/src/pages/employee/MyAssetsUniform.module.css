@@ -50,29 +50,55 @@
 .headerActions {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
+}
+
+.applyActionBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  background-color: var(--primary, #2563eb);
+  border: none;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #ffffff;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.08));
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.applyActionBtn:hover {
+  background-color: var(--primary-dark, #1d4ed8);
+  box-shadow: var(--shadow-md, 0 4px 10px rgba(37, 99, 235, 0.25));
 }
 
 .actionBtn {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 16px;
-  background-color: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  font-size: 13px;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  background-color: #0d9488;
+  border: none;
+  border-radius: 5px;
+  font-size: 12px;
   font-weight: 600;
-  color: #334155;
+  color: #ffffff;
   cursor: pointer;
-  transition: all 0.2s ease;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  transition: all 0.15s ease;
+  box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.08));
+  white-space: nowrap;
 }
 
 .actionBtn:hover {
-  background-color: #f8fafc;
-  border-color: #cbd5e1;
-  color: #0f172a;
+  background-color: #0f766e;
+  box-shadow: var(--shadow-md, 0 4px 10px rgba(13, 148, 136, 0.25));
 }
 
 /* KPI Summary Cards */
@@ -180,46 +206,143 @@
 .tabsGroup {
   display: flex;
   align-items: center;
-  gap: 6px;
-  background-color: #f1f5f9;
-  padding: 4px;
-  border-radius: 10px;
+  gap: 14px;
+  background: transparent;
+  padding: 0;
   flex-wrap: wrap;
 }
 
-.tabBtn {
+.tabBtn,
+.tabBtnActive {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 14px;
-  border: none;
-  background: transparent;
+  gap: 8px;
+  padding: 9px 18px;
+  border: 1px solid transparent;
   border-radius: 8px;
-  font-size: 13px;
-  font-weight: 600;
-  color: #64748b;
+  font-size: 13.5px;
+  font-weight: 700;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: all 0.18s ease;
+}
+
+.tabBtn:hover {
+  filter: brightness(0.95);
 }
 
 .tabBtnActive {
-  background-color: #ffffff;
-  color: #2563eb;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 6px 14px rgba(15, 23, 42, 0.24);
+  transform: translateY(-2px);
 }
 
-.tabCount {
-  font-size: 11px;
-  padding: 2px 6px;
-  border-radius: 12px;
-  background-color: #e2e8f0;
-  color: #475569;
+.tabBtnActive::after {
+  content: '';
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  bottom: -7px;
+  height: 3.5px;
+  border-radius: 999px;
+  background: inherit;
+}
+
+.tabRed {
+  background: #c04848;
+  color: #ffffff;
+  border-color: #c04848;
+}
+
+.tabSlate {
+  background: #7b8490;
+  color: #ffffff;
+  border-color: #7b8490;
+}
+
+.tabPeach {
+  background: #f3c995;
+  color: #1e293b;
+  border-color: #f3c995;
+}
+
+.tableWrap {
+  overflow-x: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  text-align: left;
+}
+
+.table th {
+  background: #f1f5f9;
+  padding: 14px 16px;
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #334155;
+  border-bottom: 1px solid #e2e8f0;
+  white-space: nowrap;
+}
+
+.table td {
+  padding: 14px 16px;
+  border-bottom: 1px solid #f1f5f9;
+  color: #1e293b;
+  vertical-align: middle;
+}
+
+.table tbody tr:hover {
+  background: rgba(37, 99, 235, 0.03);
+}
+
+.tableItemTitle {
+  display: block;
+  font-size: 14.5px;
   font-weight: 700;
+  color: #0f172a;
 }
 
-.tabBtnActive .tabCount {
-  background-color: #dbeafe;
-  color: #1d4ed8;
+.tableSub {
+  font-size: 12px;
+  color: #64748b;
+  margin-top: 2px;
+}
+
+.qtyBadge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: #ecfdf5;
+  color: #047857;
+  font-size: 13.5px;
+  font-weight: 800;
+}
+
+.viewTableBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border: 1px solid #1d4ed8;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
+  transition: all 0.15s ease;
+}
+
+.viewTableBtn:hover {
+  background: linear-gradient(135deg, #1d4ed8, #1e40af);
+  box-shadow: 0 4px 10px rgba(37, 99, 235, 0.32);
 }
 
 .filtersGroup {

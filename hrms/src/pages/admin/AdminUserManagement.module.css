@@ -32,36 +32,38 @@
 
 .pageDescription {
   margin: 0;
-  font-size: var(--text-sm, 12px);
-  color: var(--text-secondary);
+  font-size: 12px;
+  color: #475569;
 }
 
 .headerActions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .btnAddUser {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  height: 40px;
-  padding: 0 18px;
-  border-radius: var(--radius-sm);
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 5px;
   background-color: var(--primary);
   border: none;
   color: #ffffff;
-  font-size: var(--text-xs);
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
-  transition: background-color var(--transition), transform var(--transition);
+  box-shadow: var(--shadow-sm);
+  transition: all 0.15s ease;
+  white-space: nowrap;
 }
 
 .btnAddUser:hover {
-  background-color: var(--primary-dark);
-  transform: translateY(-1px);
+  background-color: var(--primary-dark, #1d4ed8);
+  box-shadow: var(--shadow-md);
 }
 
 .tableSection {

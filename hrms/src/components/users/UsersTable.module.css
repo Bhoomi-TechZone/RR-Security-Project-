@@ -30,13 +30,14 @@
 
 .searchInput {
   width: 100%;
-  height: 40px;
-  padding: 0 32px 0 38px;
-  border: 1px solid var(--border);
+  height: 42px;
+  padding: 0 34px 0 38px;
+  border: 1.5px solid #cbd5e1;
   border-radius: var(--radius-sm);
   background-color: var(--surface);
-  color: var(--text-primary);
-  font-size: var(--text-sm);
+  color: #0f172a;
+  font-size: 14px;
+  font-weight: 500;
   transition: border-color var(--transition), box-shadow var(--transition);
 }
 
@@ -72,19 +73,22 @@
 
 .select {
   width: 100%;
-  height: 40px;
-  padding: 0 12px;
-  border: 1px solid var(--border);
+  height: 42px;
+  padding: 0 14px;
+  border: 1.5px solid #cbd5e1;
   border-radius: var(--radius-sm);
-  background-color: var(--surface);
-  color: var(--text-primary);
-  font-size: var(--text-sm);
+  background-color: #f8fafc;
+  color: #0f172a;
+  font-size: 14px;
+  font-weight: 600;
   cursor: pointer;
-  transition: border-color var(--transition);
+  transition: all var(--transition);
 }
 
+.select:hover,
 .select:focus {
-  border-color: var(--border-focus);
+  border-color: var(--primary);
+  background-color: #eff6ff;
   outline: none;
 }
 
@@ -115,7 +119,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-sm);
-  overflow: hidden;
+  overflow: visible;
 }
 
 .tableResponsive {
@@ -127,30 +131,34 @@
   width: 100%;
   border-collapse: collapse;
   text-align: left;
-  font-size: var(--text-sm);
+  font-size: 14px;
 }
 
 .table th {
-  background-color: #f8fafc;
-  color: var(--text-secondary);
-  font-weight: 600;
-  font-size: var(--text-xs);
+  background-color: #f1f5f9;
+  color: #1e293b;
+  font-weight: 700;
+  font-size: 12.5px;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
-  padding: 14px 16px;
-  border-bottom: 1px solid var(--border);
+  letter-spacing: 0.04em;
+  padding: 14px 18px;
+  border-bottom: 1px solid #cbd5e1;
   white-space: nowrap;
 }
 
 .table td {
-  padding: 14px 16px;
-  border-bottom: 1px solid var(--border-light);
-  color: var(--text-primary);
+  padding: 15px 18px;
+  border-bottom: 1px solid #e2e8f0;
+  color: #1e293b;
   vertical-align: middle;
 }
 
-.row:hover {
+.row:nth-child(even) {
   background-color: #f8fafc;
+}
+
+.row:hover {
+  background-color: #eff6ff;
 }
 
 .userCell {
@@ -165,22 +173,30 @@
 }
 
 .userName {
-  font-size: var(--text-sm);
-  color: var(--text-primary);
+  font-size: 15px;
+  color: #0f172a;
+  font-weight: 700;
+}
+
+.userIdSub {
+  font-size: 12.5px;
+  color: #475569;
+  font-family: monospace;
   font-weight: 600;
+  margin-top: 2px;
 }
 
 .userUsername {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
 .idBadge {
   font-family: monospace;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
   background-color: var(--background);
-  padding: 2px 6px;
+  padding: 3px 8px;
   border-radius: var(--radius-xs);
   border: 1px solid var(--border-light);
   font-weight: 600;
@@ -192,10 +208,16 @@
 
 .roleBadge {
   display: inline-block;
-  padding: 3px 8px;
-  border-radius: var(--radius-xs);
-  font-size: 11px;
+  padding: 5px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.emailText {
+  font-size: 14px;
   font-weight: 600;
+  color: #0f172a;
 }
 
 .badgeSystem {
@@ -244,10 +266,10 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 10px;
+  padding: 5px 12px;
   border-radius: var(--radius-full);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: 12.5px;
+  font-weight: 700;
 }
 
 .statusActive {
@@ -285,8 +307,9 @@
 }
 
 .createdDate {
-  font-size: var(--text-xs);
-  color: var(--text-secondary);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #334155;
 }
 
 .lastLoginText {
@@ -299,74 +322,74 @@
 
 .thActions, .tdActions {
   text-align: right;
-  width: 160px;
+  width: 240px;
 }
 
 .actionBtns {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 6px;
+  gap: 8px;
 }
 
 .btnView {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 6px 10px;
-  border-radius: var(--radius-sm);
-  background-color: var(--surface);
-  border: 1px solid var(--border);
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 600;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  background-color: #0d9488;
+  border: none;
+  color: #ffffff;
   cursor: pointer;
-  transition: all var(--transition);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.15);
+  transition: all 0.15s ease;
 }
 
 .btnView:hover {
-  border-color: var(--primary);
-  color: var(--primary);
-  background-color: var(--primary-light);
+  background-color: #0f766e;
 }
 
 .btnEdit {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 6px 10px;
-  border-radius: var(--radius-sm);
-  background-color: var(--surface);
-  border: 1px solid var(--border);
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 600;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  background-color: #4f46e5;
+  border: none;
+  color: #ffffff;
   cursor: pointer;
-  transition: all var(--transition);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.15);
+  transition: all 0.15s ease;
 }
 
 .btnEdit:hover {
-  border-color: var(--primary);
-  color: var(--primary);
-  background-color: var(--primary-light);
+  background-color: #4338ca;
 }
 
 .btnMore {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background-color: var(--surface);
-  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: none;
+  background-color: #1d4ed8;
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 700;
   cursor: pointer;
-  transition: all var(--transition);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.15);
+  transition: all 0.15s ease;
 }
 
 .btnMore:hover {
-  background-color: var(--background);
-  color: var(--text-primary);
+  background-color: #1e40af;
 }
 
 /* Dropdown menu */

@@ -15,7 +15,8 @@ import {
   Phone,
   Clock,
   Shield,
-  Loader2
+  Loader2,
+  ChevronDown
 } from 'lucide-react';
 import styles from './UsersTable.module.css';
 import Avatar from '../common/Avatar';
@@ -154,7 +155,6 @@ function UsersTable({
             <thead>
               <tr>
                 <th>User</th>
-                <th>User ID</th>
                 <th>Assigned Role</th>
                 <th>Email</th>
                 <th>Status</th>
@@ -165,7 +165,7 @@ function UsersTable({
             <tbody>
               {isLoading ? (
                 <tr>
-                  <td colSpan={7} className={styles.loaderCell}>
+                  <td colSpan={6} className={styles.loaderCell}>
                     <div className={styles.loaderContainer}>
                       <div className={styles.spinnerWrapper}>
                         <Loader2 size={32} className={styles.spinnerIcon} />
@@ -181,7 +181,7 @@ function UsersTable({
                 </tr>
               ) : filteredUsers.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className={styles.emptyTd}>
+                  <td colSpan={6} className={styles.emptyTd}>
                     <div className={styles.emptyState}>
                       <Users size={36} className={styles.emptyIcon} />
                       <h3>{hasActiveFilters ? 'No matching users found' : 'No User Accounts Found'}</h3>
@@ -219,19 +219,15 @@ function UsersTable({
 
                   return (
                     <tr key={user._id || user.id || user.userId} className={styles.row}>
-                      {/* User Avatar + Name */}
+                      {/* User Avatar + Name & User ID */}
                       <td>
                         <div className={styles.userCell}>
                           <Avatar initials={user.initials} name={user.name} size="md" />
                           <div className={styles.userInfo}>
                             <strong className={styles.userName}>{user.name}</strong>
+                            <span className={styles.userIdSub}>{user.userId}</span>
                           </div>
                         </div>
-                      </td>
-
-                      {/* User ID */}
-                      <td>
-                        <span className={styles.idBadge}>{user.userId}</span>
                       </td>
 
                       {/* Role Badge */}
@@ -280,9 +276,9 @@ function UsersTable({
                             className={styles.btnView}
                             onClick={() => onViewUser(user)}
                             title="View user details"
+                            aria-label="View user details"
                           >
-                            <Eye size={14} />
-                            <span>View</span>
+                            <Eye size={15} />
                           </button>
 
                           <button
@@ -290,9 +286,9 @@ function UsersTable({
                             className={styles.btnEdit}
                             onClick={() => onEditUser(user)}
                             title="Edit user"
+                            aria-label="Edit user"
                           >
-                            <Edit2 size={14} />
-                            <span>Edit</span>
+                            <Edit2 size={15} />
                           </button>
 
                           <Dropdown
@@ -303,7 +299,8 @@ function UsersTable({
                                 className={styles.btnMore}
                                 aria-label={`More options for ${user.name}`}
                               >
-                                <MoreVertical size={16} />
+                                <span>Options</span>
+                                <ChevronDown size={14} />
                               </button>
                             }
                           >

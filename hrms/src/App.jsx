@@ -268,7 +268,7 @@ function App() {
         <Route path="users" element={<ModulePermissionRoute moduleKey="user_management" moduleTitle="User Management"><AdminUserManagement /></ModulePermissionRoute>} />
         <Route path="preferences" element={<ModulePermissionRoute moduleKey="preferences" moduleTitle="Preferences"><Preferences /></ModulePermissionRoute>} />
         <Route path="templates" element={<ModulePermissionRoute moduleKey="templates" moduleTitle="Templates"><Templates /></ModulePermissionRoute>} />
-        <Route path="document-compliance" element={<ModulePermissionRoute moduleKey="docs_compliance" moduleTitle="Docs & Compliance"><DocumentCompliance /></ModulePermissionRoute>} />
+        <Route path="document-compliance" element={<ModulePermissionRoute moduleKey="docs_compliance" moduleTitle="Policies"><DocumentCompliance /></ModulePermissionRoute>} />
         <Route path="greetings" element={<Greetings />} />
         <Route path="upcoming-events" element={<UpcomingEventsPage />} />
         <Route path="notifications" element={<ModulePermissionRoute moduleKey="notifications" moduleTitle="Notifications"><Notifications /></ModulePermissionRoute>} />

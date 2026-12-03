@@ -6,7 +6,8 @@ import styles from './Toast.module.css';
  * Toast Component for notifications.
  * Displays temporary success, error, warning, or info messages with auto-dismiss and close button.
  */
-function Toast({ message, type = 'success', onClose, duration = 3000, show }) {
+function Toast({ message, type = 'success', onClose, duration = 3000, show, isOpen }) {
+  const isVisible = show !== undefined ? show : isOpen;
   const onCloseRef = useRef(onClose);
 
   useEffect(() => {
@@ -15,7 +16,7 @@ function Toast({ message, type = 'success', onClose, duration = 3000, show }) {
 
   useEffect(() => {
     // If explicitly marked as not showing or message is empty, do nothing
-    if (show === false || !message) return;
+    if (isVisible === false || !message) return;
 
     const timer = setTimeout(() => {
       if (onCloseRef.current) {
@@ -24,10 +25,10 @@ function Toast({ message, type = 'success', onClose, duration = 3000, show }) {
     }, duration);
 
     return () => clearTimeout(timer);
-  }, [message, duration, show]);
+  }, [message, duration, isVisible]);
 
-  // Hide if show is explicitly false or message is empty
-  if (show === false || !message) return null;
+  // Hide if show/isOpen is explicitly false or message is empty
+  if (isVisible === false || !message) return null;
 
   const handleClose = (e) => {
     e.preventDefault();

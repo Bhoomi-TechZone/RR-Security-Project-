@@ -63,6 +63,101 @@
   margin: 0;
 }
 
+.headerRefreshBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  background-color: #0d9488;
+  border: none;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #ffffff;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.08));
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.headerRefreshBtn:hover:not(:disabled) {
+  background-color: #0f766e;
+  box-shadow: var(--shadow-md, 0 4px 10px rgba(13, 148, 136, 0.25));
+}
+
+.headerRefreshBtn:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+/* Section Tabs (matching Uniform & Asset Management) */
+.subTabs {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.subTab,
+.subTabActive {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 18px;
+  border-radius: var(--radius-sm, 8px);
+  font-size: var(--text-sm, 13.5px);
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: all 0.18s ease;
+}
+
+.subTab:hover {
+  filter: brightness(0.95);
+}
+
+.subTabActive {
+  box-shadow: 0 6px 14px rgba(15, 23, 42, 0.24);
+  transform: translateY(-2px);
+}
+
+.subTabActive::after {
+  content: '';
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  bottom: -7px;
+  height: 3.5px;
+  border-radius: 999px;
+  background: inherit;
+}
+
+.tabRed {
+  background: #c04848;
+  color: #ffffff;
+  border-color: #c04848;
+}
+
+.tabSlate {
+  background: #7b8490;
+  color: #ffffff;
+  border-color: #7b8490;
+}
+
+.tabPeach {
+  background: #f3c995;
+  color: #1e293b;
+  border-color: #f3c995;
+}
+
+.tabRose {
+  background: #ea5278;
+  color: #ffffff;
+  border-color: #ea5278;
+}
+
 /* Tabs Scroller Container */
 .tabsContainer {
   position: relative;

@@ -267,7 +267,11 @@ function AdminHeader({ onToggleSidebar, onLogout }) {
     if (path.startsWith('/admin/notifications')) {
       return location.search.includes('tab=announcements') ? 'Workforce / HR Management / Announcements' : 'Settings / Notifications';
     }
-    if (path.startsWith('/admin/roles-permissions')) return 'System / Role & Permissions';
+    if (path.startsWith('/admin/roles-permissions')) {
+      if (location.search.includes('tab=users')) return 'System / Role & Permissions / Assigned Users';
+      if (location.search.includes('tab=permissions') || location.search.includes('tab=matrix')) return 'System / Role & Permissions / Permission Matrix';
+      return 'System / Role & Permissions / Role & Access';
+    }
     if (path.startsWith('/admin/users')) return 'System / User Management';
     if (path.startsWith('/admin/masters')) return 'System / Masters';
     if (path.startsWith('/admin/payroll')) {
@@ -313,6 +317,18 @@ function AdminHeader({ onToggleSidebar, onLogout }) {
       }
       if (location.search.includes('tab=returns')) return `${base} / Return History`;
       return base;
+    }
+    if (path.startsWith('/admin/preferences') || path.startsWith('/admin/settings/preferences')) {
+      if (location.search.includes('tab=email')) return 'Settings / Preferences / Email Settings';
+      if (location.search.includes('tab=notifications')) return 'Settings / Preferences / Notification Settings';
+      if (location.search.includes('tab=approvals')) return 'Settings / Preferences / Approval Settings';
+      return 'Settings / Preferences / Employee Portal';
+    }
+    if (path.startsWith('/admin/document-compliance') || path.startsWith('/admin/settings/document-compliance')) {
+      if (location.search.includes('tab=verification-rules')) return 'Settings / Policies / Verification Rules';
+      if (location.search.includes('tab=expiry-alert')) return 'Settings / Policies / Expiry Alert';
+      if (location.search.includes('tab=police-verification')) return 'Settings / Policies / Police Verification';
+      return 'Settings / Policies';
     }
     if (path.startsWith('/admin/reports')) return 'Management / Reports';
     if (path.startsWith('/admin/daily-punches')) return 'Workforce / Daily Punches';
