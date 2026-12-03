@@ -1,10 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { UserPlus, Loader2, UserCog } from 'lucide-react';
 import styles from './AdminUserManagement.module.css';
 
 import AdminLayout from '../../components/layout/AdminLayout';
-import UserSummaryCards from '../../components/users/UserSummaryCards';
 import UsersTable from '../../components/users/UsersTable';
 import UserFormModal from '../../components/users/UserFormModal';
 import UserDetailsDrawer from '../../components/users/UserDetailsDrawer';
@@ -21,6 +20,8 @@ const API_BASE_URL = import.meta.env.VITE_API_URL;
 
 function AdminUserManagement() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const isUserPanel = location.pathname.startsWith('/user');
   const { activeCompany } = useCompany();
   const currentCompanyId = activeCompany?.companyId || activeCompany?.id;
 
@@ -348,7 +349,7 @@ function AdminUserManagement() {
   };
 
   const handleNavigateToRoles = () => {
-    navigate('/admin/roles-permissions');
+    navigate(isUserPanel ? '/user/roles-permissions' : '/admin/roles-permissions');
   };
 
   return (
@@ -356,8 +357,8 @@ function AdminUserManagement() {
       <div className={styles.page}>
         <div className={styles.container}>
           {/* Breadcrumb nav header */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '16px', fontSize: '13px', color: 'var(--text-muted, #64748b)' }}>
-            <span onClick={() => navigate('/admin/dashboard')} style={{ cursor: 'pointer' }}>Dashboard</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: 'var(--text-muted, #64748b)' }}>
+            <span onClick={() => navigate(isUserPanel ? '/user/dashboard' : '/admin/dashboard')} style={{ cursor: 'pointer' }}>Dashboard</span>
             <span>/</span>
             <span
               onClick={() => handleCardFilterClick('all')}
@@ -409,14 +410,6 @@ function AdminUserManagement() {
               </button>
             </div>
           </header>
-
-          {/* Summary Metrics Cards */}
-          <UserSummaryCards
-            users={users}
-            roles={roles}
-            activeFilter={cardFilter}
-            onCardClick={handleCardFilterClick}
-          />
 
           {/* Main Users Table Section */}
           <section className={styles.tableSection}>
@@ -481,10 +474,10 @@ function AdminUserManagement() {
 
         {/* Toast Alerts */}
         <Toast
-          isOpen={toast.show}
+          show={toast.show}
           message={toast.message}
           type={toast.type}
-          onClose={() => setToast(prev => ({ ...prev, show: false }))}
+          onClose={() => setToast(prev => ({ ...prev, show: false, message: '' }))}
         />
       </div>
     </AdminLayout>

@@ -279,7 +279,7 @@ export const PERMISSION_MODULES = [
   },
   {
     key: 'docs_compliance',
-    name: 'Docs & Compliance',
+    name: 'Policies',
     category: 'Settings',
     description: 'Document masters, verification rules, expiry alerts, police verification compliance, and tracking',
     actions: [

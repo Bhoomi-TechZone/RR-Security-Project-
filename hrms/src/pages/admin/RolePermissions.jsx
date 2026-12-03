@@ -532,13 +532,14 @@ function RolePermissions() {
     }
   };
 
+  const isUserPanel = location.pathname.startsWith('/user');
   return (
     <AdminLayout>
       <div className={styles.container}>
         {/* Breadcrumb Bar */}
         <div className={styles.topBar}>
           <div className={styles.breadcrumb}>
-            <span onClick={() => navigate('/admin/dashboard')} style={{ cursor: 'pointer' }}>
+            <span onClick={() => navigate(isUserPanel ? '/user/dashboard' : '/admin/dashboard')} style={{ cursor: 'pointer' }}>
               Dashboard
             </span>
             <span className={styles.crumbDivider}>/</span>
@@ -552,159 +553,132 @@ function RolePermissions() {
             >
               Role & Permissions
             </span>
-            {viewMode === 'permissions' && (
+            {viewMode === 'permissions' ? (
               <>
                 <span className={styles.crumbDivider}>/</span>
                 <span className={styles.currentCrumb}>Permission Matrix</span>
               </>
-            )}
-            {viewMode !== 'permissions' && activeTab === 'users' && (
+            ) : activeTab === 'users' ? (
               <>
                 <span className={styles.crumbDivider}>/</span>
                 <span className={styles.currentCrumb}>Assigned Users</span>
               </>
+            ) : (
+              <>
+                <span className={styles.crumbDivider}>/</span>
+                <span className={styles.currentCrumb}>Role & Access</span>
+              </>
             )}
           </div>
-
-          {viewMode === 'permissions' && (
-            <button
-              onClick={handleBackToRoles}
-              className={styles.backBtn}
-            >
-              <RotateCcw size={16} />
-              <span>Back to Roles</span>
-            </button>
-          )}
         </div>
 
-        {/* Dynamic View: Roles View or Permission Matrix */}
-        {viewMode === 'permissions' ? (
-          <div className={styles.matrixWrapper}>
-            <PermissionMatrix
-              role={selectedRoleForPermissions || roles[0]}
-              roles={roles}
-              initialSelectedRoleId={selectedRoleForPermissions ? (selectedRoleForPermissions.id || selectedRoleForPermissions.roleId) : roles[0]?.id}
-              onSavePermissions={handleSavePermissions}
-              onBack={handleBackToRoles}
-            />
-          </div>
-        ) : (
-          <div className={styles.rolesMainView}>
-            {/* Page Header */}
-            <header className={styles.header}>
-              <div className={styles.headerTitleArea}>
-                <div className={styles.headerBadge}>Access Control</div>
-                <h1 className={styles.title}>
-                  <ShieldCheck size={18} />
-                  <span>Role & Permissions</span>
-                </h1>
-                <p className={styles.description}>
-                  Configure system roles, fine-grained module permissions and user assignments for{' '}
-                  <strong>{activeCompany?.name || 'RR Security'}</strong>.
-                </p>
-              </div>
+        <div className={styles.rolesMainView}>
+          {/* Page Header */}
+          <header className={styles.header}>
+            <div className={styles.headerTitleArea}>
+              <h1 className={styles.title}>
+                <ShieldCheck size={18} />
+                <span>Role & Permissions</span>
+              </h1>
+              <p className={styles.description}>
+                Configure system roles, fine-grained module permissions and user assignments for{' '}
+                <strong>{activeCompany?.name || 'RR Security'}</strong>.
+              </p>
+            </div>
 
-              <div className={styles.headerActions}>
+            <div className={styles.headerActions}>
+              {viewMode !== 'permissions' && activeTab === 'users' ? (
                 <button
-                  onClick={() => handleOpenMatrix(roles[0])}
-                  className={styles.matrixBtn}
+                  onClick={() => handleOpenAssignUserModal(null)}
+                  className={styles.createBtn}
                 >
-                  <KeyRound size={16} />
-                  <span>Permission Matrix</span>
+                  <Plus size={15} />
+                  <span>Assign User</span>
                 </button>
-
+              ) : (
                 <button
                   onClick={handleOpenCreateRole}
                   className={styles.createBtn}
                 >
-                  <Plus size={16} />
+                  <Plus size={15} />
                   <span>Add New Role</span>
                 </button>
-              </div>
-            </header>
+              )}
+            </div>
+          </header>
 
-            {/* Role Summary Statistics Cards */}
-            <RoleSummaryCards
+          {/* Colorful Section Tabs */}
+          <div className={styles.subTabs}>
+            <button
+              type="button"
+              className={`${viewMode !== 'permissions' && activeTab === 'roles' ? styles.subTabActive : styles.subTab} ${styles.tabRed}`}
+              onClick={() => {
+                setViewMode('roles');
+                handleTabChange('roles');
+              }}
+            >
+              <Shield size={16} />
+              <span>Role & Access</span>
+            </button>
+            <button
+              type="button"
+              className={`${viewMode !== 'permissions' && activeTab === 'users' ? styles.subTabActive : styles.subTab} ${styles.tabSlate}`}
+              onClick={() => {
+                setViewMode('roles');
+                handleTabChange('users');
+              }}
+            >
+              <Users size={16} />
+              <span>Assigned Users</span>
+            </button>
+            <button
+              type="button"
+              className={`${viewMode === 'permissions' ? styles.subTabActive : styles.subTab} ${styles.tabPeach}`}
+              onClick={() => handleOpenMatrix(selectedRoleForPermissions || roles[0])}
+            >
+              <KeyRound size={16} />
+              <span>Permission Matrix</span>
+            </button>
+          </div>
+
+          {/* Main Content: Roles Table, Assigned Users Table, or Permission Matrix */}
+          {viewMode === 'permissions' ? (
+            <div className={styles.matrixWrapper}>
+              <PermissionMatrix
+                role={selectedRoleForPermissions || roles[0]}
+                roles={roles}
+                initialSelectedRoleId={selectedRoleForPermissions ? (selectedRoleForPermissions.id || selectedRoleForPermissions.roleId) : roles[0]?.id}
+                onSavePermissions={handleSavePermissions}
+                onBack={handleBackToRoles}
+              />
+            </div>
+          ) : activeTab === 'roles' ? (
+            <RolesTable
               roles={roles}
               users={users}
-              activeFilter={cardFilter}
-              onCardClick={handleCardFilterClick}
+              isLoading={loading}
+              onViewRole={handleViewRole}
+              onEditPermissions={handleEditPermissions}
+              onEditRoleInfo={handleOpenEditRoleInfo}
+              onDuplicateRole={handleOpenDuplicateRole}
+              onViewUsers={() => handleTabChange('users')}
+              onToggleStatus={handleToggleRoleStatus}
+              onDeleteRole={handleDeleteRole}
+              onAssignUsers={handleOpenAssignUserModal}
+              onOpenCreateRole={handleOpenCreateRole}
             />
-
-            {/* Navigation Tabs (Roles List vs User Assignments) */}
-            <div className={styles.tabsRow}>
-              <div className={styles.tabsGroup}>
-                {activeTab === 'roles' ? (
-                  <button
-                    className={`${styles.tabBtn} ${styles.activeTab}`}
-                    style={{ cursor: 'default' }}
-                  >
-                    <Shield size={16} />
-                    <span>Configured Roles</span>
-                    <span className={styles.tabBadge}>{roles.length}</span>
-                  </button>
-                ) : (
-                  <button
-                    className={`${styles.tabBtn} ${styles.activeTab}`}
-                    style={{ cursor: 'default' }}
-                  >
-                    <Users size={16} />
-                    <span>Assigned Users</span>
-                    <span className={styles.tabBadge}>{users.length}</span>
-                  </button>
-                )}
-              </div>
-
-              <div className={styles.tabsActionWrap}>
-                {activeTab === 'roles' ? (
-                  <button
-                    onClick={handleOpenCreateRole}
-                    className={styles.secondaryActionBtn}
-                  >
-                    <Plus size={14} />
-                    <span>Create Custom Role</span>
-                  </button>
-                ) : (
-                  <button
-                    onClick={() => handleOpenAssignUserModal(null)}
-                    className={styles.secondaryActionBtn}
-                  >
-                    <Plus size={14} />
-                    <span>Assign User to Role</span>
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Main Content: Roles Table vs Assigned Users Table */}
-            {activeTab === 'roles' ? (
-              <RolesTable
-                roles={roles}
-                users={users}
-                isLoading={loading}
-                onViewRole={handleViewRole}
-                onEditPermissions={handleEditPermissions}
-                onEditRoleInfo={handleOpenEditRoleInfo}
-                onDuplicateRole={handleOpenDuplicateRole}
-                onViewUsers={() => handleTabChange('users')}
-                onToggleStatus={handleToggleRoleStatus}
-                onDeleteRole={handleDeleteRole}
-                onAssignUsers={handleOpenAssignUserModal}
-                onOpenCreateRole={handleOpenCreateRole}
-              />
-            ) : (
-              <AssignedUsersTable
-                users={users}
-                roles={roles}
-                isLoading={loading}
-                onAssignUser={() => handleOpenAssignUserModal(null)}
-                onChangeRole={handleOpenChangeUserRoleModal}
-                onToggleStatus={handleToggleUserStatus}
-                onRemoveUser={handleRemoveUserFromRole}
-              />
-            )}
-          </div>
-        )}
+          ) : (
+            <AssignedUsersTable
+              users={users}
+              roles={roles}
+              isLoading={loading}
+              onAssignUser={() => handleOpenAssignUserModal(null)}
+              onChangeRole={handleOpenChangeUserRoleModal}
+              onToggleStatus={handleToggleUserStatus}
+              onRemoveUser={handleRemoveUserFromRole}
+            />
+          )}
+        </div>
 
         {/* Modals & Drawers */}
         <RoleFormModal

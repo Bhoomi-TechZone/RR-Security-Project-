@@ -321,23 +321,17 @@ const USER_NAV_GROUPS = [
         icon: Settings2, 
         moduleKey: 'masters'
       },
-      { 
-        path: '/user/roles-permissions', 
-        name: 'Role & Permissions', 
-        icon: ShieldCheck, 
-        moduleKey: 'roles_permissions',
-        hasDropdown: true,
-        subItems: [
-          { path: '/user/roles-permissions', name: 'Configured Roles' },
-          { path: '/user/roles-permissions?tab=users', name: 'Assigned Users' },
-          { path: '/user/roles-permissions?tab=permissions', name: 'Permission Matrix' },
-        ]
+      {
+        path: '/user/roles-permissions',
+        name: 'Role & Permissions',
+        icon: ShieldCheck,
+        moduleKey: 'roles_permissions'
       },
       { path: '/user/users', name: 'User Management', icon: UserCog, moduleKey: 'user_management' },
       { path: '/user/preferences', name: 'Preferences', icon: SlidersHorizontal, moduleKey: 'preferences' },
       { path: '/user/notifications?tab=notifications', name: 'Notifications', icon: Bell, moduleKey: 'notifications' },
       { path: '/user/templates', name: 'Templates', icon: FileText, moduleKey: 'templates' },
-      { path: '/user/document-compliance', name: 'Docs & Compliance', icon: FileCheck, moduleKey: 'docs_compliance' }
+      { path: '/user/document-compliance', name: 'Policies', icon: FileCheck, moduleKey: 'docs_compliance' }
     ]
   }
 ];

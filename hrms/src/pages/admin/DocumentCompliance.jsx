@@ -19,32 +19,28 @@ import complianceService from '../../services/complianceService';
 
 const TABS = [
   {
-    id: 'overview',
-    label: 'Overview',
-    title: 'Document & Compliance',
-    subtitle: 'Workforce credential tracking, verification rules, statutory PSARA police compliance, and automated expiry alert management.',
-    icon: SlidersHorizontal
-  },
-  {
     id: 'verification-rules',
     label: 'Verification Rules',
-    title: 'Verification Rules',
+    title: 'Policies',
     subtitle: 'Configure mandatory document verification methods, verifier roles, and compliance checks.',
-    icon: ShieldCheck
+    icon: ShieldCheck,
+    colorClass: 'tabRed'
   },
   {
     id: 'expiry-alert',
-    label: 'Expiry Alert & License Tracker',
+    label: 'Expiry Alert',
     title: 'Expiry Alert & License Tracker',
     subtitle: 'Monitor expiring guard licenses, IDs, and automated renewal alert thresholds.',
-    icon: Bell
+    icon: Bell,
+    colorClass: 'tabSlate'
   },
   {
     id: 'police-verification',
     label: 'Police Verification',
     title: 'Police Verification',
     subtitle: 'Track PSARA police verification dispatches, clearances, and pending background checks.',
-    icon: ShieldAlert
+    icon: ShieldAlert,
+    colorClass: 'tabPeach'
   }
 ];
 
@@ -91,23 +87,27 @@ function DocumentCompliance() {
   const { activeCompany } = useCompany();
   const companyId = activeCompany?._id || activeCompany?.companyId || 'RRS8392014SEC';
 
-  // Active Tab from query param or default 'overview'
-  const initialTab = searchParams.get('tab') || 'overview';
-  const [activeTab, setActiveTab] = useState(initialTab === 'document-master' ? 'overview' : initialTab);
+  // Active Tab from query param or default 'verification-rules'
+  const initialTab = searchParams.get('tab') || 'verification-rules';
+  const [activeTab, setActiveTab] = useState(
+    TABS.some((t) => t.id === initialTab) ? initialTab : 'verification-rules'
+  );
 
   // Sync tab with URL
   useEffect(() => {
     const tabParam = searchParams.get('tab');
-    if (tabParam === 'document-master') {
-      handleTabChange('overview');
-    } else if (tabParam && TABS.some(t => t.id === tabParam)) {
+    if (tabParam === 'document-master' || tabParam === 'overview') {
+      handleTabChange('verification-rules');
+    } else if (tabParam && TABS.some((t) => t.id === tabParam)) {
       setActiveTab(tabParam);
+    } else if (!tabParam) {
+      setActiveTab('verification-rules');
     }
   }, [searchParams]);
 
   const handleTabChange = (newTab) => {
     setActiveTab(newTab);
-    setSearchParams(newTab === 'overview' ? {} : { tab: newTab }, { state: location.state });
+    setSearchParams(newTab === 'verification-rules' ? {} : { tab: newTab }, { state: location.state });
   };
 
   // --- LOADING & ERROR STATES ---
@@ -600,19 +600,19 @@ function DocumentCompliance() {
             <nav className={styles.breadcrumb} aria-label="Breadcrumb">
               <span 
                 className={styles.breadcrumbLink}
-                onClick={() => navigate('/admin/dashboard')}
+                onClick={() => navigate(location.pathname.startsWith('/user') ? '/user/dashboard' : '/admin/dashboard')}
               >
                 Dashboard
               </span>
               <span>/</span>
               <span 
                 className={styles.breadcrumbLink}
-                onClick={() => handleTabChange('overview')}
-                style={{ cursor: activeTab !== 'overview' ? 'pointer' : 'default', color: activeTab !== 'overview' ? 'var(--primary-color, #2563eb)' : 'inherit', fontWeight: activeTab !== 'overview' ? 500 : 600 }}
+                onClick={() => handleTabChange('verification-rules')}
+                style={{ cursor: activeTab !== 'verification-rules' ? 'pointer' : 'default', color: activeTab !== 'verification-rules' ? 'var(--primary-color, #2563eb)' : 'inherit', fontWeight: activeTab !== 'verification-rules' ? 500 : 600 }}
               >
-                Document &amp; Compliance
+                Policies
               </span>
-              {activeTab !== 'overview' && (
+              {activeTab !== 'verification-rules' && (
                 <>
                   <span>/</span>
                   <span style={{ color: 'var(--text-primary, #0f172a)', fontWeight: 600 }}>
@@ -639,7 +639,7 @@ function DocumentCompliance() {
           <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
             <button 
               type="button" 
-              className={styles.btnSecondary}
+              className={styles.headerRefreshBtn}
               onClick={refreshTracker}
               disabled={isRefreshingTracker}
               title="Refresh live workforce records"
@@ -650,118 +650,28 @@ function DocumentCompliance() {
           </div>
         </header>
 
+        {/* Section Tabs inside Policies */}
+        <div className={styles.subTabs}>
+          {TABS.map((t) => {
+            const TabIcon = t.icon;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                className={`${activeTab === t.id ? styles.subTabActive : styles.subTab} ${styles[t.colorClass]}`}
+                onClick={() => handleTabChange(t.id)}
+              >
+                <TabIcon size={16} />
+                <span>{t.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
         {/* TAB CONTENTS */}
         <div className={styles.tabContent}>
 
-          {/* 1. OVERVIEW LANDING TAB */}
-          {activeTab === 'overview' && (
-            <div className={styles.overviewGrid}>
-              
-              {/* Card 1: Verification Rules */}
-              <div className={styles.overviewCard}>
-                <div>
-                  <div className={styles.overviewCardHeader}>
-                    <h3 className={styles.overviewCardTitle}>Verification Rules</h3>
-                    <StatusBadge status="Active" />
-                  </div>
-                  <p className={styles.overviewCardDesc}>
-                    Configure document verification workflows, verifier assignments (HR / Admin / Manager), and pre-activation clearance.
-                  </p>
-                </div>
-                <div className={styles.cardMetaSummary}>
-                  <div className={styles.metaSummaryRow}>
-                    <span className={styles.metaLabel}>Active Verification Rules:</span>
-                    <span className={styles.metaValue}>{verificationRules.length} Active Rules</span>
-                  </div>
-                  <div className={styles.metaSummaryRow}>
-                    <span className={styles.metaLabel}>Pre-Activation Required:</span>
-                    <span className={styles.metaValue}>{verificationRules.filter(r => r.requireBeforeActivation).length} Critical Mandates</span>
-                  </div>
-                </div>
-                <div className={styles.overviewCardFooter}>
-                  <button 
-                    type="button" 
-                    className={styles.btnOutlinePrimary}
-                    onClick={() => handleTabChange('verification-rules')}
-                  >
-                    <span>Configure Rules</span>
-                    <ArrowRight size={14} />
-                  </button>
-                </div>
-              </div>
-
-              {/* Card 2: Expiry Alert & License Tracker */}
-              <div className={styles.overviewCard}>
-                <div>
-                  <div className={styles.overviewCardHeader}>
-                    <h3 className={styles.overviewCardTitle}>Workforce Expiry Tracker</h3>
-                    <StatusBadge status={expiryConfig.enabled ? 'Active' : 'Inactive'} />
-                  </div>
-                  <p className={styles.overviewCardDesc}>
-                    Automated tracking and validity monitoring of Arms/Gun Licenses, Driving Licenses, and Police Certificates added during employee onboarding.
-                  </p>
-                </div>
-                <div className={styles.cardMetaSummary}>
-                  <div className={styles.metaSummaryRow}>
-                    <span className={styles.metaLabel}>Total Tracked Licenses:</span>
-                    <span className={styles.metaValue}>{trackerSummary.totalTracked} Workforce Licenses</span>
-                  </div>
-                  <div className={styles.metaSummaryRow}>
-                    <span className={styles.metaLabel}>Expired / Critical Alerts:</span>
-                    <span className={styles.metaValue} style={{ color: trackerSummary.activeAlertsTotal > 0 ? '#b91c1c' : '#15803d', fontWeight: 700 }}>
-                      {trackerSummary.activeAlertsTotal} Pending Actions
-                    </span>
-                  </div>
-                </div>
-                <div className={styles.overviewCardFooter}>
-                  <button 
-                    type="button" 
-                    className={styles.btnOutlinePrimary}
-                    onClick={() => handleTabChange('expiry-alert')}
-                  >
-                    <span>View License Tracker</span>
-                    <ArrowRight size={14} />
-                  </button>
-                </div>
-              </div>
-
-              {/* Card 3: Police Verification */}
-              <div className={styles.overviewCard}>
-                <div>
-                  <div className={styles.overviewCardHeader}>
-                    <h3 className={styles.overviewCardTitle}>Police Verification &amp; PSARA</h3>
-                    <StatusBadge status={policeConfig.enabled ? 'Active' : 'Inactive'} />
-                  </div>
-                  <p className={styles.overviewCardDesc}>
-                    PSARA compliance governance, statutory background check tracking, 5-stage verification flow &amp; required dossier rules.
-                  </p>
-                </div>
-                <div className={styles.cardMetaSummary}>
-                  <div className={styles.metaSummaryRow}>
-                    <span className={styles.metaLabel}>Applicable For:</span>
-                    <span className={styles.metaValue}>{policeConfig.mandatoryFor}</span>
-                  </div>
-                  <div className={styles.metaSummaryRow}>
-                    <span className={styles.metaLabel}>Validity Cycle:</span>
-                    <span className={styles.metaValue}>{policeConfig.validityPeriodYears} Year (Annual Re-verification)</span>
-                  </div>
-                </div>
-                <div className={styles.overviewCardFooter}>
-                  <button 
-                    type="button" 
-                    className={styles.btnOutlinePrimary}
-                    onClick={() => handleTabChange('police-verification')}
-                  >
-                    <span>Configure Police Rules</span>
-                    <ArrowRight size={14} />
-                  </button>
-                </div>
-              </div>
-
-            </div>
-          )}
-
-          {/* 2. VERIFICATION RULES TAB */}
+          {/* 1. VERIFICATION RULES TAB */}
           {activeTab === 'verification-rules' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               

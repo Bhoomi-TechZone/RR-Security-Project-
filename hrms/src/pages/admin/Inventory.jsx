@@ -1575,6 +1575,47 @@ export default function Inventory() {
                 </button>
               )
             )}
+            {tab === 'issued' && (
+              inventoryType === 'uniform' ? (
+                <button
+                  type="button"
+                  className={styles.primaryButton}
+                  onClick={() => {
+                    setIssueType('uniform');
+                    const firstUniform = currentBaseItems.find((i) => (i.availableQuantity || 0) > 0) || currentBaseItems[0] || items[0];
+                    setIssueTargetItem(firstUniform);
+                    setIssueModalOpen(true);
+                  }}
+                >
+                  <Shirt size={16} /> Issue Uniform
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className={styles.primaryButton}
+                  onClick={() => {
+                    setIssueType('asset');
+                    const firstAsset = currentBaseItems.find((i) => (i.availableQuantity || 0) > 0) || currentBaseItems[0] || items[0];
+                    setIssueTargetItem(firstAsset);
+                    setIssueModalOpen(true);
+                  }}
+                >
+                  <Shield size={16} /> Issue Asset
+                </button>
+              )
+            )}
+            {tab === 'returns' && (
+              <button
+                type="button"
+                className={styles.primaryButton}
+                onClick={() => {
+                  setReturnTargetIssue(null);
+                  setReturnModalOpen(true);
+                }}
+              >
+                <RotateCcw size={16} /> Receive Return IN
+              </button>
+            )}
           </div>
         </header>
 
@@ -1660,49 +1701,6 @@ export default function Inventory() {
                       ? 'Complete chronological ledger of all inward, outward, and adjustment movements.'
                       : 'Mandatory asset verification and clearance certificate sign-off for exiting personnel.'}
             </p>
-          </div>
-          <div className={styles.introActions}>
-            {tab === 'issued' && (
-              inventoryType === 'uniform' ? (
-                <button
-                  type="button"
-                  className={styles.primaryButton}
-                  onClick={() => {
-                    setIssueType('uniform');
-                    const firstUniform = currentBaseItems.find((i) => (i.availableQuantity || 0) > 0) || currentBaseItems[0] || items[0];
-                    setIssueTargetItem(firstUniform);
-                    setIssueModalOpen(true);
-                  }}
-                >
-                  <Shirt size={16} /> Issue Uniform
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className={styles.primaryButton}
-                  onClick={() => {
-                    setIssueType('asset');
-                    const firstAsset = currentBaseItems.find((i) => (i.availableQuantity || 0) > 0) || currentBaseItems[0] || items[0];
-                    setIssueTargetItem(firstAsset);
-                    setIssueModalOpen(true);
-                  }}
-                >
-                  <Shield size={16} /> Issue Asset
-                </button>
-              )
-            )}
-            {tab === 'returns' && (
-              <button
-                type="button"
-                className={styles.primaryButton}
-                onClick={() => {
-                  setReturnTargetIssue(null);
-                  setReturnModalOpen(true);
-                }}
-              >
-                <RotateCcw size={16} /> Receive Return IN
-              </button>
-            )}
           </div>
         </section>
         )}

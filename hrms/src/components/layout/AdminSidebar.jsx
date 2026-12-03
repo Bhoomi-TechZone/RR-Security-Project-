@@ -232,38 +232,19 @@ const NAV_GROUPS = [
         path: '/admin/roles-permissions',
         name: 'Role & Permissions',
         icon: ShieldCheck,
-        moduleKey: 'roles_permissions',
-        hasDropdown: true,
-        subItems: [
-          { path: '/admin/roles-permissions', name: 'Configured Roles' },
-          { path: '/admin/roles-permissions?tab=users', name: 'Assigned Users' },
-          { path: '/admin/roles-permissions?tab=permissions', name: 'Permission Matrix' },
-        ]
+        moduleKey: 'roles_permissions'
       },
       {
         path: '/admin/users',
         name: 'User Management',
         icon: UserCog,
-        moduleKey: 'user_management',
-        hasDropdown: true,
-        subItems: [
-          { path: '/admin/users', name: 'All Users' },
-          { path: '/admin/roles-permissions', name: 'Roles & Access' },
-        ]
+        moduleKey: 'user_management'
       },
       {
         path: '/admin/preferences',
         name: 'Preferences',
         icon: SlidersHorizontal,
-        moduleKey: 'preferences',
-        hasDropdown: true,
-        subItems: [
-          { path: '/admin/preferences', name: 'Overview' },
-          { path: '/admin/preferences?tab=employee-portal', name: 'Employee Portal' },
-          { path: '/admin/preferences?tab=email', name: 'Email Settings' },
-          { path: '/admin/preferences?tab=notifications', name: 'Notification Settings' },
-          { path: '/admin/preferences?tab=approvals', name: 'Approval Settings' },
-        ]
+        moduleKey: 'preferences'
       },
       {
         path: '/admin/notifications?tab=notifications',
@@ -273,16 +254,9 @@ const NAV_GROUPS = [
       },
       {
         path: '/admin/document-compliance',
-        name: 'Docs & Compliance',
+        name: 'Policies',
         icon: FileCheck,
-        moduleKey: 'docs_compliance',
-        hasDropdown: true,
-        subItems: [
-          { path: '/admin/document-compliance', name: 'Overview' },
-          { path: '/admin/document-compliance?tab=verification-rules', name: 'Verification Rules' },
-          { path: '/admin/document-compliance?tab=expiry-alert', name: 'Expiry Alert' },
-          { path: '/admin/document-compliance?tab=police-verification', name: 'Police Verification' },
-        ]
+        moduleKey: 'docs_compliance'
       },
     ]
   }

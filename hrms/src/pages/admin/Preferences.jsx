@@ -26,39 +26,36 @@ import {
 
 const TABS = [
   {
-    id: 'overview',
-    label: 'Overview',
-    title: 'Preferences',
-    subtitle: 'Configure employee portal access, notifications, email and approval workflows.',
-    icon: SlidersHorizontal
-  },
-  {
     id: 'employee-portal',
     label: 'Employee Portal',
-    title: 'Employee Portal Settings',
+    title: 'Preferences',
     subtitle: 'Control self-service portal modules, visibility, and employee access permissions.',
-    icon: UserCheck
+    icon: UserCheck,
+    colorClass: 'tabRed'
   },
   {
     id: 'email',
     label: 'Email Settings',
     title: 'Email Settings',
     subtitle: 'Configure SMTP server, sender identity, and automated email delivery preferences.',
-    icon: Mail
+    icon: Mail,
+    colorClass: 'tabSlate'
   },
   {
     id: 'notifications',
     label: 'Notification Settings',
     title: 'Notification Settings',
     subtitle: 'Manage system alerts, in-app notifications, and event triggers across modules.',
-    icon: Bell
+    icon: Bell,
+    colorClass: 'tabPeach'
   },
   {
     id: 'approvals',
     label: 'Approval Settings',
     title: 'Approval Settings',
     subtitle: 'Define multi-level approval workflows and escalation rules for employee requests.',
-    icon: GitMerge
+    icon: GitMerge,
+    colorClass: 'tabRose'
   }
 ];
 
@@ -70,25 +67,29 @@ function Preferences() {
   const companyId = activeCompany?.companyId || activeCompany?.id || 'RRS8392014SEC';
   const isFromOrgSettings = location.state?.fromOrganisationSettings === true;
 
-  // Active Tab from query param or default 'overview'
-  const initialTab = searchParams.get('tab') || 'overview';
-  const [activeTab, setActiveTab] = useState(initialTab);
+  // Active Tab from query param or default 'employee-portal'
+  const initialTab = searchParams.get('tab') || 'employee-portal';
+  const [activeTab, setActiveTab] = useState(
+    TABS.some((t) => t.id === initialTab) ? initialTab : 'employee-portal'
+  );
   const [isLoadingPrefs, setIsLoadingPrefs] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
   // Sync tab with URL
   useEffect(() => {
     const tabParam = searchParams.get('tab');
-    if (tabParam && TABS.some(t => t.id === tabParam)) {
+    if (tabParam === 'overview') {
+      handleTabChange('employee-portal');
+    } else if (tabParam && TABS.some(t => t.id === tabParam)) {
       setActiveTab(tabParam);
     } else if (!tabParam) {
-      setActiveTab('overview');
+      setActiveTab('employee-portal');
     }
   }, [searchParams]);
 
   const handleTabChange = (newTab) => {
     setActiveTab(newTab);
-    setSearchParams(newTab === 'overview' ? {} : { tab: newTab }, { state: location.state });
+    setSearchParams(newTab === 'employee-portal' ? {} : { tab: newTab }, { state: location.state });
   };
 
   // 1. Employee Portal State
@@ -437,7 +438,7 @@ function Preferences() {
             <nav className={styles.breadcrumb} aria-label="Breadcrumb">
               <span 
                 className={styles.breadcrumbLink}
-                onClick={() => navigate('/admin/dashboard')}
+                onClick={() => navigate(location.pathname.startsWith('/user') ? '/user/dashboard' : '/admin/dashboard')}
                 style={{ cursor: 'pointer' }}
               >
                 Dashboard
@@ -445,12 +446,12 @@ function Preferences() {
               <span>/</span>
               <span 
                 className={styles.breadcrumbLink}
-                onClick={() => handleTabChange('overview')}
-                style={{ cursor: activeTab !== 'overview' ? 'pointer' : 'default', color: activeTab !== 'overview' ? 'var(--primary-color, #2563eb)' : 'inherit', fontWeight: activeTab !== 'overview' ? 500 : 600 }}
+                onClick={() => handleTabChange('employee-portal')}
+                style={{ cursor: activeTab !== 'employee-portal' ? 'pointer' : 'default', color: activeTab !== 'employee-portal' ? 'var(--primary-color, #2563eb)' : 'inherit', fontWeight: activeTab !== 'employee-portal' ? 500 : 600 }}
               >
                 Preferences
               </span>
-              {activeTab !== 'overview' && (
+              {activeTab !== 'employee-portal' && (
                 <>
                   <span>/</span>
                   <span style={{ color: 'var(--text-primary, #0f172a)', fontWeight: 600 }}>
@@ -475,173 +476,29 @@ function Preferences() {
           </div>
         </header>
 
+        {/* Section Tabs inside Preferences */}
+        <div className={styles.subTabs}>
+          {TABS.map((t) => {
+            const TabIcon = t.icon;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                className={`${activeTab === t.id ? styles.subTabActive : styles.subTab} ${styles[t.colorClass]}`}
+                onClick={() => handleTabChange(t.id)}
+              >
+                <TabIcon size={16} />
+                <span>{t.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
         {/* TAB CONTENTS */}
         <div className={styles.tabContent}>
-          
-          {/* 1. OVERVIEW LANDING TAB */}
-          {activeTab === 'overview' && (
-            <div className={styles.overviewGrid}>
-              
-              {/* Card 1: Employee Portal */}
-              <div className={styles.overviewCard}>
-                <div>
-                  <div className={styles.overviewCardHeader}>
-                    <h3 className={styles.overviewCardTitle}>Employee Portal</h3>
-                    <StatusBadge status={employeePortal.enabled ? 'Active' : 'Inactive'} />
-                  </div>
-                  <p className={styles.overviewCardDesc}>
-                    Control organisation-level self-service features for all active workforce members.
-                  </p>
-                </div>
-                <div className={styles.cardMetaSummary}>
-                  <div className={styles.metaSummaryRow}>
-                    <span className={styles.metaLabel}>Portal Access:</span>
-                    <span className={styles.metaValue}>{employeePortal.enabled ? 'Enabled' : 'Disabled'}</span>
-                  </div>
-                  <div className={styles.metaSummaryRow}>
-                    <span className={styles.metaLabel}>Active Features:</span>
-                    <span className={styles.metaValue}>
-                      {[
-                        employeePortal.allowDashboard,
-                        employeePortal.allowAttendance,
-                        employeePortal.allowLeaves !== undefined ? employeePortal.allowLeaves : (employeePortal.allowApplyLeave || employeePortal.allowLeaveBalance),
-                        employeePortal.allowSalarySlips,
-                        employeePortal.allowAdvancesLoans,
-                        employeePortal.allowProfile,
-                        employeePortal.allowNotifications
-                      ].filter(Boolean).length} / 7 Allowed
-                    </span>
-                  </div>
-                </div>
-                <div className={styles.overviewCardFooter}>
-                  <button 
-                    type="button" 
-                    className={styles.btnOutlinePrimary}
-                    onClick={() => handleTabChange('employee-portal')}
-                  >
-                    <span>Configure Portal</span>
-                    <ArrowRight size={14} />
-                  </button>
-                </div>
-              </div>
-
-              {/* Card 2: Email Settings */}
-              <div className={styles.overviewCard}>
-                <div>
-                  <div className={styles.overviewCardHeader}>
-                    <h3 className={styles.overviewCardTitle}>Email Settings</h3>
-                    <StatusBadge status={emailConfig.enabled ? 'Active' : 'Inactive'} />
-                  </div>
-                  <p className={styles.overviewCardDesc}>
-                    Configure SMTP mail server credentials, encryption protocol and sender identities.
-                  </p>
-                </div>
-                <div className={styles.cardMetaSummary}>
-                  <div className={styles.metaSummaryRow}>
-                    <span className={styles.metaLabel}>SMTP Server:</span>
-                    <span className={styles.metaValue}>{emailConfig.smtpHost}:{emailConfig.smtpPort}</span>
-                  </div>
-                  <div className={styles.metaSummaryRow}>
-                    <span className={styles.metaLabel}>Encryption:</span>
-                    <span className={styles.metaValue}>{emailConfig.encryption}</span>
-                  </div>
-                </div>
-                <div className={styles.overviewCardFooter}>
-                  <button 
-                    type="button" 
-                    className={styles.btnOutlinePrimary}
-                    onClick={() => handleTabChange('email')}
-                  >
-                    <span>Configure SMTP</span>
-                    <ArrowRight size={14} />
-                  </button>
-                </div>
-              </div>
-
-              {/* Card 4: Notification Settings */}
-              <div className={styles.overviewCard}>
-                <div>
-                  <div className={styles.overviewCardHeader}>
-                    <h3 className={styles.overviewCardTitle}>Notification Settings</h3>
-                    <StatusBadge status="Active" />
-                  </div>
-                  <p className={styles.overviewCardDesc}>
-                    Manage automated event notifications across in-app activity bell and email dispatch.
-                  </p>
-                </div>
-                <div className={styles.cardMetaSummary}>
-                  <div className={styles.metaSummaryRow}>
-                    <span className={styles.metaLabel}>Active Channels:</span>
-                    <span className={styles.metaValue}>
-                      {notificationConfig?.channels?.email ? 'Email' : 'None'}
-                    </span>
-                  </div>
-                  <div className={styles.metaSummaryRow}>
-                    <span className={styles.metaLabel}>Configured Events:</span>
-                    <span className={styles.metaValue}>{Object.keys(notificationConfig?.events || {}).length} Event Rules</span>
-                  </div>
-                </div>
-                <div className={styles.overviewCardFooter}>
-                  <button 
-                    type="button" 
-                    className={styles.btnOutlinePrimary}
-                    onClick={() => handleTabChange('notifications')}
-                  >
-                    <span>Configure Alerts</span>
-                    <ArrowRight size={14} />
-                  </button>
-                </div>
-              </div>
-
-              {/* Card 5: Approval Settings */}
-              <div className={styles.overviewCard}>
-                <div>
-                  <div className={styles.overviewCardHeader}>
-                    <h3 className={styles.overviewCardTitle}>Approval Settings</h3>
-                    <StatusBadge status="Active" />
-                  </div>
-                  <p className={styles.overviewCardDesc}>
-                    Define single & multi-level workflow escalation chains for leave, OT and reimbursements.
-                  </p>
-                </div>
-                <div className={styles.cardMetaSummary}>
-                  <div className={styles.metaSummaryRow}>
-                    <span className={styles.metaLabel}>Reimbursement Chain:</span>
-                    <span className={styles.metaValue}>{(approvalConfig?.reimbursement?.levels || []).map(l => l.role).join(' → ') || 'Not configured'}</span>
-                  </div>
-                  <div className={styles.metaSummaryRow}>
-                    <span className={styles.metaLabel}>Leave Workflow:</span>
-                    <span className={styles.metaValue}>{(approvalConfig?.leave?.levels || []).length} Tier Hierarchy</span>
-                  </div>
-                </div>
-                <div className={styles.overviewCardFooter}>
-                  <button 
-                    type="button" 
-                    className={styles.btnOutlinePrimary}
-                    onClick={() => handleTabChange('approvals')}
-                  >
-                    <span>Configure Workflows</span>
-                    <ArrowRight size={14} />
-                  </button>
-                </div>
-              </div>
-
-            </div>
-          )}
-
-          {/* 2. EMPLOYEE PORTAL CONFIGURATION TAB */}
+          {/* 1. EMPLOYEE PORTAL CONFIGURATION TAB */}
           {activeTab === 'employee-portal' && (
             <div className={styles.configCard}>
-              <div className={styles.cardHeader}>
-                <div className={styles.cardTitleWrap}>
-                  <h2 className={styles.cardTitle}>Employee Portal Configuration</h2>
-                  <p className={styles.cardSubtitle}>
-                    Enable or disable the employee self-service portal and specify available features for workforce members.
-                  </p>
-                </div>
-                <StatusBadge status={employeePortal.enabled ? 'Active' : 'Inactive'} />
-              </div>
-
               <div className={styles.cardBody}>
                 {/* Master Portal Switch */}
                 <div className={styles.toggleRow}>
@@ -651,14 +508,17 @@ function Preferences() {
                       Master toggle to permit staff logins into self-service dashboards and mobile panel.
                     </span>
                   </div>
-                  <label className={styles.switch}>
-                    <input 
-                      type="checkbox" 
-                      checked={employeePortal.enabled} 
-                      onChange={(e) => setEmployeePortal({ ...employeePortal, enabled: e.target.checked })} 
-                    />
-                    <span className={styles.slider}></span>
-                  </label>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                    <StatusBadge status={employeePortal.enabled ? 'Active' : 'Inactive'} />
+                    <label className={styles.switch}>
+                      <input 
+                        type="checkbox" 
+                        checked={employeePortal.enabled} 
+                        onChange={(e) => setEmployeePortal({ ...employeePortal, enabled: e.target.checked })} 
+                      />
+                      <span className={styles.slider}></span>
+                    </label>
+                  </div>
                 </div>
 
                 <h3 style={{ fontSize: '14px', fontWeight: 700, margin: '20px 0 12px', color: '#0f172a' }}>
@@ -826,16 +686,6 @@ function Preferences() {
           {/* 3. EMAIL SETTINGS TAB */}
           {activeTab === 'email' && (
             <div className={styles.configCard}>
-              <div className={styles.cardHeader}>
-                <div className={styles.cardTitleWrap}>
-                  <h2 className={styles.cardTitle}>Email & SMTP Configuration</h2>
-                  <p className={styles.cardSubtitle}>
-                    Configure mail server host, port, security encryption and outbound sender profile for system notifications.
-                  </p>
-                </div>
-                <StatusBadge status={emailConfig.enabled ? 'Active' : 'Inactive'} />
-              </div>
-
               <form onSubmit={saveEmailConfig}>
                 <div className={styles.cardBody}>
                   {/* Master Email Switch */}
@@ -846,14 +696,17 @@ function Preferences() {
                         Global switch to enable outgoing emails for payslips, leaves, approvals and alerts.
                       </span>
                     </div>
-                    <label className={styles.switch}>
-                      <input 
-                        type="checkbox" 
-                        checked={emailConfig.enabled} 
-                        onChange={(e) => setEmailConfig({ ...emailConfig, enabled: e.target.checked })} 
-                      />
-                      <span className={styles.slider}></span>
-                    </label>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                      <StatusBadge status={emailConfig.enabled ? 'Active' : 'Inactive'} />
+                      <label className={styles.switch}>
+                        <input 
+                          type="checkbox" 
+                          checked={emailConfig.enabled} 
+                          onChange={(e) => setEmailConfig({ ...emailConfig, enabled: e.target.checked })} 
+                        />
+                        <span className={styles.slider}></span>
+                      </label>
+                    </div>
                   </div>
 
                   <div className={styles.formGrid}>
@@ -1060,36 +913,26 @@ function Preferences() {
           {/* 5. NOTIFICATION SETTINGS TAB */}
           {activeTab === 'notifications' && (
             <div className={styles.configCard}>
-              <div className={styles.cardHeader}>
-                <div className={styles.cardTitleWrap}>
-                  <h2 className={styles.cardTitle}>Notification Settings</h2>
-                  <p className={styles.cardSubtitle}>
-                    Manage organisation-wide notification preferences across activity channels and functional event triggers.
-                  </p>
-                </div>
-                <StatusBadge status="Active" />
-              </div>
-
               <div className={styles.cardBody}>
                 {/* Global Channel Switches */}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '14px', marginBottom: '24px' }}>
                   <div className={styles.toggleRow} style={{ margin: 0, opacity: 0.65, cursor: 'not-allowed' }}>
                     <div className={styles.toggleInfo}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <span className={styles.toggleTitle}>In-App Notifications</span>
-                        <span style={{ fontSize: '10px', background: '#f1f5f9', color: '#64748b', padding: '2px 6px', borderRadius: '4px', fontWeight: 600 }}>Disabled</span>
-                      </div>
+                      <span className={styles.toggleTitle}>In-App Notifications</span>
                       <span className={styles.toggleDesc}>Show alerts in top header bell and notifications drawer (Currently disabled).</span>
                     </div>
-                    <label className={styles.switch} style={{ cursor: 'not-allowed' }}>
-                      <input 
-                        type="checkbox" 
-                        checked={false} 
-                        disabled={true}
-                        style={{ cursor: 'not-allowed' }}
-                      />
-                      <span className={styles.slider} style={{ cursor: 'not-allowed' }}></span>
-                    </label>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                      <StatusBadge status="Inactive" />
+                      <label className={styles.switch} style={{ cursor: 'not-allowed' }}>
+                        <input 
+                          type="checkbox" 
+                          checked={false} 
+                          disabled={true}
+                          style={{ cursor: 'not-allowed' }}
+                        />
+                        <span className={styles.slider} style={{ cursor: 'not-allowed' }}></span>
+                      </label>
+                    </div>
                   </div>
 
                   <div className={styles.toggleRow} style={{ margin: 0 }}>
@@ -1097,17 +940,20 @@ function Preferences() {
                       <span className={styles.toggleTitle}>Email Notifications</span>
                       <span className={styles.toggleDesc}>Dispatch transactional event emails to recipients.</span>
                     </div>
-                    <label className={styles.switch}>
-                      <input 
-                        type="checkbox" 
-                        checked={Boolean(notificationConfig?.channels?.email)} 
-                        onChange={(e) => setNotificationConfig({
-                          ...notificationConfig,
-                          channels: { ...(notificationConfig?.channels || {}), email: e.target.checked }
-                        })} 
-                      />
-                      <span className={styles.slider}></span>
-                    </label>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                      <StatusBadge status={notificationConfig?.channels?.email ? 'Active' : 'Inactive'} />
+                      <label className={styles.switch}>
+                        <input 
+                          type="checkbox" 
+                          checked={Boolean(notificationConfig?.channels?.email)} 
+                          onChange={(e) => setNotificationConfig({
+                            ...notificationConfig,
+                            channels: { ...(notificationConfig?.channels || {}), email: e.target.checked }
+                          })} 
+                        />
+                        <span className={styles.slider}></span>
+                      </label>
+                    </div>
                   </div>
                 </div>
 
@@ -1190,21 +1036,11 @@ function Preferences() {
           {/* 6. APPROVAL SETTINGS TAB */}
           {activeTab === 'approvals' && (
             <div className={styles.configCard}>
-              <div className={styles.cardHeader}>
-                <div className={styles.cardTitleWrap}>
-                  <h2 className={styles.cardTitle}>Approval Workflow Chains</h2>
-                  <p className={styles.cardSubtitle}>
-                    Configure dynamic single and multi-level approval hierarchies for Leave, Overtime, Reimbursements and Employee Requests.
-                  </p>
-                </div>
-                <StatusBadge status="Active" />
-              </div>
-
               <div className={styles.cardBody}>
                 <div className={styles.workflowContainer}>
 
                   {/* 1. REIMBURSEMENT WORKFLOW (CLIENT HIGHLIGHTED) */}
-                  <div className={styles.moduleWorkflowCard} style={{ borderLeft: '4px solid #4f46e5' }}>
+                  <div className={styles.moduleWorkflowCard}>
                     <div className={styles.workflowHeader}>
                       <div className={styles.workflowTitleWrap}>
                         <span className={styles.moduleBadge} style={{ background: '#e0e7ff', color: '#4338ca' }}>
@@ -1214,10 +1050,9 @@ function Preferences() {
                           Reimbursement Workflow
                         </h4>
                       </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                         <select 
-                          className={styles.select}
-                          style={{ width: 'auto', padding: '6px 10px', fontSize: '12px' }}
+                          className={styles.workflowTypeSelect}
                           value={approvalConfig.reimbursement.type}
                           onChange={(e) => setApprovalConfig({
                             ...approvalConfig,
@@ -1229,11 +1064,10 @@ function Preferences() {
                         </select>
                         <button 
                           type="button" 
-                          className={styles.btnOutlinePrimary}
-                          style={{ padding: '5px 10px', fontSize: '12px' }}
+                          className={styles.addLevelBtn}
                           onClick={() => handleAddApprovalLevel('reimbursement')}
                         >
-                          <Plus size={13} />
+                          <Plus size={14} />
                           <span>Add Level</span>
                         </button>
                       </div>
@@ -1305,10 +1139,9 @@ function Preferences() {
                           Leave Approval Workflow
                         </h4>
                       </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                         <select 
-                          className={styles.select}
-                          style={{ width: 'auto', padding: '6px 10px', fontSize: '12px' }}
+                          className={styles.workflowTypeSelect}
                           value={approvalConfig.leave.type}
                           onChange={(e) => setApprovalConfig({
                             ...approvalConfig,
@@ -1320,11 +1153,10 @@ function Preferences() {
                         </select>
                         <button 
                           type="button" 
-                          className={styles.btnOutlinePrimary}
-                          style={{ padding: '5px 10px', fontSize: '12px' }}
+                          className={styles.addLevelBtn}
                           onClick={() => handleAddApprovalLevel('leave')}
                         >
-                          <Plus size={13} />
+                          <Plus size={14} />
                           <span>Add Level</span>
                         </button>
                       </div>
@@ -1391,10 +1223,9 @@ function Preferences() {
                           Overtime Approval Workflow
                         </h4>
                       </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                         <select 
-                          className={styles.select}
-                          style={{ width: 'auto', padding: '6px 10px', fontSize: '12px' }}
+                          className={styles.workflowTypeSelect}
                           value={approvalConfig.overtime.type}
                           onChange={(e) => setApprovalConfig({
                             ...approvalConfig,
@@ -1406,11 +1237,10 @@ function Preferences() {
                         </select>
                         <button 
                           type="button" 
-                          className={styles.btnOutlinePrimary}
-                          style={{ padding: '5px 10px', fontSize: '12px' }}
+                          className={styles.addLevelBtn}
                           onClick={() => handleAddApprovalLevel('overtime')}
                         >
-                          <Plus size={13} />
+                          <Plus size={14} />
                           <span>Add Level</span>
                         </button>
                       </div>
@@ -1477,10 +1307,9 @@ function Preferences() {
                           Employee-Related Requests (Profile & Docs)
                         </h4>
                       </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                         <select 
-                          className={styles.select}
-                          style={{ width: 'auto', padding: '6px 10px', fontSize: '12px' }}
+                          className={styles.workflowTypeSelect}
                           value={approvalConfig.employeeRequests.type}
                           onChange={(e) => setApprovalConfig({
                             ...approvalConfig,
@@ -1492,11 +1321,10 @@ function Preferences() {
                         </select>
                         <button 
                           type="button" 
-                          className={styles.btnOutlinePrimary}
-                          style={{ padding: '5px 10px', fontSize: '12px' }}
+                          className={styles.addLevelBtn}
                           onClick={() => handleAddApprovalLevel('employeeRequests')}
                         >
-                          <Plus size={13} />
+                          <Plus size={14} />
                           <span>Add Level</span>
                         </button>
                       </div>

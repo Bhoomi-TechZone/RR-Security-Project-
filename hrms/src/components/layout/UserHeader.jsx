@@ -107,11 +107,25 @@ function UserHeader({ onToggleSidebar, onLogout }) {
     if (path.startsWith('/user/company-setup')) return 'System / Organization Setup';
     if (path.startsWith('/user/work-locations')) return 'System / Work Locations';
     if (path.startsWith('/user/masters')) return 'System / Masters';
-    if (path.startsWith('/user/roles-permissions')) return 'System / Role & Permissions';
+    if (path.startsWith('/user/roles-permissions')) {
+      if (location.search.includes('tab=users')) return 'System / Role & Permissions / Assigned Users';
+      if (location.search.includes('tab=permissions') || location.search.includes('tab=matrix')) return 'System / Role & Permissions / Permission Matrix';
+      return 'System / Role & Permissions / Role & Access';
+    }
     if (path.startsWith('/user/users')) return 'System / User Management';
-    if (path.startsWith('/user/preferences')) return 'System / Preferences';
+    if (path.startsWith('/user/preferences')) {
+      if (location.search.includes('tab=email')) return 'System / Preferences / Email Settings';
+      if (location.search.includes('tab=notifications')) return 'System / Preferences / Notification Settings';
+      if (location.search.includes('tab=approvals')) return 'System / Preferences / Approval Settings';
+      return 'System / Preferences / Employee Portal';
+    }
     if (path.startsWith('/user/templates')) return 'System / Templates';
-    if (path.startsWith('/user/document-compliance')) return 'System / Docs & Compliance';
+    if (path.startsWith('/user/document-compliance')) {
+      if (location.search.includes('tab=verification-rules')) return 'System / Policies / Verification Rules';
+      if (location.search.includes('tab=expiry-alert')) return 'System / Policies / Expiry Alert';
+      if (location.search.includes('tab=police-verification')) return 'System / Policies / Police Verification';
+      return 'System / Policies';
+    }
     return 'User Portal';
   };
 

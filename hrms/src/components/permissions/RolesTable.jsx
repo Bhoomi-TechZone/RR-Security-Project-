@@ -19,7 +19,8 @@ import {
   CheckCircle2,
   XCircle,
   Clock,
-  Loader2
+  Loader2,
+  ChevronDown
 } from 'lucide-react';
 import styles from './RolesTable.module.css';
 import Dropdown from '../common/Dropdown';
@@ -292,9 +293,9 @@ function RolesTable({
                             className={styles.btnView}
                             onClick={() => onViewRole(role)}
                             title="View role details"
+                            aria-label="View role details"
                           >
-                            <Eye size={14} />
-                            <span>View</span>
+                            <Eye size={15} />
                           </button>
 
                           <button
@@ -302,9 +303,9 @@ function RolesTable({
                             className={styles.btnPermissions}
                             onClick={() => onEditPermissions(role)}
                             title="Configure role permissions"
+                            aria-label="Configure role permissions"
                           >
-                            <KeyRound size={14} />
-                            <span>Permissions</span>
+                            <KeyRound size={15} />
                           </button>
 
                           {/* Row Actions Dropdown */}
@@ -316,7 +317,8 @@ function RolesTable({
                                 className={styles.btnMore}
                                 aria-label={`Actions for ${role.name}`}
                               >
-                                <MoreVertical size={16} />
+                                <span>Options</span>
+                                <ChevronDown size={14} />
                               </button>
                             }
                           >
