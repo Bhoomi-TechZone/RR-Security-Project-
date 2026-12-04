@@ -580,6 +580,57 @@ function Templates() {
     return saved ? JSON.parse(saved) : mockEmailTemplates;
   });
 
+  // 7. Custom Letter Templates (shared with LetterManagement)
+  const customTemplatesKey = `novaspark_custom_letter_templates_${activeCompId}`;
+  const [customTemplates, setCustomTemplates] = useState(() => {
+    try {
+      const saved = localStorage.getItem(`novaspark_custom_letter_templates_${activeCompId}`);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        return Array.isArray(parsed) ? parsed : [];
+      }
+    } catch {}
+    return [];
+  });
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(customTemplatesKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        setCustomTemplates(Array.isArray(parsed) ? parsed : []);
+      } else {
+        setCustomTemplates([]);
+      }
+    } catch {
+      setCustomTemplates([]);
+    }
+  }, [customTemplatesKey]);
+
+  const activeCustomTemplate = useMemo(
+    () => customTemplates.find((t) => t.id === activeTab) || null,
+    [customTemplates, activeTab]
+  );
+
+  const [customEditorConfig, setCustomEditorConfig] = useState(null);
+  useEffect(() => {
+    if (activeCustomTemplate) {
+      setCustomEditorConfig({ ...activeCustomTemplate });
+    } else {
+      setCustomEditorConfig(null);
+    }
+  }, [activeCustomTemplate]);
+
+  const [isAddCustomModalOpen, setIsAddCustomModalOpen] = useState(false);
+  const [newCustomForm, setNewCustomForm] = useState({
+    templateName: '',
+    headerTitle: '',
+    code: '',
+    subject: 'Official Letter - {{employeeName}}',
+    content: `Date: {{currentDate}}\n\nTo,\n{{employeeName}} ({{employeeCode}})\n{{designation}}, {{department}}\n{{location}}\n\nSubject: Official Communication\n\nDear {{employeeName}},\n\nThis is to formally inform you regarding...\n\nSincerely,\n{{signatoryName}}\n{{signatoryDesignation}}`,
+    status: 'Active'
+  });
+
   // 2-Column Explorer Catalog for Template Setup
   const isExplorerView = !searchParams.get('tab') || searchParams.get('tab') === 'overview';
   const [catalogSearch, setCatalogSearch] = useState('');
@@ -651,6 +702,19 @@ function Templates() {
       statusBorder: '#a7f3d0',
       pillText: fullFinalConfig.status || 'Active'
     },
+    ...customTemplates.map((tpl) => ({
+      id: tpl.id,
+      tab: tpl.id,
+      title: tpl.templateName,
+      desc: `New letter template (${tpl.headerTitle || tpl.templateName}) with dynamic employee placeholders.`,
+      icon: FileText,
+      iconColor: '#4f46e5',
+      badge: 'New Template',
+      statusColor: tpl.status === 'Inactive' ? '#64748b' : '#059669',
+      statusBg: tpl.status === 'Inactive' ? '#f1f5f9' : '#ecfdf5',
+      statusBorder: tpl.status === 'Inactive' ? '#cbd5e1' : '#a7f3d0',
+      pillText: tpl.status || 'Active'
+    })),
     {
       id: 'email',
       tab: 'email',
@@ -664,10 +728,10 @@ function Templates() {
       statusBorder: '#bae6fd',
       pillText: `${emailTemplates.length} Templates`
     }
-  ], [salarySlipConfig, appointmentConfig, joiningConfig, experienceConfig, fullFinalConfig, emailTemplates]);
+  ], [salarySlipConfig, appointmentConfig, joiningConfig, experienceConfig, fullFinalConfig, emailTemplates, customTemplates]);
 
   const getCategoryCount = (catId) => {
-    if (catId === 'all') return 6;
+    if (catId === 'all') return 6 + customTemplates.length;
     if (catId === 'email') return emailTemplates.length || 1;
     return 1;
   };
@@ -787,6 +851,33 @@ function Templates() {
             };
             localStorage.setItem('novaspark_template_full_final', JSON.stringify(next));
             return next;
+          });
+        }
+
+        const builtInKeys = new Set(['appointment-letter', 'joining-letter', 'experience-letter', 'full-final-letter']);
+        const dbCustom = Object.entries(tpls)
+          .filter(([key, val]) => !builtInKeys.has(key) && val && typeof val === 'object')
+          .map(([key, val]) => ({
+            id: val.id || key,
+            letterType: val.letterType || key,
+            typeName: val.typeName || val.templateName || key,
+            code: val.code || 'CUST',
+            templateName: val.templateName || key,
+            headerTitle: val.headerTitle || (val.templateName || key).toUpperCase(),
+            subject: val.subject || 'Official Letter - {{employeeName}}',
+            content: val.content || '',
+            status: val.status || 'Active',
+            isCustom: true
+          }));
+        if (dbCustom.length > 0) {
+          setCustomTemplates(prev => {
+            const map = new Map();
+            [...dbCustom, ...prev].forEach(item => {
+              if (item && item.id) map.set(item.id, item);
+            });
+            const merged = Array.from(map.values());
+            localStorage.setItem(customTemplatesKey, JSON.stringify(merged));
+            return merged;
           });
         }
       } catch (err) {
@@ -937,6 +1028,91 @@ function Templates() {
       console.warn('Failed to save full & final template to DB:', e);
       showToast('Full & Final statement template saved locally!');
     }
+  };
+
+  const handleCreateCustomTemplate = async (e) => {
+    e.preventDefault();
+    const trimmedName = newCustomForm.templateName.trim();
+    const trimmedHeader = (newCustomForm.headerTitle || trimmedName).trim().toUpperCase();
+    const trimmedContent = newCustomForm.content.trim();
+    if (!trimmedName || !trimmedContent) {
+      showToast('Please enter Template Name and Letter Body Content.', 'error');
+      return;
+    }
+
+    const slugBase = trimmedName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'template';
+    const customId = `custom-${slugBase}-${Date.now().toString(36)}`;
+    const refCode = (newCustomForm.code || trimmedName.replace(/[^a-zA-Z]/g, '').slice(0, 4) || 'CUST').toUpperCase();
+
+    const created = {
+      id: customId,
+      letterType: customId,
+      typeName: trimmedName,
+      code: refCode,
+      templateName: trimmedName,
+      headerTitle: trimmedHeader,
+      subject: newCustomForm.subject.trim() || `${trimmedName} - {{employeeName}}`,
+      content: trimmedContent,
+      status: newCustomForm.status || 'Active',
+      lastUpdated: new Date().toLocaleString(),
+      isCustom: true
+    };
+
+    const nextList = [...customTemplates, created];
+    setCustomTemplates(nextList);
+    localStorage.setItem(customTemplatesKey, JSON.stringify(nextList));
+    try {
+      await letterService.saveLetterTemplate(activeCompId, created);
+    } catch {}
+
+    setIsAddCustomModalOpen(false);
+    setNewCustomForm({
+      templateName: '',
+      headerTitle: '',
+      code: '',
+      subject: 'Official Letter - {{employeeName}}',
+      content: `Date: {{currentDate}}\n\nTo,\n{{employeeName}} ({{employeeCode}})\n{{designation}}, {{department}}\n{{location}}\n\nSubject: Official Communication\n\nDear {{employeeName}},\n\nThis is to formally inform you regarding...\n\nSincerely,\n{{signatoryName}}\n{{signatoryDesignation}}`,
+      status: 'Active'
+    });
+    showToast(`New template "${trimmedName}" created!`);
+    handleTabChange(created.id);
+  };
+
+  const saveCustomTemplate = async () => {
+    if (!customEditorConfig) return;
+    const updated = {
+      ...customEditorConfig,
+      typeName: customEditorConfig.templateName,
+      lastUpdated: new Date().toLocaleString()
+    };
+    const nextList = customTemplates.map(t => (t.id === updated.id ? updated : t));
+    setCustomTemplates(nextList);
+    setCustomEditorConfig(updated);
+    localStorage.setItem(customTemplatesKey, JSON.stringify(nextList));
+    try {
+      await letterService.saveLetterTemplate(activeCompId, updated);
+      showToast(`New template "${updated.templateName}" saved!`);
+    } catch {
+      showToast(`New template "${updated.templateName}" saved locally!`);
+    }
+  };
+
+  const deleteCustomTemplate = (tpl) => {
+    setConfirmModal({
+      isOpen: true,
+      title: `Delete "${tpl.templateName}"?`,
+      message: 'This letter template will be removed from Template Setup and Letter Management.',
+      onConfirm: async () => {
+        const nextList = customTemplates.filter(t => t.id !== tpl.id);
+        setCustomTemplates(nextList);
+        localStorage.setItem(customTemplatesKey, JSON.stringify(nextList));
+        try {
+          await letterService.deleteLetterTemplate(activeCompId, tpl.id);
+        } catch {}
+        showToast(`Deleted template "${tpl.templateName}".`, 'info');
+        handleTabChange('overview');
+      }
+    });
   };
 
   const resetFullFinal = () => {
@@ -1179,6 +1355,16 @@ function Templates() {
                   Manage salary slips, employee letters, exit settlements, and transactional email communication templates.
                 </p>
               </div>
+              <div className={styles.headerActions}>
+                <button
+                  type="button"
+                  className={styles.btnPrimary}
+                  onClick={() => setIsAddCustomModalOpen(true)}
+                >
+                  <Plus size={15} />
+                  <span>Add New Template</span>
+                </button>
+              </div>
             </header>
 
             {/* 2-Column Template Explorer Layout */}
@@ -1304,14 +1490,14 @@ function Templates() {
                 Template Setup
               </span>
               <span className={styles.separator}>/</span>
-              <span className={styles.crumbActive}>{TAB_TITLES[activeTab] || activeTab}</span>
+              <span className={styles.crumbActive}>{TAB_TITLES[activeTab] || activeCustomTemplate?.templateName || activeTab}</span>
             </div>
 
             {/* Active Module Header */}
             <header className={styles.header}>
               <div className={styles.titleArea}>
                 <div className={styles.titleWithBadge}>
-                  <h1 className={styles.title}>{TAB_TITLES[activeTab] || 'Template Setup'}</h1>
+                  <h1 className={styles.title}>{TAB_TITLES[activeTab] || activeCustomTemplate?.templateName || 'Template Setup'}</h1>
                   <span className={styles.complianceBadge}>Template Editor</span>
                 </div>
                 <p className={styles.description}>
@@ -3009,6 +3195,258 @@ function Templates() {
               </div>
           )}
 
+          {/* CUSTOM LETTER TEMPLATE EDITOR TAB */}
+          {activeCustomTemplate && customEditorConfig && (
+            <div className={styles.editorLayout}>
+              {/* Left: Custom Letter Editor */}
+              <div className={styles.configCard}>
+                <div className={styles.cardHeader}>
+                  <div className={styles.cardTitleWrap}>
+                    <h2 className={styles.cardTitle}>{customEditorConfig.templateName} Configuration</h2>
+                    <p className={styles.cardSubtitle}>Edit letter heading, reference code, status, and body clauses with dynamic placeholders</p>
+                  </div>
+                  <StatusBadge status={customEditorConfig.status || 'Active'} />
+                </div>
+
+                <div className={styles.cardBody}>
+                  <div className={styles.formGrid}>
+                    <div className={styles.formGroup}>
+                      <label className={styles.label}>Template Name</label>
+                      <input
+                        type="text"
+                        className={styles.input}
+                        value={customEditorConfig.templateName}
+                        onChange={(e) => setCustomEditorConfig({ ...customEditorConfig, templateName: e.target.value })}
+                      />
+                    </div>
+                    <div className={styles.formGroup}>
+                      <label className={styles.label}>Status</label>
+                      <select
+                        className={styles.select}
+                        value={customEditorConfig.status || 'Active'}
+                        onChange={(e) => setCustomEditorConfig({ ...customEditorConfig, status: e.target.value })}
+                      >
+                        <option value="Active">Active</option>
+                        <option value="Inactive">Inactive</option>
+                        <option value="Draft">Draft</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className={styles.formGrid}>
+                    <div className={styles.formGroup}>
+                      <label className={styles.label}>Document Heading</label>
+                      <input
+                        type="text"
+                        className={styles.input}
+                        value={customEditorConfig.headerTitle || ''}
+                        onChange={(e) => setCustomEditorConfig({ ...customEditorConfig, headerTitle: e.target.value.toUpperCase() })}
+                      />
+                    </div>
+                    <div className={styles.formGroup}>
+                      <label className={styles.label}>Reference Code</label>
+                      <input
+                        type="text"
+                        className={styles.input}
+                        maxLength={8}
+                        value={customEditorConfig.code || ''}
+                        onChange={(e) => setCustomEditorConfig({ ...customEditorConfig, code: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })}
+                      />
+                    </div>
+                  </div>
+
+                  <div className={styles.formGroup}>
+                    <label className={styles.label}>Document Subject</label>
+                    <input
+                      type="text"
+                      className={styles.input}
+                      value={customEditorConfig.subject || ''}
+                      onChange={(e) => setCustomEditorConfig({ ...customEditorConfig, subject: e.target.value })}
+                    />
+                  </div>
+
+                  {/* Placeholders Helper Panel */}
+                  <div className={styles.placeholdersPanel}>
+                    <div className={styles.placeholdersHeader}>
+                      <span>Insert Dynamic Placeholders (Click to insert at cursor)</span>
+                      <Sparkles size={14} color="#6366f1" />
+                    </div>
+                    <div className={styles.placeholdersPills}>
+                      {allPlaceholders.map((p) => (
+                        <button
+                          key={p.key}
+                          type="button"
+                          className={styles.placeholderPill}
+                          onClick={() => insertPlaceholderIntoLetter(p.key, setCustomEditorConfig, customEditorConfig)}
+                          title={`Insert ${p.label} (Sample: ${p.sample})`}
+                        >
+                          <span>{p.key}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className={styles.formGroup}>
+                    <label className={styles.label}>Letter Body Content &amp; Clauses</label>
+                    <textarea
+                      ref={letterTextareaRef}
+                      className={styles.textarea}
+                      rows={14}
+                      value={customEditorConfig.content || ''}
+                      onChange={(e) => setCustomEditorConfig({ ...customEditorConfig, content: e.target.value })}
+                    />
+                  </div>
+                </div>
+
+                <div className={styles.cardFooter}>
+                  <div className={styles.footerLeft}>
+                    Last updated: <strong>{customEditorConfig.lastUpdated || 'New Template'}</strong>
+                  </div>
+                  <div className={styles.footerActions}>
+                    <button
+                      type="button"
+                      className={styles.btnSecondary}
+                      style={{ color: '#dc2626', borderColor: '#fecaca' }}
+                      onClick={() => deleteCustomTemplate(customEditorConfig)}
+                    >
+                      <Trash2 size={14} />
+                      <span>Delete</span>
+                    </button>
+                    <button type="button" className={styles.btnPrimary} onClick={saveCustomTemplate}>
+                      <Save size={14} />
+                      <span>Save Template</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Right: Real-time Printable Letter Preview */}
+              <div className={styles.configCard}>
+                <div className={styles.cardHeader}>
+                  <div className={styles.cardTitleWrap}>
+                    <h3 className={styles.cardTitle}>Document Preview</h3>
+                    <p className={styles.cardSubtitle}>Live resolution with dynamic variables &amp; {templateVariables['{{companyName}}'] || activeCompName} branding</p>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <button
+                      type="button"
+                      className={styles.btnSecondary}
+                      onClick={() => setShowVariablesPanel(!showVariablesPanel)}
+                      style={{ fontSize: '12px' }}
+                    >
+                      <SlidersHorizontal size={13} />
+                      <span>{showVariablesPanel ? 'Close Variables' : 'Set Variable Values'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.btnOutlinePrimary}
+                      onClick={() => generateLetterPdf({
+                        title: customEditorConfig.headerTitle || customEditorConfig.templateName?.toUpperCase() || 'OFFICIAL LETTER',
+                        company: {
+                          ...activeCompany,
+                          name: templateVariables['{{companyName}}'] || activeCompName,
+                          address: templateVariables['{{companyAddress}}'] || activeCompAddress,
+                          email: templateVariables['{{companyEmail}}'] || activeCompEmail,
+                          phone: templateVariables['{{companyPhone}}'] || activeCompPhone,
+                          gstin: templateVariables['{{companyGstin}}'] || activeCompGstin,
+                          pan: templateVariables['{{companyPan}}'] || activeCompPan,
+                          signatoryName: templateVariables['{{signatoryName}}'] || activeCompany?.signatoryName || 'Amitabh Sharma',
+                          signatoryDesignation: templateVariables['{{signatoryDesignation}}'] || activeCompany?.signatoryDesignation || 'Director - Human Resources',
+                          logo: activeCompLogo || activeCompany?.logo
+                        },
+                        content: renderPlaceholders(customEditorConfig.content, activeCompany, templateVariables),
+                        employeeName: templateVariables['{{employeeName}}'] || 'Rahul Kumar',
+                        employeeCode: templateVariables['{{employeeCode}}'] || 'EMP-042',
+                        letterType: customEditorConfig.letterType || customEditorConfig.id,
+                        issueDate: templateVariables['{{currentDate}}'] || new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+                        referenceNo: `REF: ${customEditorConfig.code || 'CUST'}/${activeCompany?.code || activeCompInitials}/${new Date().getFullYear()}/042`,
+                        mode: 'print'
+                      })}
+                    >
+                      <Printer size={13} />
+                      <span>Print Letter</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.btnPrimary}
+                      onClick={() => generateLetterPdf({
+                        title: customEditorConfig.headerTitle || customEditorConfig.templateName?.toUpperCase() || 'OFFICIAL LETTER',
+                        company: {
+                          ...activeCompany,
+                          name: templateVariables['{{companyName}}'] || activeCompName,
+                          address: templateVariables['{{companyAddress}}'] || activeCompAddress,
+                          email: templateVariables['{{companyEmail}}'] || activeCompEmail,
+                          phone: templateVariables['{{companyPhone}}'] || activeCompPhone,
+                          gstin: templateVariables['{{companyGstin}}'] || activeCompGstin,
+                          pan: templateVariables['{{companyPan}}'] || activeCompPan,
+                          signatoryName: templateVariables['{{signatoryName}}'] || activeCompany?.signatoryName || 'Amitabh Sharma',
+                          signatoryDesignation: templateVariables['{{signatoryDesignation}}'] || activeCompany?.signatoryDesignation || 'Director - Human Resources',
+                          logo: activeCompLogo || activeCompany?.logo
+                        },
+                        content: renderPlaceholders(customEditorConfig.content, activeCompany, templateVariables),
+                        employeeName: templateVariables['{{employeeName}}'] || 'Rahul Kumar',
+                        employeeCode: templateVariables['{{employeeCode}}'] || 'EMP-042',
+                        letterType: customEditorConfig.letterType || customEditorConfig.id,
+                        issueDate: templateVariables['{{currentDate}}'] || new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+                        referenceNo: `REF: ${customEditorConfig.code || 'CUST'}/${activeCompany?.code || activeCompInitials}/${new Date().getFullYear()}/042`,
+                        mode: 'download'
+                      })}
+                    >
+                      <Download size={13} />
+                      <span>Download PDF</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className={styles.cardBody} style={{ background: '#f8fafc' }}>
+                  {renderVariablesCustomizer()}
+
+                  <div className={styles.previewPaper}>
+                    <div className={styles.previewWatermark}>{customEditorConfig.headerTitle || customEditorConfig.templateName || 'OFFICIAL'}</div>
+                    <div>
+                      <div className={styles.previewPaperHeader}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+                          {activeCompLogo ? (
+                            <img
+                              src={activeCompLogo}
+                              alt={templateVariables['{{companyName}}'] || activeCompName}
+                              style={{ maxHeight: '52px', maxWidth: '160px', width: 'auto', height: 'auto', objectFit: 'contain', flexShrink: 0 }}
+                            />
+                          ) : (
+                            <div style={{ width: '46px', height: '46px', borderRadius: '8px', background: 'linear-gradient(135deg, #1e293b 0%, #0f172a 100%)', color: '#38bdf8', fontWeight: 800, fontSize: '15px', letterSpacing: '0.05em', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                              <span>{activeCompInitials}</span>
+                            </div>
+                          )}
+                          <div>
+                            <h3 style={{ margin: '0 0 3px', fontSize: '16px', fontWeight: 800, color: '#0f172a', textTransform: 'uppercase' }}>
+                              {templateVariables['{{companyName}}'] || activeCompName}
+                            </h3>
+                            <p style={{ margin: 0, fontSize: '11px', color: '#64748b' }}>
+                              {templateVariables['{{companyAddress}}'] || activeCompAddress}
+                            </p>
+                          </div>
+                        </div>
+                        <div style={{ textAlign: 'right' }}>
+                          <div className={styles.previewDocTitle}>{customEditorConfig.headerTitle || customEditorConfig.templateName}</div>
+                          <span style={{ fontSize: '10.5px', color: '#64748b' }}>
+                            Date: {templateVariables['{{currentDate}}'] || new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+                          </span>
+                          <div style={{ fontSize: '9px', fontFamily: 'monospace', color: '#94a3b8', background: '#f1f5f9', padding: '2px 6px', borderRadius: '4px', marginTop: '3px' }}>
+                            REF: {customEditorConfig.code || 'CUST'}/{activeCompany?.code || activeCompInitials}/{new Date().getFullYear()}/042
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className={styles.previewDocBody}>
+                        {renderPlaceholders(customEditorConfig.content, activeCompany, templateVariables)}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* 7. EMAIL TEMPLATES TAB */}
           {activeTab === 'email' && (
             <div className={styles.singleColumnLayout}>
@@ -3353,6 +3791,119 @@ function Templates() {
 
             </div>
           </>
+        )}
+
+        {/* Add Custom Letter Template Modal */}
+        {isAddCustomModalOpen && (
+          <div className={styles.modalOverlay} onClick={() => setIsAddCustomModalOpen(false)}>
+            <div className={styles.modalCard} style={{ maxWidth: '680px' }} onClick={(e) => e.stopPropagation()}>
+              <div className={styles.modalHeader}>
+                <h3 className={styles.modalTitle}>Add New Letter Template</h3>
+                <button
+                  type="button"
+                  className={styles.iconBtn}
+                  onClick={() => setIsAddCustomModalOpen(false)}
+                  aria-label="Close"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+              <form onSubmit={handleCreateCustomTemplate}>
+                <div className={styles.modalBody}>
+                  <div className={styles.formGrid}>
+                    <div className={styles.formGroup}>
+                      <label className={styles.label}>Template Name *</label>
+                      <input
+                        type="text"
+                        className={styles.input}
+                        value={newCustomForm.templateName}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setNewCustomForm(prev => ({
+                            ...prev,
+                            templateName: val,
+                            headerTitle:
+                              !prev.headerTitle || prev.headerTitle === prev.templateName.toUpperCase()
+                                ? val.toUpperCase()
+                                : prev.headerTitle
+                          }));
+                        }}
+                        placeholder="e.g. Promotion Letter, Warning Letter"
+                        required
+                      />
+                    </div>
+                    <div className={styles.formGroup}>
+                      <label className={styles.label}>Letterhead Heading *</label>
+                      <input
+                        type="text"
+                        className={styles.input}
+                        value={newCustomForm.headerTitle}
+                        onChange={(e) => setNewCustomForm(prev => ({ ...prev, headerTitle: e.target.value.toUpperCase() }))}
+                        placeholder="e.g. PROMOTION LETTER"
+                        required
+                      />
+                    </div>
+                    <div className={styles.formGroup}>
+                      <label className={styles.label}>Reference Code</label>
+                      <input
+                        type="text"
+                        className={styles.input}
+                        maxLength={8}
+                        value={newCustomForm.code}
+                        onChange={(e) => setNewCustomForm(prev => ({ ...prev, code: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') }))}
+                        placeholder="e.g. PROM"
+                      />
+                    </div>
+                    <div className={styles.formGroup}>
+                      <label className={styles.label}>Status</label>
+                      <select
+                        className={styles.select}
+                        value={newCustomForm.status}
+                        onChange={(e) => setNewCustomForm(prev => ({ ...prev, status: e.target.value }))}
+                      >
+                        <option value="Active">Active</option>
+                        <option value="Inactive">Inactive</option>
+                        <option value="Draft">Draft</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div className={styles.formGroup}>
+                    <label className={styles.label}>Document Subject</label>
+                    <input
+                      type="text"
+                      className={styles.input}
+                      value={newCustomForm.subject}
+                      onChange={(e) => setNewCustomForm(prev => ({ ...prev, subject: e.target.value }))}
+                      placeholder="e.g. Promotion Letter - {{employeeName}}"
+                    />
+                  </div>
+                  <div className={styles.formGroup}>
+                    <label className={styles.label}>Letter Body Content &amp; Clauses *</label>
+                    <textarea
+                      className={styles.textarea}
+                      rows={10}
+                      value={newCustomForm.content}
+                      onChange={(e) => setNewCustomForm(prev => ({ ...prev, content: e.target.value }))}
+                      required
+                    />
+                  </div>
+                </div>
+                <div className={styles.modalFooter}>
+                  <button
+                    type="button"
+                    className={styles.btnSecondary}
+                    onClick={() => setIsAddCustomModalOpen(false)}
+                  >
+                    Cancel
+                  </button>
+                  <button type="submit" className={styles.btnPrimary}>
+                    <Plus size={14} />
+                    <span>Create Template</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
         )}
       </div>
     </AdminLayout>

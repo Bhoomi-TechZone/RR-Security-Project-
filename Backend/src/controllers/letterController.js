@@ -327,7 +327,7 @@ export const createLetter = async (req, res) => {
         'experience-letter': 'EXP',
         'full-final-letter': 'FNF'
       };
-      const typeCode = codeMap[payload.letterType] || 'GEN';
+      const typeCode = codeMap[payload.letterType] || template.code || 'GEN';
       const year = new Date().getFullYear();
       const existingCount = await Letter.countDocuments({ companyId, letterType: payload.letterType });
       const seq = String(existingCount + 1).padStart(4, '0');
@@ -474,12 +474,17 @@ export const getLetterTemplates = async (req, res) => {
     const merged = { ...DEFAULT_LETTER_TEMPLATES };
     templatesInDb.forEach(t => {
       merged[t.letterType] = {
+        id: t.letterType,
+        letterType: t.letterType,
         templateName: t.templateName,
         headerTitle: t.headerTitle,
+        code: t.code || '',
         subject: t.subject,
         content: t.content,
         status: t.status,
-        isDefault: t.isDefault
+        isDefault: t.isDefault,
+        isCustom: Boolean(t.isCustom),
+        updatedAt: t.updatedAt
       };
     });
 
@@ -499,11 +504,13 @@ export const getLetterTemplates = async (req, res) => {
 export const saveLetterTemplate = async (req, res) => {
   try {
     const companyId = req.headers['x-company-id'] || req.body.companyId || 'comp_rr_security';
-    const { letterType, templateName, headerTitle, subject, content, status } = req.body;
+    const { letterType, templateName, headerTitle, code, subject, content, status, isCustom } = req.body;
 
     if (!letterType) {
       return res.status(400).json({ success: false, message: 'letterType is required.' });
     }
+
+    const customFlag = Boolean(isCustom) || !DEFAULT_LETTER_TEMPLATES[letterType];
 
     const template = await LetterTemplate.findOneAndUpdate(
       { companyId, letterType },
@@ -513,10 +520,12 @@ export const saveLetterTemplate = async (req, res) => {
         letterType,
         templateName: templateName || DEFAULT_LETTER_TEMPLATES[letterType]?.templateName || 'Template',
         headerTitle: headerTitle || DEFAULT_LETTER_TEMPLATES[letterType]?.headerTitle || '',
+        code: code || '',
         subject: subject || DEFAULT_LETTER_TEMPLATES[letterType]?.subject || '',
         content: content || DEFAULT_LETTER_TEMPLATES[letterType]?.content || '',
         status: status || 'Active',
-        isDefault: true
+        isDefault: !customFlag,
+        isCustom: customFlag
       },
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
@@ -525,6 +534,36 @@ export const saveLetterTemplate = async (req, res) => {
       success: true,
       message: 'Template configuration saved successfully.',
       template
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, error: error.message });
+  }
+};
+
+/**
+ * @desc Delete custom company letter template
+ * @route DELETE /api/letters/templates/:letterType
+ */
+export const deleteLetterTemplate = async (req, res) => {
+  try {
+    const companyId = req.headers['x-company-id'] || req.query.companyId || 'comp_rr_security';
+    const { letterType } = req.params;
+
+    if (!letterType || DEFAULT_LETTER_TEMPLATES[letterType]) {
+      return res.status(400).json({
+        success: false,
+        message: 'Built-in default letter templates cannot be deleted.'
+      });
+    }
+
+    const deleted = await LetterTemplate.findOneAndDelete({ companyId, letterType });
+    if (!deleted) {
+      return res.status(404).json({ success: false, message: 'Custom template not found.' });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Custom template deleted successfully.'
     });
   } catch (error) {
     return res.status(500).json({ success: false, error: error.message });

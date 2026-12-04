@@ -151,6 +151,63 @@ function LetterManagement() {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [selectedLetter, setSelectedLetter] = useState(null);
 
+  // Custom Letter Templates state (persisted per company)
+  const customTemplatesStorageKey = `novaspark_custom_letter_templates_${companyId}`;
+  const [customTemplates, setCustomTemplates] = useState(() => {
+    try {
+      const saved = localStorage.getItem(`novaspark_custom_letter_templates_${companyId}`);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        return Array.isArray(parsed) ? parsed : [];
+      }
+    } catch {}
+    return [];
+  });
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(customTemplatesStorageKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        setCustomTemplates(Array.isArray(parsed) ? parsed : []);
+      } else {
+        setCustomTemplates([]);
+      }
+    } catch {
+      setCustomTemplates([]);
+    }
+  }, [customTemplatesStorageKey]);
+
+  const DEFAULT_CUSTOM_BODY = `Date: {{issueDate}}
+
+To,
+{{employeeName}} ({{employeeCode}})
+{{designation}}, {{department}}
+{{location}}
+
+Subject: Official Communication
+
+Dear {{employeeName}},
+
+This is to formally inform you regarding...
+
+We appreciate your continued commitment and contribution to {{companyName}}.
+
+Sincerely,
+{{signatoryName}}
+{{signatoryDesignation}}`;
+
+  const [isCustomTemplateModalOpen, setIsCustomTemplateModalOpen] = useState(false);
+  const [editingTemplateId, setEditingTemplateId] = useState(null);
+  const [customTemplateForm, setCustomTemplateForm] = useState({
+    templateName: '',
+    headerTitle: '',
+    code: '',
+    subject: '',
+    content: DEFAULT_CUSTOM_BODY,
+    status: 'Active'
+  });
+
   // Toast notification state
   const [toastMessage, setToastMessage] = useState(null);
   const showToast = (msg) => {
@@ -241,9 +298,9 @@ function LetterManagement() {
     loadEmployees();
   }, [loadLettersData, loadTemplates, loadEmployees]);
 
-  // Available templates compiled from MongoDB templates, localStorage template configs & defaults
+  // Available templates compiled from MongoDB templates, localStorage template configs, defaults & custom templates
   const availableTemplatesList = useMemo(() => {
-    return LETTER_TYPES.map((type) => {
+    const builtIn = LETTER_TYPES.map((type) => {
       // 1. From MongoDB API templates
       const dbTpl = templates && templates[type.id];
       // 2. From localStorage
@@ -262,6 +319,7 @@ function LetterManagement() {
       const subject = dbTpl?.subject || localTpl?.subject || defaultTpl?.subject || `Official Letter - {{employeeName}}`;
       const content = dbTpl?.content || localTpl?.content || defaultTpl?.content || '';
       const status = dbTpl?.status || localTpl?.status || defaultTpl?.status || 'Active';
+      const lastUpdated = dbTpl?.updatedAt || dbTpl?.lastUpdated || localTpl?.lastUpdated || defaultTpl?.lastUpdated || '';
 
       return {
         id: type.id,
@@ -273,17 +331,62 @@ function LetterManagement() {
         subject,
         content,
         status,
+        lastUpdated,
         color: type.color,
         bgColor: type.bgColor,
         borderColor: type.borderColor,
-        description: type.description
+        description: type.description,
+        isCustom: false
       };
     });
-  }, [templates]);
+
+    const builtInIds = new Set(LETTER_TYPES.map((t) => t.id));
+    const dbCustomEntries = templates
+      ? Object.entries(templates)
+          .filter(([key, val]) => !builtInIds.has(key) && val && typeof val === 'object')
+          .map(([key, val]) => ({
+            id: val.id || key,
+            letterType: val.letterType || key,
+            typeName: val.typeName || val.templateName || key,
+            code: val.code || 'CUST',
+            templateName: val.templateName || key,
+            headerTitle: val.headerTitle || (val.templateName || key).toUpperCase(),
+            subject: val.subject || `Official Letter - {{employeeName}}`,
+            content: val.content || '',
+            status: val.status || 'Active',
+            color: '#4f46e5',
+            bgColor: '#eef2ff',
+            borderColor: '#c7d2fe',
+            description: val.description || 'New letter template',
+            isCustom: true
+          }))
+      : [];
+
+    const mergedCustomMap = new Map();
+    [...dbCustomEntries, ...customTemplates].forEach((tpl) => {
+      if (tpl && tpl.id) {
+        mergedCustomMap.set(tpl.id, { ...tpl, isCustom: true });
+      }
+    });
+
+    return [...builtIn, ...Array.from(mergedCustomMap.values())];
+  }, [templates, customTemplates]);
+
+  const allLetterTypes = useMemo(() => {
+    const builtInIds = new Set(LETTER_TYPES.map((t) => t.id));
+    const customTypes = availableTemplatesList
+      .filter((t) => !builtInIds.has(t.id))
+      .map((t) => ({
+        id: t.letterType || t.id,
+        name: t.typeName || t.templateName,
+        code: t.code || 'CUST'
+      }));
+    return [...LETTER_TYPES, ...customTypes];
+  }, [availableTemplatesList]);
 
   // Helper to get active template for a given letter type
   const getActiveLetterTemplate = useCallback((typeId) => {
-    const found = availableTemplatesList.find((t) => t.id === typeId);
+    const found = availableTemplatesList.find((t) => t.id === typeId || t.letterType === typeId);
     if (found) return found;
     return getTemplateConfig(typeId);
   }, [availableTemplatesList]);
@@ -413,6 +516,170 @@ function LetterManagement() {
     }
   };
 
+  // Open Create New Template Modal
+  const handleOpenCustomTemplate = () => {
+    setEditingTemplateId(null);
+    setCustomTemplateForm({
+      templateName: '',
+      headerTitle: '',
+      code: '',
+      subject: 'Official Letter - {{employeeName}}',
+      content: DEFAULT_CUSTOM_BODY,
+      status: 'Active'
+    });
+    setIsCustomTemplateModalOpen(true);
+  };
+
+  // Open Edit Template Modal (for built-in or new templates)
+  const handleOpenEditTemplate = (tpl) => {
+    setEditingTemplateId(tpl.id);
+    setCustomTemplateForm({
+      templateName: tpl.templateName || tpl.typeName || '',
+      headerTitle: tpl.headerTitle || '',
+      code: tpl.code || '',
+      subject: tpl.subject || '',
+      content: tpl.content || '',
+      status: tpl.status || 'Active'
+    });
+    setIsCustomTemplateModalOpen(true);
+  };
+
+  // Save New or Edited Letter Template
+  const handleSaveCustomTemplate = async () => {
+    const trimmedName = customTemplateForm.templateName.trim();
+    const trimmedHeader = (customTemplateForm.headerTitle || trimmedName).trim().toUpperCase();
+    const trimmedContent = customTemplateForm.content.trim();
+
+    if (!trimmedName || !trimmedContent) {
+      alert('Please enter Template Name and Letter Body Content.');
+      return;
+    }
+
+    if (editingTemplateId) {
+      const builtInType = LETTER_TYPES.find((t) => t.id === editingTemplateId);
+      const updatedPayload = {
+        id: editingTemplateId,
+        letterType: editingTemplateId,
+        typeName: builtInType ? builtInType.name : trimmedName,
+        code: (customTemplateForm.code || builtInType?.code || 'CUST').toUpperCase(),
+        templateName: trimmedName,
+        headerTitle: trimmedHeader,
+        subject: customTemplateForm.subject.trim() || `${trimmedName} - {{employeeName}}`,
+        content: trimmedContent,
+        status: customTemplateForm.status || 'Active',
+        lastUpdated: new Date().toISOString(),
+        isCustom: !builtInType
+      };
+
+      if (builtInType) {
+        if (builtInType.templateKey) {
+          try {
+            localStorage.setItem(builtInType.templateKey, JSON.stringify(updatedPayload));
+          } catch {}
+        }
+        setTemplates((prev) => ({
+          ...(prev || {}),
+          [editingTemplateId]: updatedPayload
+        }));
+      } else {
+        const updatedCustomList = customTemplates.map((t) =>
+          t.id === editingTemplateId ? { ...t, ...updatedPayload } : t
+        );
+        setCustomTemplates(updatedCustomList);
+        try {
+          localStorage.setItem(customTemplatesStorageKey, JSON.stringify(updatedCustomList));
+        } catch {}
+      }
+
+      try {
+        await letterService.saveLetterTemplate(companyId, updatedPayload);
+      } catch {}
+
+      setIsCustomTemplateModalOpen(false);
+      setEditingTemplateId(null);
+      showToast(`✓ Template "${trimmedName}" updated successfully!`);
+      return;
+    }
+
+    const slugBase = trimmedName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'template';
+    const customId = `custom-${slugBase}-${Date.now().toString(36)}`;
+    const refCode = (customTemplateForm.code || trimmedName.replace(/[^a-zA-Z]/g, '').slice(0, 4) || 'CUST').toUpperCase();
+
+    const newCustomTpl = {
+      id: customId,
+      letterType: customId,
+      typeName: trimmedName,
+      code: refCode,
+      templateName: trimmedName,
+      headerTitle: trimmedHeader,
+      subject: customTemplateForm.subject.trim() || `${trimmedName} - {{employeeName}}`,
+      content: trimmedContent,
+      status: customTemplateForm.status || 'Active',
+      lastUpdated: new Date().toISOString(),
+      isCustom: true
+    };
+
+    const updatedCustomList = [...customTemplates, newCustomTpl];
+    setCustomTemplates(updatedCustomList);
+    try {
+      localStorage.setItem(customTemplatesStorageKey, JSON.stringify(updatedCustomList));
+    } catch {}
+
+    // Best-effort sync to backend templates endpoint if supported
+    try {
+      await letterService.saveLetterTemplate(companyId, newCustomTpl);
+    } catch {}
+
+    // Auto-select the newly created template in Generate modal
+    setFormData((prev) => ({
+      ...prev,
+      templateId: newCustomTpl.id,
+      letterType: newCustomTpl.letterType,
+      templateName: newCustomTpl.templateName,
+      headerTitle: newCustomTpl.headerTitle,
+      subject: newCustomTpl.subject,
+      content: newCustomTpl.content
+    }));
+
+    setIsCustomTemplateModalOpen(false);
+    showToast(`✓ New template "${trimmedName}" added and selected!`);
+  };
+
+  // Delete New Letter Template
+  const handleDeleteCustomTemplate = async (templateId) => {
+    const target = availableTemplatesList.find((t) => t.id === templateId && t.isCustom);
+    if (!target) return;
+    if (!window.confirm(`Delete template "${target.templateName}"?`)) return;
+
+    const updated = customTemplates.filter((t) => t.id !== templateId);
+    setCustomTemplates(updated);
+    try {
+      localStorage.setItem(customTemplatesStorageKey, JSON.stringify(updated));
+    } catch {}
+
+    setTemplates((prev) => {
+      if (!prev) return prev;
+      const next = { ...prev };
+      delete next[templateId];
+      return next;
+    });
+
+    try {
+      await letterService.deleteLetterTemplate(companyId, templateId);
+    } catch {}
+
+    if (formData.templateId === templateId) {
+      const fallback = availableTemplatesList.find((t) => t.id !== templateId);
+      if (fallback) {
+        handleTemplateChange(fallback.id);
+      }
+    }
+    showToast(`✓ Template "${target.templateName}" removed.`);
+  };
+
   // Open Preview Modal
   const handleOpenPreview = (letter) => {
     setSelectedLetter(letter);
@@ -455,7 +722,7 @@ function LetterManagement() {
       return;
     }
 
-    const typeConfig = LETTER_TYPES.find((t) => t.id === formData.letterType);
+    const typeConfig = allLetterTypes.find((t) => t.id === formData.letterType);
     const code = typeConfig ? typeConfig.code : 'LET';
     const randomSeq = String(Math.floor(1000 + Math.random() * 9000));
     const refNo = `NS/${code}/${new Date().getFullYear()}/${randomSeq}`;
@@ -726,6 +993,29 @@ function LetterManagement() {
     });
   }, [letters, activeTab, statusFilter, deptFilter, searchTerm]);
 
+  // Filtered Letter Templates list (built-in + new templates)
+  const filteredTemplates = useMemo(() => {
+    return availableTemplatesList.filter((tpl) => {
+      if (activeTab !== 'all' && tpl.id !== activeTab && tpl.letterType !== activeTab) {
+        return false;
+      }
+      if (statusFilter !== 'All' && (tpl.status || 'Active') !== statusFilter) {
+        return false;
+      }
+      if (searchTerm.trim()) {
+        const q = searchTerm.toLowerCase();
+        const matchesName = tpl.templateName?.toLowerCase().includes(q) || tpl.typeName?.toLowerCase().includes(q);
+        const matchesHeading = tpl.headerTitle?.toLowerCase().includes(q);
+        const matchesCode = tpl.code?.toLowerCase().includes(q);
+        const matchesDesc = tpl.description?.toLowerCase().includes(q);
+        if (!matchesName && !matchesHeading && !matchesCode && !matchesDesc) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }, [availableTemplatesList, activeTab, statusFilter, searchTerm]);
+
   // Unique departments for filter
   const departmentsList = useMemo(() => {
     const depts = new Set(letters.map((l) => l.department).filter(Boolean));
@@ -846,7 +1136,7 @@ function LetterManagement() {
           <button
             type="button"
             className={styles.primaryBtn}
-            onClick={() => handleOpenGenerate()}
+            onClick={handleOpenCustomTemplate}
           >
             <Plus size={16} />
             <span>Add New</span>
@@ -861,7 +1151,7 @@ function LetterManagement() {
             <Search size={15} className={styles.searchIcon} />
             <input
               type="text"
-              placeholder="Search by Employee, Code, Ref No. or Designation..."
+              placeholder="Search letter templates by name, heading or code..."
               className={styles.searchInput}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
@@ -874,7 +1164,7 @@ function LetterManagement() {
             onChange={(e) => handleTabChange(e.target.value)}
           >
             <option value="all">Letter Type: All</option>
-            {LETTER_TYPES.map((type) => (
+            {allLetterTypes.map((type) => (
               <option key={type.id} value={type.id}>
                 {type.name}
               </option>
@@ -886,26 +1176,14 @@ function LetterManagement() {
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
           >
-            {LETTER_STATUSES.map((st) => (
+            {['All', 'Active', 'Inactive', 'Draft'].map((st) => (
               <option key={st} value={st}>
                 Status: {st}
               </option>
             ))}
           </select>
 
-          <select
-            className={styles.selectFilter}
-            value={deptFilter}
-            onChange={(e) => setDeptFilter(e.target.value)}
-          >
-            {departmentsList.map((dept) => (
-              <option key={dept} value={dept}>
-                Dept: {dept}
-              </option>
-            ))}
-          </select>
-
-          {(searchTerm || activeTab !== 'all' || statusFilter !== 'All' || deptFilter !== 'All') && (
+          {(searchTerm || activeTab !== 'all' || statusFilter !== 'All') && (
             <button
               type="button"
               className={styles.resetBtn}
@@ -913,7 +1191,6 @@ function LetterManagement() {
                 setSearchTerm('');
                 handleTabChange('all');
                 setStatusFilter('All');
-                setDeptFilter('All');
               }}
             >
               Reset Filters
@@ -925,8 +1202,11 @@ function LetterManagement() {
           <button
             type="button"
             className={styles.refreshBtn}
-            onClick={() => loadLettersData()}
-            title="Refresh letters from MongoDB database"
+            onClick={() => {
+              loadTemplates();
+              loadLettersData();
+            }}
+            title="Refresh letter templates"
           >
             <RefreshCw size={13} className={loading ? styles.spinner : ''} style={{ marginRight: '5px' }} />
             Refresh
@@ -940,93 +1220,61 @@ function LetterManagement() {
           <table className={styles.table}>
             <thead>
               <tr>
-                <th style={{ width: '26%' }}>Letter Name</th>
+                <th style={{ width: '28%' }}>Letter Name</th>
                 <th style={{ width: '22%' }}>Last Updated</th>
                 <th style={{ width: '20%' }}>Status</th>
-                <th style={{ width: '32%', textAlign: 'center' }}>Actions</th>
+                <th style={{ width: '30%', textAlign: 'center' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan={4}>
-                    <div className={styles.loadingContainer}>
-                      <Loader2 size={24} className={styles.spinner} />
-                      <span>Loading issued letters from database...</span>
-                    </div>
-                  </td>
-                </tr>
-              ) : filteredLetters.length > 0 ? (
-                filteredLetters.map((letter) => {
-                  const typeObj = LETTER_TYPES.find((t) => t.id === letter.letterType);
-                  const letterKey = letter.letterId || letter._id || letter.id || letter.refNo;
-                  const lastUpdatedRaw = letter.updatedAt || letter.issueDate || letter.createdAt;
-                  return (
-                    <tr key={letterKey}>
-                      {/* Letter Name */}
-                      <td>
-                        <span style={{ fontWeight: 600, fontSize: '14px', color: '#0f172a' }}>
-                          {typeObj?.name || letter.letterType}
-                        </span>
-                      </td>
+              {filteredTemplates.length > 0 ? (
+                filteredTemplates.map((tpl) => (
+                  <tr key={tpl.id}>
+                    {/* Letter Name */}
+                    <td>
+                      <span style={{ fontWeight: 600, fontSize: '14px', color: '#0f172a' }}>
+                        {tpl.typeName || tpl.templateName}
+                      </span>
+                    </td>
 
-                      {/* Last Updated */}
-                      <td>
-                        <span style={{ fontSize: '13.5px', color: '#334155', fontWeight: 500 }}>
-                          {formatLetterDate(lastUpdatedRaw)}
-                        </span>
-                      </td>
+                    {/* Last Updated */}
+                    <td>
+                      <span style={{ fontSize: '13.5px', color: '#334155', fontWeight: 500 }}>
+                        {tpl.lastUpdated ? formatLetterDate(tpl.lastUpdated) : 'Configured'}
+                      </span>
+                    </td>
 
-                      {/* Status */}
-                      <td>
-                        <span style={{ fontSize: '13.5px', color: '#334155', fontWeight: 500 }}>
-                          {letter.status}
-                        </span>
-                      </td>
+                    {/* Status */}
+                    <td>
+                      <span style={{ fontSize: '13.5px', color: '#334155', fontWeight: 500 }}>
+                        {tpl.status || 'Active'}
+                      </span>
+                    </td>
 
-                      {/* Actions */}
-                      <td>
-                        <div className={styles.actionsCell} style={{ justifyContent: 'center' }}>
-                          <button
-                            type="button"
-                            className={`${styles.tableActionBtn} ${styles.actionBtnTeal}`}
-                            onClick={() => handleOpenPreview(letter)}
-                            title="Preview Letterhead Document"
-                          >
-                            <span>View</span>
-                          </button>
+                    {/* Actions */}
+                    <td>
+                      <div className={styles.actionsCell} style={{ justifyContent: 'center' }}>
+                        <button
+                          type="button"
+                          className={`${styles.tableActionBtn} ${styles.actionBtnBlue}`}
+                          onClick={() => handleOpenEditTemplate(tpl)}
+                          title="Edit Template"
+                        >
+                          <span>Edit</span>
+                        </button>
 
-                          <button
-                            type="button"
-                            className={`${styles.tableActionBtn} ${styles.actionBtnAmber}`}
-                            onClick={() => handleOpenGenerate(letter.letterType)}
-                            title="Generate Letter"
-                          >
-                            <span>Generate</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            className={`${styles.tableActionBtn} ${styles.actionBtnBlue}`}
-                            onClick={() => handleOpenEdit(letter)}
-                            title="Edit Details"
-                          >
-                            <span>Edit</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            className={`${styles.tableActionBtn} ${styles.actionBtnRed}`}
-                            onClick={() => handleDeleteLetter(letter)}
-                            title="Delete Letter"
-                          >
-                            <span>Delete</span>
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
+                        <button
+                          type="button"
+                          className={`${styles.tableActionBtn} ${styles.actionBtnAmber}`}
+                          onClick={() => handleOpenGenerate(tpl.id)}
+                          title="Generate Letter"
+                        >
+                          <span>Generate</span>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
               ) : (
                 <tr>
                   <td colSpan={4}>
@@ -1034,18 +1282,18 @@ function LetterManagement() {
                       <div className={styles.emptyIcon}>
                         <FileSignature size={24} />
                       </div>
-                      <h4 className={styles.emptyTitle}>No letters found</h4>
+                      <h4 className={styles.emptyTitle}>No letter templates found</h4>
                       <p className={styles.emptyDesc}>
-                        No letters match your current filters. Try resetting the filters or generate a new letter for an employee.
+                        No templates match your current filters. Try resetting the filters or add a new letter template.
                       </p>
                       <button
                         type="button"
                         className={styles.primaryBtn}
-                        onClick={() => handleOpenGenerate()}
+                        onClick={handleOpenCustomTemplate}
                         style={{ marginTop: '8px' }}
                       >
                         <Plus size={15} />
-                        <span>Issue First Letter</span>
+                        <span>Add New Template</span>
                       </button>
                     </div>
                   </td>
@@ -1057,7 +1305,7 @@ function LetterManagement() {
       </div>
 
       <div className={styles.tableFooter}>
-        Showing {filteredLetters.length} of {letters.length} letters
+        Showing {filteredTemplates.length} of {availableTemplatesList.length} letters
       </div>
 
       {/* ================= MODAL 1: GENERATE NEW LETTER ================= */}
@@ -1106,7 +1354,7 @@ function LetterManagement() {
                 >
                   {availableTemplatesList.map((tpl) => (
                     <option key={tpl.id} value={tpl.id}>
-                      {tpl.templateName} — [{tpl.headerTitle}] ({tpl.status})
+                      {tpl.templateName} — [{tpl.headerTitle}] ({tpl.status}){tpl.isCustom ? ' ★ New' : ''}
                     </option>
                   ))}
                 </select>
@@ -1115,13 +1363,23 @@ function LetterManagement() {
                   <span>
                     Template: <strong style={{ color: '#0f172a' }}>{formData.templateName}</strong> &bull; Heading: <strong style={{ color: '#0f172a' }}>{formData.headerTitle}</strong>
                   </span>
-                  <button
-                    type="button"
-                    style={{ background: 'none', border: 'none', color: '#2563eb', cursor: 'pointer', padding: 0, fontSize: '11.5px', textDecoration: 'underline' }}
-                    onClick={() => navigate(`/admin/templates?tab=${formData.letterType}`)}
-                  >
-                    Configure in Template Setup &rarr;
-                  </button>
+                  {availableTemplatesList.find((t) => t.id === formData.templateId)?.isCustom ? (
+                    <button
+                      type="button"
+                      style={{ background: 'none', border: 'none', color: '#dc2626', cursor: 'pointer', padding: 0, fontSize: '11.5px', fontWeight: 600, textDecoration: 'underline' }}
+                      onClick={() => handleDeleteCustomTemplate(formData.templateId)}
+                    >
+                      Delete Template
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      style={{ background: 'none', border: 'none', color: '#2563eb', cursor: 'pointer', padding: 0, fontSize: '11.5px', textDecoration: 'underline' }}
+                      onClick={() => navigate(`/admin/templates?tab=${formData.letterType}`)}
+                    >
+                      Configure in Template Setup &rarr;
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -1338,9 +1596,24 @@ function LetterManagement() {
                   onChange={(e) => setFormData({ ...formData, content: e.target.value })}
                   placeholder="Template content with placeholders..."
                 />
-                <span style={{ fontSize: '11px', color: '#64748b' }}>
-                  Dynamic placeholders like <code>{`{{employeeName}}`}</code>, <code>{`{{employeeCode}}`}</code>, <code>{`{{designation}}`}</code>, <code>{`{{department}}`}</code>, <code>{`{{location}}`}</code>, <code>{`{{joiningDate}}`}</code>, <code>{`{{salary}}`}</code>, <code>{`{{ctc}}`}</code> resolve automatically.
-                </span>
+                <div style={{ fontSize: '12px', color: '#0f172a', fontWeight: 600, lineHeight: 1.7, marginTop: '4px' }}>
+                  <span>Dynamic placeholders like </span>
+                  {['{{employeeName}}', '{{employeeCode}}', '{{designation}}', '{{department}}', '{{location}}', '{{joiningDate}}', '{{salary}}', '{{ctc}}'].map((ph, idx, arr) => (
+                    <React.Fragment key={ph}>
+                      <code
+                        style={{
+                          color: '#0f172a',
+                          fontWeight: 700,
+                          fontSize: '11.5px'
+                        }}
+                      >
+                        {ph}
+                      </code>
+                      {idx < arr.length - 1 ? ', ' : ''}
+                    </React.Fragment>
+                  ))}
+                  <span> resolve automatically.</span>
+                </div>
               </div>
 
               {/* Section 5: Live Document Preview */}
@@ -1896,6 +2169,162 @@ function LetterManagement() {
                   <Loader2 size={15} className={styles.spinner} />
                 ) : null}
                 <span>{isSubmitting ? 'Saving...' : 'Save Changes'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================= MODAL 4: ADD CUSTOM LETTER TEMPLATE ================= */}
+      {isCustomTemplateModalOpen && (
+        <div className={styles.backdrop} onClick={() => setIsCustomTemplateModalOpen(false)}>
+          <div className={styles.modal} onClick={(e) => e.stopPropagation()} style={{ maxWidth: '680px' }}>
+            <div className={styles.modalHeader}>
+              <div className={styles.modalTitleWrap}>
+                <div className={styles.modalHeaderIcon}>
+                  <FileText size={20} />
+                </div>
+                <div>
+                  <h3 className={styles.modalTitle}>
+                    {editingTemplateId ? 'Edit Letter Template' : 'Add New Letter Template'}
+                  </h3>
+                  <p className={styles.modalSubtitle}>
+                    {editingTemplateId
+                      ? 'Update letter heading, reference code, status, and body clauses.'
+                      : 'Create a reusable new letter template with dynamic employee placeholders.'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                className={styles.closeBtn}
+                onClick={() => setIsCustomTemplateModalOpen(false)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className={styles.modalBody}>
+              <div className={styles.formGrid}>
+                <div className={styles.formGroup}>
+                  <label className={styles.label}>
+                    Template Name <span className={styles.required}>*</span>
+                  </label>
+                  <input
+                    type="text"
+                    className={styles.input}
+                    value={customTemplateForm.templateName}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setCustomTemplateForm((prev) => ({
+                        ...prev,
+                        templateName: val,
+                        headerTitle:
+                          !prev.headerTitle || prev.headerTitle === prev.templateName.toUpperCase()
+                            ? val.toUpperCase()
+                            : prev.headerTitle
+                      }));
+                    }}
+                    placeholder="e.g. Promotion Letter, Warning Letter"
+                  />
+                </div>
+
+                <div className={styles.formGroup}>
+                  <label className={styles.label}>
+                    Letterhead Heading <span className={styles.required}>*</span>
+                  </label>
+                  <input
+                    type="text"
+                    className={styles.input}
+                    value={customTemplateForm.headerTitle}
+                    onChange={(e) => setCustomTemplateForm((prev) => ({ ...prev, headerTitle: e.target.value.toUpperCase() }))}
+                    placeholder="e.g. PROMOTION LETTER"
+                  />
+                </div>
+
+                <div className={styles.formGroup}>
+                  <label className={styles.label}>Reference Code</label>
+                  <input
+                    type="text"
+                    className={styles.input}
+                    maxLength={8}
+                    value={customTemplateForm.code}
+                    onChange={(e) => setCustomTemplateForm((prev) => ({ ...prev, code: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') }))}
+                    placeholder="e.g. PROM"
+                  />
+                </div>
+
+                <div className={styles.formGroup}>
+                  <label className={styles.label}>Status</label>
+                  <select
+                    className={styles.select}
+                    value={customTemplateForm.status}
+                    onChange={(e) => setCustomTemplateForm((prev) => ({ ...prev, status: e.target.value }))}
+                  >
+                    <option value="Active">Active</option>
+                    <option value="Inactive">Inactive</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className={styles.formGroup}>
+                <label className={styles.label}>Document Subject</label>
+                <input
+                  type="text"
+                  className={styles.input}
+                  value={customTemplateForm.subject}
+                  onChange={(e) => setCustomTemplateForm((prev) => ({ ...prev, subject: e.target.value }))}
+                  placeholder="e.g. Promotion Letter - {{employeeName}}"
+                />
+              </div>
+
+              <div className={styles.formGroup}>
+                <label className={styles.label}>
+                  Letter Body Content &amp; Clauses <span className={styles.required}>*</span>
+                </label>
+                <textarea
+                  className={styles.textarea}
+                  rows={10}
+                  style={{ fontFamily: 'monospace', fontSize: '12px', lineHeight: 1.5 }}
+                  value={customTemplateForm.content}
+                  onChange={(e) => setCustomTemplateForm((prev) => ({ ...prev, content: e.target.value }))}
+                  placeholder="Write your new letter template body..."
+                />
+                <div style={{ fontSize: '12px', color: '#1141b3ff', fontWeight: 600, lineHeight: 1.7, marginTop: '4px' }}>
+                  <span>Supported placeholders: </span>
+                  {['{{employeeName}}', '{{employeeCode}}', '{{designation}}', '{{department}}', '{{location}}', '{{companyName}}', '{{issueDate}}', '{{joiningDate}}', '{{salary}}', '{{ctc}}', '{{signatoryName}}', '{{signatoryDesignation}}'].map((ph, idx, arr) => (
+                    <React.Fragment key={ph}>
+                      <code
+                        style={{
+                          color: '#0f172a',
+                          fontWeight: 500,
+                          fontSize: '11.5px'
+                        }}
+                      >
+                        {ph}
+                      </code>
+                      {idx < arr.length - 1 ? ', ' : '.'}
+                    </React.Fragment>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className={styles.modalFooter}>
+              <button
+                type="button"
+                className={styles.cancelBtn}
+                onClick={() => setIsCustomTemplateModalOpen(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className={styles.primaryBtn}
+                onClick={handleSaveCustomTemplate}
+              >
+                <Plus size={15} />
+                <span>{editingTemplateId ? 'Save Changes' : 'Save New Template'}</span>
               </button>
             </div>
           </div>

@@ -6,7 +6,8 @@ import {
   updateLetter,
   deleteLetter,
   getLetterTemplates,
-  saveLetterTemplate
+  saveLetterTemplate,
+  deleteLetterTemplate
 } from '../controllers/letterController.js';
 import { protect } from '../middleware/authMiddleware.js';
 
@@ -21,6 +22,9 @@ router.route('/')
 router.route('/templates')
   .get(getLetterTemplates)
   .post(saveLetterTemplate);
+
+router.route('/templates/:letterType')
+  .delete(deleteLetterTemplate);
 
 router.route('/:id')
   .get(getLetterById)

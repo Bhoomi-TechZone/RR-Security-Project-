@@ -23,7 +23,7 @@ const letterSchema = new mongoose.Schema(
     letterType: {
       type: String,
       required: true,
-      enum: ['appointment-letter', 'joining-letter', 'experience-letter', 'full-final-letter'],
+      trim: true,
       index: true,
     },
     templateName: {
