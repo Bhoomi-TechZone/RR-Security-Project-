@@ -343,29 +343,10 @@ function WorkLocations() {
           <div>
             <button
               type="button"
+              className={styles.backBtn}
               onClick={() => navigate('/admin/company-setup')}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '7px',
-                padding: '8px 16px',
-                background: 'rgb(215 119 5)',
-                color: '#ffffff',
-                borderRadius: '8px',
-                fontSize: '12.5px',
-                fontWeight: 600,
-                cursor: 'pointer',
-                transition: 'all 0.15s ease',
-                whiteSpace: 'nowrap'
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.background = 'rgb(180 83 9)';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.background = 'rgb(215 119 5)';
-              }}
             >
-              <ArrowLeft size={15} color="#fff" /> Back to Master Setup
+              <ArrowLeft size={13} /> Back to Master Setup
             </button>
           </div>
         </header>

@@ -64,6 +64,7 @@ function EmployeeTransfer() {
 
   // Tab State: 'history' or 'allocations'
   const [activeTab, setActiveTab] = useState('history');
+  const [isTransferFormOpen, setIsTransferFormOpen] = useState(Boolean(preselectedEmpId));
 
   // Form State for Initiating Transfer
   const [selectedEmpId, setSelectedEmpId] = useState(preselectedEmpId || '');
@@ -416,6 +417,7 @@ function EmployeeTransfer() {
   // Quick Action: Pre-select employee from allocations tab into transfer form
   const handleInitiateForEmployee = (emp) => {
     setSelectedEmpId(emp.id || emp._id || emp.employeeId);
+    setIsTransferFormOpen(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
     showToast(`Loaded ${emp.name} into transfer initiator`, 'success');
   };
@@ -459,64 +461,39 @@ function EmployeeTransfer() {
           </div>
 
           <div className={styles.headerActions}>
-            <button className={styles.refreshBtn} onClick={fetchData} title="Refresh records">
-              <RefreshCw size={15} />
-              <span>Refresh</span>
+            <button
+              type="button"
+              className={styles.refreshBtn}
+              onClick={fetchData}
+              title="Refresh records"
+              aria-label="Refresh records"
+            >
+              <RefreshCw size={13} className={loading ? styles.spinning : ''} />
             </button>
-            <button className={styles.exportBtn} onClick={handleExportExcel} title="Export transfer logs to Excel">
-              <Download size={15} />
+            <button
+              type="button"
+              className={styles.exportBtn}
+              onClick={handleExportExcel}
+              title="Export transfer logs to Excel"
+            >
+              <Download size={13} />
               <span>Export Register</span>
+            </button>
+            <button
+              type="button"
+              className={styles.primaryActionBtn}
+              onClick={() => setIsTransferFormOpen((prev) => !prev)}
+              title="Open or close employee transfer form"
+            >
+              <ArrowLeftRight size={13} />
+              <span>{isTransferFormOpen ? 'Close Transfer Form' : 'Initiate Employee Transfer'}</span>
             </button>
           </div>
         </header>
 
-        {/* Metric Summary Cards */}
-        <section className={styles.metricsGrid}>
-          <div className={styles.metricCard}>
-            <div className={styles.metricIconWrap} style={{ background: 'rgba(79, 70, 229, 0.1)', color: '#4f46e5' }}>
-              <ArrowLeftRight size={22} />
-            </div>
-            <div>
-              <div className={styles.metricValue}>{transferHistory.length}</div>
-              <div className={styles.metricLabel}>Transfers Recorded</div>
-            </div>
-          </div>
-
-          <div className={styles.metricCard}>
-            <div className={styles.metricIconWrap} style={{ background: 'rgba(16, 185, 129, 0.1)', color: '#10b981' }}>
-              <Building2 size={22} />
-            </div>
-            <div>
-              <div className={styles.metricValue}>{clients.length || uniqueClients.length}</div>
-              <div className={styles.metricLabel}>Active Client Companies</div>
-            </div>
-          </div>
-
-          <div className={styles.metricCard}>
-            <div className={styles.metricIconWrap} style={{ background: 'rgba(245, 158, 11, 0.1)', color: '#f59e0b' }}>
-              <Users size={22} />
-            </div>
-            <div>
-              <div className={styles.metricValue}>{employees.length}</div>
-              <div className={styles.metricLabel}>Workforce Headcount</div>
-            </div>
-          </div>
-
-          <div className={styles.metricCard}>
-            <div className={styles.metricIconWrap} style={{ background: 'rgba(14, 165, 233, 0.1)', color: '#0ea5e9' }}>
-              <UserCheck size={22} />
-            </div>
-            <div>
-              <div className={styles.metricValue}>
-                {employees.filter((e) => e.clientName || e.siteLocation).length}
-              </div>
-              <div className={styles.metricLabel}>Deployed at Sites</div>
-            </div>
-          </div>
-        </section>
-
-        {/* Transfer Initiator Card */}
-        <section className={styles.transferCard}>
+        {/* Transfer Initiator Card (Shown on button click) */}
+        {isTransferFormOpen && (
+          <section className={styles.transferCard}>
           <div className={styles.transferCardHeader}>
             <h2 className={styles.transferCardTitle}>
               <ArrowLeftRight size={20} color="#4f46e5" />
@@ -749,12 +726,12 @@ function EmployeeTransfer() {
               >
                 {isSubmitting ? (
                   <>
-                    <RefreshCw size={16} className="animate-spin" />
+                    <RefreshCw size={13} className={styles.spinning} />
                     <span>Processing Transfer...</span>
                   </>
                 ) : (
                   <>
-                    <CheckCircle2 size={16} />
+                    <CheckCircle2 size={13} />
                     <span>Confirm & Transfer Employee</span>
                   </>
                 )}
@@ -762,102 +739,116 @@ function EmployeeTransfer() {
             </div>
           </form>
         </section>
+        )}
 
         {/* Tabbed Content: Transfer History vs Current Allocations */}
         <section className={styles.contentSection}>
           <div className={styles.tabBar}>
             <button
-              className={`${styles.tabBtn} ${activeTab === 'history' ? styles.tabBtnActive : ''}`}
+              type="button"
+              className={`${styles.tabBtn} ${styles.tabRed} ${activeTab === 'history' ? styles.tabBtnActive : ''}`}
               onClick={() => setActiveTab('history')}
             >
-              <Clock size={16} />
-              <span>Transfer History & Logs</span>
-              <span className={styles.tabBadge}>{transferHistory.length}</span>
+              <Clock size={13} />
+              <span>Transfer History &amp; Logs</span>
             </button>
             <button
-              className={`${styles.tabBtn} ${activeTab === 'allocations' ? styles.tabBtnActive : ''}`}
+              type="button"
+              className={`${styles.tabBtn} ${styles.tabPeach} ${activeTab === 'allocations' ? styles.tabBtnActive : ''}`}
               onClick={() => setActiveTab('allocations')}
             >
-              <Users size={16} />
+              <Users size={13} />
               <span>Current Site Allocations</span>
-              <span className={styles.tabBadge}>{employees.length}</span>
             </button>
           </div>
 
-          {/* Search & Filter Toolbar */}
+          {/* Search & Filter Toolbar (Matching All Employees pattern) */}
           <div className={styles.toolbar}>
-            <div className={styles.searchWrap}>
-              <Search size={16} className={styles.searchIcon} />
-              <input
-                type="text"
-                className={styles.searchInput}
-                placeholder={
-                  activeTab === 'history'
-                    ? 'Search transfer logs by employee, client, site...'
-                    : 'Search workforce by name, ID, site...'
-                }
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
-            </div>
+            <div className={styles.controlsRow}>
+              <div className={styles.dropdownsGrid}>
+                <div className={styles.fieldGroup}>
+                  <label className={styles.fieldLabel} htmlFor="tr-client-filter">Client</label>
+                  <select
+                    id="tr-client-filter"
+                    className={styles.filterSelect}
+                    value={clientFilter}
+                    onChange={(e) => setClientFilter(e.target.value)}
+                  >
+                    <option value="all">All Clients</option>
+                    {uniqueClients.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-            <div className={styles.filterGroup}>
-              <select
-                className={styles.filterSelect}
-                value={clientFilter}
-                onChange={(e) => setClientFilter(e.target.value)}
-              >
-                <option value="all">All Clients</option>
-                {uniqueClients.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
+                {activeTab === 'history' && (
+                  <div className={styles.fieldGroup}>
+                    <label className={styles.fieldLabel} htmlFor="tr-reason-filter">Reason</label>
+                    <select
+                      id="tr-reason-filter"
+                      className={styles.filterSelect}
+                      value={reasonFilter}
+                      onChange={(e) => setReasonFilter(e.target.value)}
+                    >
+                      <option value="all">All Reasons</option>
+                      {TRANSFER_REASONS.map((r) => (
+                        <option key={r} value={r}>
+                          {r}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
 
-              {activeTab === 'history' && (
-                <select
-                  className={styles.filterSelect}
-                  value={reasonFilter}
-                  onChange={(e) => setReasonFilter(e.target.value)}
-                >
-                  <option value="all">All Reasons</option>
-                  {TRANSFER_REASONS.map((r) => (
-                    <option key={r} value={r}>
-                      {r}
-                    </option>
-                  ))}
-                </select>
-              )}
+              <div className={styles.searchFieldGroup}>
+                <label className={styles.fieldLabel} htmlFor="tr-search-input">
+                  {activeTab === 'history' ? 'Search Logs' : 'Search Workforce'}
+                </label>
+                <div className={styles.searchBoxGroup}>
+                  <input
+                    id="tr-search-input"
+                    type="text"
+                    className={styles.searchInput}
+                    placeholder={
+                      activeTab === 'history'
+                        ? 'Search employee, client, site...'
+                        : 'Search name, ID, site...'
+                    }
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                  />
+                  <span className={styles.searchIconBtn} aria-hidden="true">
+                    <Search size={15} />
+                  </span>
+                </div>
+              </div>
             </div>
           </div>
 
-          {/* TAB 1: Transfer History Table */}
+          {/* TAB 1: Transfer History Table (6-column compact pattern) */}
           {activeTab === 'history' && (
             <div className={styles.tableResponsive}>
               <table className={styles.table}>
                 <thead>
                   <tr>
-                    <th>Ref ID</th>
-                    <th>Effective Date</th>
+                    <th className={styles.thIndex}>#</th>
                     <th>Employee</th>
                     <th>Previous Assignment</th>
                     <th>Transferred To</th>
-                    <th>Reason</th>
-                    <th>Status</th>
-                    <th style={{ textAlign: 'right' }}>Actions</th>
+                    <th>Date &amp; Reason</th>
+                    <th className={styles.thActions}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filteredHistory.length > 0 ? (
-                    filteredHistory.map((item) => (
+                    filteredHistory.map((item, idx) => (
                       <tr key={item.id}>
-                        <td>
-                          <span style={{ fontFamily: 'monospace', fontWeight: 700, color: '#4f46e5' }}>
-                            {item.id}
-                          </span>
+                        <td className={styles.tdIndex}>
+                          <span className={styles.indexNumber}>{idx + 1}</span>
                         </td>
-                        <td>{item.date}</td>
                         <td>
                           <div className={styles.employeeCell}>
                             <div className={styles.avatarCircle}>
@@ -866,7 +857,7 @@ function EmployeeTransfer() {
                             <div>
                               <div className={styles.empName}>{item.employeeName}</div>
                               <div className={styles.empSub}>
-                                {item.employeeId} • {item.designation}
+                                {item.id} • {item.employeeId}
                               </div>
                             </div>
                           </div>
@@ -876,7 +867,7 @@ function EmployeeTransfer() {
                             <span className={`${styles.routeBadge} ${styles.routeFrom}`}>
                               {item.fromClient || 'N/A'}
                             </span>
-                            <div style={{ fontSize: '11px', color: '#64748b', marginTop: '3px' }}>
+                            <div className={styles.secondaryCellText}>
                               {item.fromSite || '—'}
                             </div>
                           </div>
@@ -886,26 +877,16 @@ function EmployeeTransfer() {
                             <span className={`${styles.routeBadge} ${styles.routeTo}`}>
                               {item.toClient || 'N/A'}
                             </span>
-                            <div style={{ fontSize: '11px', color: '#059669', marginTop: '3px', fontWeight: 500 }}>
+                            <div className={styles.secondaryCellText} style={{ color: '#059669' }}>
                               {item.toSite || '—'}
                             </div>
                           </div>
                         </td>
                         <td>
-                          <span className={styles.reasonBadge}>
+                          <div className={styles.primaryCellText}>{item.date}</div>
+                          <div className={styles.secondaryCellText}>
                             {item.reason}
-                          </span>
-                          {item.remarks && (
-                            <div style={{ fontSize: '11px', color: '#64748b', marginTop: '3px', maxWidth: '180px' }} title={item.remarks}>
-                              {item.remarks.length > 35 ? item.remarks.slice(0, 35) + '...' : item.remarks}
-                            </div>
-                          )}
-                        </td>
-                        <td>
-                          <span className={styles.statusCompleted}>
-                            <CheckCircle2 size={13} />
-                            <span>{item.status || 'Completed'}</span>
-                          </span>
+                          </div>
                         </td>
                         <td style={{ textAlign: 'right' }}>
                           <button
@@ -921,7 +902,7 @@ function EmployeeTransfer() {
                     ))
                   ) : (
                     <tr>
-                      <td colSpan="8">
+                      <td colSpan="6">
                         <div className={styles.emptyState}>
                           <Clock size={36} className={styles.emptyIcon} />
                           <p style={{ margin: 0, fontWeight: 600 }}>No transfer history matches your filters.</p>
@@ -937,59 +918,61 @@ function EmployeeTransfer() {
             </div>
           )}
 
-          {/* TAB 2: Current Site Allocations Table */}
+          {/* TAB 2: Current Site Allocations Table (6-column compact pattern) */}
           {activeTab === 'allocations' && (
             <div className={styles.tableResponsive}>
               <table className={styles.table}>
                 <thead>
                   <tr>
-                    <th>Employee ID</th>
-                    <th>Employee Name</th>
-                    <th>Department & Role</th>
-                    <th>Current Client Company</th>
-                    <th>Site / Work Location</th>
+                    <th className={styles.thIndex}>#</th>
+                    <th>Employee</th>
+                    <th>Role &amp; Department</th>
+                    <th>Placement</th>
                     <th>Status</th>
-                    <th style={{ textAlign: 'right' }}>Action</th>
+                    <th className={styles.thActions}>Action</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filteredAllocations.length > 0 ? (
-                    filteredAllocations.map((emp) => {
+                    filteredAllocations.map((emp, idx) => {
                       const empId = emp.id || emp._id || emp.employeeId;
                       const clientName = emp.clientName || emp.companyName || 'Not Assigned';
                       const siteLoc = emp.siteLocation || emp.site || emp.address || '—';
                       return (
                         <tr key={empId}>
-                          <td style={{ fontFamily: 'monospace', fontWeight: 600 }}>
-                            {emp.employeeId || empId}
+                          <td className={styles.tdIndex}>
+                            <span className={styles.indexNumber}>{idx + 1}</span>
                           </td>
                           <td>
                             <div className={styles.employeeCell}>
                               <div className={styles.avatarCircle}>
                                 {emp.name?.charAt(0) || 'E'}
                               </div>
-                              <span className={styles.empName}>{emp.name}</span>
+                              <div>
+                                <div className={styles.empName}>{emp.name}</div>
+                                <div className={styles.empSub}>{emp.employeeId || empId}</div>
+                              </div>
                             </div>
                           </td>
                           <td>
-                            <div style={{ fontWeight: 500 }}>{emp.designation || 'Staff'}</div>
-                            <div style={{ fontSize: '11px', color: '#64748b' }}>{emp.department || 'General'}</div>
+                            <div className={styles.primaryCellText}>{emp.designation || 'Staff'}</div>
+                            <div className={styles.secondaryCellText}>{emp.department || 'General'}</div>
                           </td>
                           <td>
-                            <span className={`${styles.routeBadge} ${clientName !== 'Not Assigned' ? styles.routeTo : styles.routeFrom}`}>
-                              {clientName}
-                            </span>
-                          </td>
-                          <td style={{ fontSize: '13px', color: '#334155' }}>
-                            {siteLoc}
+                            <div>
+                              <span className={`${styles.routeBadge} ${clientName !== 'Not Assigned' ? styles.routeTo : styles.routeFrom}`}>
+                                {clientName}
+                              </span>
+                              <div className={styles.secondaryCellText}>{siteLoc}</div>
+                            </div>
                           </td>
                           <td>
                             <span
                               style={{
                                 display: 'inline-block',
-                                padding: '3px 8px',
+                                padding: '3px 9px',
                                 borderRadius: '9999px',
-                                fontSize: '11px',
+                                fontSize: '12px',
                                 fontWeight: 700,
                                 background: (emp.status || 'Active').toLowerCase() === 'active' ? '#dcfce7' : '#f1f5f9',
                                 color: (emp.status || 'Active').toLowerCase() === 'active' ? '#15803d' : '#64748b'
@@ -1013,7 +996,7 @@ function EmployeeTransfer() {
                     })
                   ) : (
                     <tr>
-                      <td colSpan="7">
+                      <td colSpan="6">
                         <div className={styles.emptyState}>
                           <Users size={36} className={styles.emptyIcon} />
                           <p style={{ margin: 0, fontWeight: 600 }}>No employees found matching the search criteria.</p>

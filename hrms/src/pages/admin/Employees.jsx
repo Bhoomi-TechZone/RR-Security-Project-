@@ -603,7 +603,7 @@ function Employees() {
           <div className={styles.headerActions}>
             <button
               type="button"
-              className={styles.importBtn}
+              className={styles.salarySlipsBtn}
               onClick={() => navigate(salarySlipsPath)}
               aria-label="Open Salary Slips"
             >

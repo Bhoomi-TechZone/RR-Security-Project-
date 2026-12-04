@@ -122,7 +122,7 @@ export default function SeparationDashboard({
             onClick={onAddNewExit}
             title="Initiate new employee exit / separation"
           >
-            <PlusCircle size={15} />
+            <PlusCircle size={13} />
             <span>Add New Exit</span>
           </button>
 
@@ -132,7 +132,7 @@ export default function SeparationDashboard({
             onClick={onFilterPending}
             title="View pending exits awaiting clearance or approval"
           >
-            <Clock size={15} />
+            <Clock size={13} />
             <span>Pending Exits</span>
           </button>
 
@@ -142,7 +142,7 @@ export default function SeparationDashboard({
             onClick={onFilterFinalized}
             title="View finalized and settled separation records"
           >
-            <Users size={15} />
+            <Users size={13} />
             <span>Finalized Exits</span>
           </button>
         </div>

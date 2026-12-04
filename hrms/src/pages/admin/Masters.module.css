@@ -61,6 +61,61 @@
   margin: 0;
 }
 
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.backBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  background: #f3c995;
+  color: #1e293b;
+  border: 1px solid #f3c995;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  white-space: nowrap;
+}
+
+.backBtn:hover {
+  background: #eab87b;
+  border-color: #eab87b;
+  color: #1e293b;
+}
+
+.addBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  background-color: var(--primary, #2563eb);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  transition: all var(--transition-fast);
+  white-space: nowrap;
+}
+
+.addBtn:hover {
+  background-color: var(--primary-dark, #1d4ed8);
+  box-shadow: var(--shadow-md);
+}
+
 .errorState {
   background-color: var(--surface);
   border: 1px solid var(--border);
@@ -284,7 +339,6 @@
 .referenceReportCard:hover {
   border-color: #cbd5e1;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
-  transform: translateY(-1px);
 }
 
 .cardFormatIcons {
@@ -336,17 +390,19 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
   width: 100%;
-  padding: 8px 12px;
+  height: 28px;
+  padding: 0 10px;
   background: var(--primary, #2563eb);
   color: #ffffff;
   border: none;
-  border-radius: 6px;
-  font-size: 12.5px;
+  border-radius: 5px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   transition: all 0.15s ease;
+  white-space: nowrap;
 }
 
 .cardOpenBtn:hover {
@@ -354,23 +410,27 @@
 }
 
 .secondaryButton {
-  background: #ffffff;
-  border: 1px solid var(--border, #cbd5e1);
-  color: var(--text-primary, #1e293b);
-  padding: 8px 14px;
-  border-radius: 6px;
-  font-size: 13px;
+  background: #f3c995;
+  border: 1px solid #f3c995;
+  color: #1e293b;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 5px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  gap: 5px;
   transition: all 0.15s ease;
+  white-space: nowrap;
 }
 
 .secondaryButton:hover {
-  background: #f8fafc;
-  border-color: #94a3b8;
+  background: #eab87b;
+  border-color: #eab87b;
+  color: #1e293b;
 }
 
 .salarySubTabsContainer {

@@ -1358,10 +1358,10 @@ function Templates() {
               <div className={styles.headerActions}>
                 <button
                   type="button"
-                  className={styles.btnPrimary}
+                  className={styles.addBtn}
                   onClick={() => setIsAddCustomModalOpen(true)}
                 >
-                  <Plus size={15} />
+                  <Plus size={13} />
                   <span>Add New Template</span>
                 </button>
               </div>
@@ -1508,29 +1508,11 @@ function Templates() {
               <div className={styles.headerActions}>
                 <button
                   type="button"
+                  className={styles.backBtn}
                   onClick={handleBackToTemplates}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '7px',
-                    padding: '8px 16px',
-                    background: 'rgb(215 119 5)',
-                    color: '#ffffff',
-                    borderRadius: '8px',
-                    fontSize: '12.5px',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    transition: 'all 0.15s ease',
-                    whiteSpace: 'nowrap'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.background = 'rgb(180 83 9)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.background = 'rgb(215 119 5)';
-                  }}
                 >
-                  <ArrowLeft size={15} color="#fff" /> Back to Template Setup
+                  <ArrowLeft size={13} />
+                  <span>Back to Template Setup</span>
                 </button>
               </div>
             </header>

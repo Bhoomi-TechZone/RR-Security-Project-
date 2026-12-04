@@ -17,11 +17,14 @@ import {
   MessageCircle,
   Mail,
   Edit2,
-  Trash2
+  Trash2,
+  ChevronDown,
+  RotateCcw
 } from 'lucide-react';
 import AdminLayout from '../../components/layout/AdminLayout';
 import Toast from '../../components/common/Toast';
 import ConfirmModal from '../../components/common/ConfirmModal';
+import Dropdown from '../../components/common/Dropdown';
 import { useCompany } from '../../context/CompanyContext';
 import masterService from '../../services/masterService';
 import onboardingService from '../../services/onboardingService';
@@ -309,104 +312,71 @@ export default function Onboarding() {
 
           <div className={styles.headerActions}>
             <Link to="/admin/employees/add" className={styles.secondaryBtn}>
-              <Sparkles size={16} />
+              <Sparkles size={13} />
               <span>Direct Add Employee</span>
             </Link>
             <Link to="/admin/onboarding/add" className={styles.primaryBtn}>
-              <UserPlus size={16} />
+              <UserPlus size={13} />
               <span>New Onboard</span>
             </Link>
           </div>
         </header>
 
-        {/* Metrics Grid */}
-        <div className={styles.metricsGrid}>
-          <div className={styles.metricCard}>
-            <div className={styles.metricInfo}>
-              <span className={styles.metricLabel}>In Onboarding</span>
-              <span className={styles.metricValue}>{metrics.inPipeline}</span>
-              <span className={styles.metricDesc}>Active in pipeline</span>
-            </div>
-            <div className={styles.metricIconWrap} style={{ background: '#eff6ff', color: '#2563eb' }}>
-              <Users size={22} />
-            </div>
-          </div>
+        {/* Unified Filter + Table Container (Matching All Employees & Recruitment) */}
+        <div className={styles.filtersContainer}>
+          <div className={styles.controlsRow}>
+            <div className={styles.dropdownsGrid}>
+              <div className={styles.fieldGroup}>
+                <label className={styles.fieldLabel} htmlFor="onb-cat-filter">Job Category</label>
+                <select
+                  id="onb-cat-filter"
+                  className={styles.select}
+                  value={selectedCategory}
+                  onChange={(e) => setSelectedCategory(e.target.value)}
+                >
+                  <option value="all">All Job Categories</option>
+                  {categoriesList.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-          <div className={styles.metricCard}>
-            <div className={styles.metricInfo}>
-              <span className={styles.metricLabel}>Document Verification</span>
-              <span className={styles.metricValue}>{metrics.docVerification}</span>
-              <span className={styles.metricDesc}>Aadhaar/Police checks</span>
-            </div>
-            <div className={styles.metricIconWrap} style={{ background: '#f5f3ff', color: '#7c3aed' }}>
-              <FileCheck2 size={22} />
-            </div>
-          </div>
-
-          <div className={styles.metricCard}>
-            <div className={styles.metricInfo}>
-              <span className={styles.metricLabel}>Ready for Deploy</span>
-              <span className={styles.metricValue}>{metrics.readyToDeploy}</span>
-              <span className={styles.metricDesc}>Cleared & site assigned</span>
-            </div>
-            <div className={styles.metricIconWrap} style={{ background: '#ecfdf5', color: '#059669' }}>
-              <ShieldCheck size={22} />
-            </div>
-          </div>
-
-          <div className={styles.metricCard}>
-            <div className={styles.metricInfo}>
-              <span className={styles.metricLabel}>Converted to Staff</span>
-              <span className={styles.metricValue}>{metrics.completed}</span>
-              <span className={styles.metricDesc}>Officially joined</span>
-            </div>
-            <div className={styles.metricIconWrap} style={{ background: '#ecfeff', color: '#0891b2' }}>
-              <CheckCircle2 size={22} />
-            </div>
-          </div>
-        </div>
-
-        {/* Toolbar: Search & Filter Controls */}
-        <div className={styles.toolbarCard}>
-          <div className={styles.filterControls}>
-            <div className={styles.searchBox}>
-              <Search size={16} className={styles.searchIcon} />
-              <input
-                type="text"
-                placeholder="Search candidate name, ID, or role..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className={styles.searchInput}
-              />
+              <div className={styles.fieldGroup}>
+                <label className={styles.fieldLabel} htmlFor="onb-stage-filter">Stage</label>
+                <select
+                  id="onb-stage-filter"
+                  className={styles.select}
+                  value={selectedStage}
+                  onChange={(e) => handleStageChange(e.target.value)}
+                >
+                  <option value="all">All Stages ({onboardingList.length})</option>
+                  {ONBOARDING_STAGES.filter((s) => s.id !== 'all').map((st) => (
+                    <option key={st.id} value={st.id}>
+                      {st.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
 
-            {/* Job Category Filter */}
-            <select
-              className={styles.filterSelect}
-              value={selectedCategory}
-              onChange={(e) => setSelectedCategory(e.target.value)}
-            >
-              <option value="all">All Job Categories</option>
-              {categoriesList.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
-                </option>
-              ))}
-            </select>
-
-            {/* Stage Filter */}
-            <select
-              className={styles.filterSelect}
-              value={selectedStage}
-              onChange={(e) => handleStageChange(e.target.value)}
-            >
-              <option value="all">All Stages ({onboardingList.length})</option>
-              {ONBOARDING_STAGES.filter((s) => s.id !== 'all').map((st) => (
-                <option key={st.id} value={st.id}>
-                  {st.label}
-                </option>
-              ))}
-            </select>
+            <div className={styles.searchFieldGroup}>
+              <label className={styles.fieldLabel} htmlFor="onb-search-input">Search Candidate</label>
+              <div className={styles.searchBoxGroup}>
+                <input
+                  id="onb-search-input"
+                  type="text"
+                  placeholder="Search candidate name, ID, or role..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className={styles.searchInput}
+                />
+                <span className={styles.searchIconBtn} aria-hidden="true">
+                  <Search size={15} />
+                </span>
+              </div>
+            </div>
 
             {(searchTerm || selectedCategory !== 'all' || selectedStage !== 'all') && (
               <button
@@ -419,24 +389,25 @@ export default function Onboarding() {
                   navigate('/admin/onboarding');
                 }}
               >
-                Reset
+                <RotateCcw size={13} />
+                <span>Reset</span>
               </button>
             )}
           </div>
         </div>
 
-        {/* Table View */}
+        {/* Table View (6-column compact pattern matching All Employees & Recruitment) */}
         <div className={styles.tableCard}>
           <div className={styles.tableWrap}>
             <table className={styles.onboardingTable}>
               <thead>
                 <tr>
-                  <th>Candidate & ID</th>
-                  <th>Contact Details</th>
-                  <th>Joining Date</th>
-                  <th>Documents Status</th>
-                  <th>Current Stage</th>
-                  <th style={{ textAlign: 'right' }}>Actions</th>
+                  <th className={styles.thIndex}>#</th>
+                  <th>Candidate</th>
+                  <th>Contact &amp; Joining</th>
+                  <th>Documents</th>
+                  <th>Stage</th>
+                  <th className={styles.thActions}>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -455,7 +426,7 @@ export default function Onboarding() {
                     </td>
                   </tr>
                 ) : (
-                  filteredList.map((item) => {
+                  filteredList.map((item, idx) => {
                     const uploadedEntries = Object.entries(item.documents || {}).filter(([_, d]) => {
                       if (!d) return false;
                       return Boolean(d.photo || d.photoFront || d.photoBack || d.fileUrl || (d.number && d.status !== 'Pending'));
@@ -463,10 +434,20 @@ export default function Onboarding() {
                     const uploadedCount = uploadedEntries.length;
                     const verifiedCount = uploadedEntries.filter(([_, d]) => d?.status === 'Verified' || d?.status === 'Approved').length;
                     const isAllDocsVerified = uploadedCount > 0 && verifiedCount === uploadedCount;
+                    const detailPath = `/admin/onboarding/${item._id || item.id}`;
 
                     return (
-                      <tr key={item.id} className={styles.tableRow}>
-                        {/* Candidate & ID */}
+                      <tr
+                        key={item.id}
+                        className={styles.tableRow}
+                        onClick={() => navigate(detailPath)}
+                      >
+                        {/* 1. # Index */}
+                        <td className={styles.tdIndex}>
+                          <span className={styles.indexNumber}>{idx + 1}</span>
+                        </td>
+
+                        {/* 2. Candidate Photo, Name & ID / Role */}
                         <td>
                           <div className={styles.candidateCell}>
                             {item.photo ? (
@@ -476,87 +457,60 @@ export default function Onboarding() {
                                 {(item.candidateName || 'C').charAt(0).toUpperCase()}
                               </div>
                             )}
-                            <div>
-                              <Link to={`/admin/onboarding/${item._id || item.id}`} className={styles.candidateLink}>
+                            <div className={styles.candidateInfo}>
+                              <Link
+                                to={detailPath}
+                                className={styles.candidateLink}
+                                onClick={(e) => e.stopPropagation()}
+                              >
                                 {item.candidateName}
                               </Link>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                <span className={styles.badgeId}>{item.id}</span>
-                                {item.appliedFor && (
-                                  <span style={{ fontSize: 12, fontWeight: 600, color: '#334155' }}>
-                                    • {item.appliedFor}
-                                  </span>
-                                )}
-                                {item.candidateId && (
-                                  <span style={{ fontSize: 11, color: 'var(--text-muted)', fontFamily: 'monospace' }}>
-                                    ({item.candidateId})
-                                  </span>
-                                )}
-                              </div>
+                              <span className={styles.candidateCode}>
+                                {item.id}{item.appliedFor ? ` • ${item.appliedFor}` : ''}
+                              </span>
                             </div>
                           </div>
                         </td>
 
-                        {/* Contact Details */}
-                        <td>
+                        {/* 3. Contact & Joining */}
+                        <td onClick={(e) => e.stopPropagation()}>
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600 }}>
-                              <Phone size={13} style={{ color: 'var(--text-muted)' }} />
-                              <span>{item.mobile || '—'}</span>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                              <span className={styles.primaryCellText}>
+                                <Phone size={12} style={{ color: 'var(--text-muted)', marginRight: 4, verticalAlign: 'middle' }} />
+                                {item.mobile || '—'}
+                              </span>
                               {item.mobile && (
                                 <a
                                   href={`https://wa.me/91${item.mobile.replace(/[^0-9]/g, '')}`}
                                   target="_blank"
                                   rel="noreferrer"
-                                  style={{ color: '#16a34a', display: 'inline-flex' }}
+                                  className={styles.contactIconBtn}
                                   title="WhatsApp Candidate"
                                 >
-                                  <MessageCircle size={14} />
+                                  <MessageCircle size={12} style={{ color: '#16a34a' }} />
                                 </a>
                               )}
-                            </div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5 }}>
-                              <span style={{ color: 'var(--text-muted)' }}>{item.email || '—'}</span>
                               {item.email && (
                                 <button
                                   type="button"
                                   onClick={() => handleSendEmailInvite(item)}
                                   disabled={sendingEmailId === item.id}
-                                  title="Send / Resend Onboarding Invitation Email with Verification Link"
-                                  style={{
-                                    background: '#eff6ff',
-                                    border: '1px solid #bfdbfe',
-                                    color: '#2563eb',
-                                    borderRadius: 4,
-                                    padding: '1px 6px',
-                                    fontSize: 10.5,
-                                    fontWeight: 700,
-                                    cursor: 'pointer',
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: 3
-                                  }}
+                                  title={`Send Onboarding Invite to ${item.email}`}
+                                  className={styles.inviteBtn}
                                 >
-                                  <Mail size={10} />
+                                  <Mail size={11} />
                                   <span>{sendingEmailId === item.id ? 'Sending...' : 'Invite'}</span>
                                 </button>
                               )}
                             </div>
+                            <div className={styles.secondaryCellText}>
+                              Join: {item.proposedJoiningDate || 'TBD'} • {formatINR(item.offeredSalary)}
+                            </div>
                           </div>
                         </td>
 
-                        {/* Joining Date */}
-                        <td>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600 }}>
-                            <Calendar size={14} style={{ color: '#059669' }} />
-                            {item.proposedJoiningDate || 'TBD'}
-                          </div>
-                          <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
-                            Offered: {formatINR(item.offeredSalary)}
-                          </div>
-                        </td>
-
-                        {/* Documents Status */}
+                        {/* 4. Documents Status */}
                         <td>
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                             <span
@@ -564,90 +518,102 @@ export default function Onboarding() {
                               style={{
                                 background: isAllDocsVerified ? '#ecfdf5' : '#fefce8',
                                 color: isAllDocsVerified ? '#059669' : '#854d0e',
-                                border: `1px solid ${isAllDocsVerified ? '#a7f3d0' : '#fef08a'}`
+                                border: `1px solid ${isAllDocsVerified ? '#a7f3d0' : '#fef08a'}`,
+                                width: 'fit-content'
                               }}
                             >
-                              <FileCheck2 size={13} />
+                              <FileCheck2 size={12} />
                               {uploadedCount > 0 ? `${verifiedCount} of ${uploadedCount} Verified` : '0 Uploaded'}
                             </span>
                             {item.selfSubmitted ? (
-                              <span style={{ fontSize: 11, fontWeight: 700, color: '#16a34a', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                                <CheckCircle2 size={12} /> Docs Uploaded by Candidate
+                              <span style={{ fontSize: 12.5, fontWeight: 600, color: '#16a34a', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                                <CheckCircle2 size={12} /> Docs Uploaded
                               </span>
                             ) : (
-                              <span style={{ fontSize: 11, color: '#64748b', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                                <Clock size={12} /> Awaiting Candidate Submission
+                              <span className={styles.secondaryCellText} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                                <Clock size={12} /> Awaiting Submission
                               </span>
                             )}
                           </div>
                         </td>
 
-                        {/* Current Stage */}
+                        {/* 5. Current Stage */}
                         <td>{getStageBadge(item.stage)}</td>
 
-                        {/* Actions */}
-                        <td>
+                        {/* 6. Actions (Quick Edit + Options Dropdown matching All Employees & Recruitment) */}
+                        <td onClick={(e) => e.stopPropagation()}>
                           <div className={styles.actionCell}>
-                            {item.stage !== 'completed' ? (
-                              <button
-                                className={styles.convertBtn}
-                                onClick={() => handleDirectConvert(item)}
-                                title="Convert to permanent Employee record"
-                              >
-                                <Sparkles size={13} />
-                                <span>Convert to Employee</span>
-                              </button>
-                            ) : (
-                              <span
-                                className={styles.convertedTag}
-                                title={`Permanent Employee Code: ${item.createdEmployeeCode}`}
-                              >
-                                <CheckCircle2 size={13} />
-                                <span>{item.createdEmployeeCode}</span>
-                              </span>
-                            )}
-
-                            <Link
-                              to={`/admin/onboarding/${item._id || item.id}`}
-                              className={styles.viewBtn}
-                              title="Open Full Onboarding Dossier"
-                            >
-                              <Eye size={13} />
-                              <span>Dossier</span>
-                            </Link>
-
-                            {/* Edit Action Button (Dedicated Edit Page) */}
-                            <Link
-                              to={`/admin/onboarding/${item._id || item.id}/edit`}
-                              className={styles.editBtn}
+                            <button
+                              type="button"
+                              className={styles.quickEditBtn}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                navigate(`${detailPath}/edit`);
+                              }}
                               title="Edit Onboarding Details"
                               aria-label="Edit onboarding details"
                             >
                               <Edit2 size={13} />
-                            </Link>
-
-                            {/* Delete Action Button (Protected if already converted) */}
-                            {item.stage !== 'completed' ? (
-                              <button
-                                type="button"
-                                className={styles.deleteBtn}
-                                onClick={() => setDeleteModal({ isOpen: true, candidate: item })}
-                                title="Remove from Onboarding Pipeline"
-                                aria-label="Delete candidate from onboarding"
-                              >
-                                <Trash2 size={13} />
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                className={styles.deleteBtnDisabled}
-                                disabled
-                                title="Converted to Employee (Cannot be deleted)"
-                                aria-label="Delete disabled for converted employee"
-                              >
-                                <Trash2 size={13} />
-                              </button>
-                            )}
+                            </button>
+                            <Dropdown
+                              align="right"
+                              trigger={
+                                <button type="button" className={styles.optionsBtn} aria-label="Onboarding options">
+                                  <span>Options</span>
+                                  <ChevronDown size={13} className={styles.chevronIcon} />
+                                </button>
+                              }
+                            >
+                              <ul className={styles.menuList}>
+                                <li>
+                                  <button
+                                    type="button"
+                                    className={styles.menuItem}
+                                    onClick={() => navigate(detailPath)}
+                                  >
+                                    <Eye size={14} />
+                                    <span>View Dossier</span>
+                                  </button>
+                                </li>
+                                {item.stage !== 'completed' ? (
+                                  <li>
+                                    <button
+                                      type="button"
+                                      className={styles.menuItem}
+                                      onClick={() => handleDirectConvert(item)}
+                                      style={{ color: '#059669' }}
+                                    >
+                                      <Sparkles size={14} color="#059669" />
+                                      <span>Convert to Employee</span>
+                                    </button>
+                                  </li>
+                                ) : (
+                                  <li>
+                                    <button
+                                      type="button"
+                                      className={styles.menuItem}
+                                      disabled
+                                      style={{ color: '#065f46', opacity: 0.85, cursor: 'default' }}
+                                    >
+                                      <CheckCircle2 size={14} color="#059669" />
+                                      <span>Converted ({item.createdEmployeeCode})</span>
+                                    </button>
+                                  </li>
+                                )}
+                                {item.stage !== 'completed' && (
+                                  <li>
+                                    <button
+                                      type="button"
+                                      className={`${styles.menuItem} ${styles.deleteItem}`}
+                                      onClick={() => setDeleteModal({ isOpen: true, candidate: item })}
+                                    >
+                                      <Trash2 size={14} />
+                                      <span>Remove from Pipeline</span>
+                                    </button>
+                                  </li>
+                                )}
+                              </ul>
+                            </Dropdown>
                           </div>
                         </td>
                       </tr>

@@ -22,12 +22,15 @@ import {
   Layers,
   ArrowUpRight,
   TrendingUp,
-  FileSpreadsheet
+  FileSpreadsheet,
+  ChevronDown,
+  RotateCcw
 } from 'lucide-react';
 import styles from './ClientBillingAdmin.module.css';
 import AdminLayout from '../../components/layout/AdminLayout';
 import Toast from '../../components/common/Toast';
 import ConfirmModal from '../../components/common/ConfirmModal';
+import Dropdown from '../../components/common/Dropdown';
 
 // Initial realistic billing records for client organizations
 const INITIAL_INVOICES = [
@@ -415,7 +418,7 @@ function ClientBillingAdmin() {
           <div className={styles.headerActions}>
             <button
               type="button"
-              className={styles.actionBtn}
+              className={styles.refreshBtn}
               onClick={() => {
                 setLoading(true);
                 setTimeout(() => {
@@ -424,18 +427,18 @@ function ClientBillingAdmin() {
                 }, 600);
               }}
               title="Refresh Billing Data"
+              aria-label="Refresh Billing Data"
             >
-              <RefreshCw size={15} className={loading ? styles.spinning : ''} />
-              <span>Refresh</span>
+              <RefreshCw size={13} className={loading ? styles.spinning : ''} />
             </button>
 
             <button
               type="button"
-              className={styles.actionBtn}
+              className={styles.exportBtn}
               onClick={handleExportStatement}
               title="Export all client invoices to Excel/CSV"
             >
-              <FileSpreadsheet size={15} />
+              <FileSpreadsheet size={13} />
               <span>Export Statement</span>
             </button>
 
@@ -445,130 +448,146 @@ function ClientBillingAdmin() {
               onClick={() => setIsCreateModalOpen(true)}
               title="Create new Tax Invoice for Client"
             >
-              <Plus size={16} />
+              <Plus size={13} />
               <span>Generate Invoice</span>
             </button>
           </div>
         </div>
 
-        {/* KPI Cards Row */}
+        {/* KPI Cards Row (Matching Reference StatCard Design) */}
         <div className={styles.kpiRow}>
-          <div className={styles.kpiCard}>
-            <div className={`${styles.kpiIconWrap} ${styles.iconBlue}`}>
-              <Receipt size={22} />
-            </div>
-            <div className={styles.kpiContent}>
+          <div className={`${styles.kpiCard} ${styles.kpiCardBlue}`}>
+            <div className={styles.kpiTopRow}>
               <span className={styles.kpiLabel}>Total Invoiced (YTD)</span>
-              <span className={styles.kpiValue}>
-                ₹{kpis.totalBilled.toLocaleString('en-IN')}
-              </span>
-              <span className={styles.kpiSubText}>
-                <span className={styles.kpiTrendPos}>+14.2%</span> across {invoices.length} billing cycles
-              </span>
+              <Receipt size={18} className={styles.kpiIconBlue} />
             </div>
+            <div className={styles.kpiValue}>
+              ₹{kpis.totalBilled.toLocaleString('en-IN')}
+            </div>
+            <div className={styles.kpiSubText}>
+              <span className={styles.kpiTrendPos}>+14.2%</span> across {invoices.length} billing cycles
+            </div>
+            <div className={`${styles.kpiDecorCircle} ${styles.decorBlue}`} aria-hidden="true" />
           </div>
 
-          <div className={styles.kpiCard}>
-            <div className={`${styles.kpiIconWrap} ${styles.iconGreen}`}>
-              <CheckCircle2 size={22} />
-            </div>
-            <div className={styles.kpiContent}>
+          <div className={`${styles.kpiCard} ${styles.kpiCardGreen}`}>
+            <div className={styles.kpiTopRow}>
               <span className={styles.kpiLabel}>Total Collected / Paid</span>
-              <span className={styles.kpiValue}>
-                ₹{kpis.totalPaid.toLocaleString('en-IN')}
-              </span>
-              <span className={styles.kpiSubText}>
-                <span className={styles.kpiTrendPos}>{kpis.collectionRate}%</span> realization rate
-              </span>
+              <CheckCircle2 size={18} className={styles.kpiIconGreen} />
             </div>
+            <div className={styles.kpiValue}>
+              ₹{kpis.totalPaid.toLocaleString('en-IN')}
+            </div>
+            <div className={styles.kpiSubText}>
+              <span className={styles.kpiTrendPos}>{kpis.collectionRate}%</span> realization rate
+            </div>
+            <div className={`${styles.kpiDecorCircle} ${styles.decorGreen}`} aria-hidden="true" />
           </div>
 
-          <div className={styles.kpiCard}>
-            <div className={`${styles.kpiIconWrap} ${styles.iconAmber}`}>
-              <AlertCircle size={22} />
-            </div>
-            <div className={styles.kpiContent}>
+          <div className={`${styles.kpiCard} ${styles.kpiCardAmber}`}>
+            <div className={styles.kpiTopRow}>
               <span className={styles.kpiLabel}>Outstanding Balance</span>
-              <span className={styles.kpiValue}>
-                ₹{kpis.totalPending.toLocaleString('en-IN')}
-              </span>
-              <span className={styles.kpiSubText}>
-                {kpis.overdueCount > 0 ? (
-                  <span className={styles.kpiTrendAlert}>{kpis.overdueCount} Overdue Invoices</span>
-                ) : (
-                  'All within payment SLA'
-                )}
-              </span>
+              <AlertCircle size={18} className={styles.kpiIconAmber} />
             </div>
+            <div className={styles.kpiValue}>
+              ₹{kpis.totalPending.toLocaleString('en-IN')}
+            </div>
+            <div className={styles.kpiSubText}>
+              {kpis.overdueCount > 0 ? (
+                <span className={styles.kpiTrendAlert}>{kpis.overdueCount} Overdue Invoices</span>
+              ) : (
+                'All within payment SLA'
+              )}
+            </div>
+            <div className={`${styles.kpiDecorCircle} ${styles.decorAmber}`} aria-hidden="true" />
           </div>
 
-          <div className={styles.kpiCard}>
-            <div className={`${styles.kpiIconWrap} ${styles.iconPurple}`}>
-              <Building2 size={22} />
-            </div>
-            <div className={styles.kpiContent}>
+          <div className={`${styles.kpiCard} ${styles.kpiCardPurple}`}>
+            <div className={styles.kpiTopRow}>
               <span className={styles.kpiLabel}>Active Workforces</span>
-              <span className={styles.kpiValue}>
-                {kpis.totalGuards} Guards
-              </span>
-              <span className={styles.kpiSubText}>
-                Deployed at {uniqueClients.length} client sites
-              </span>
+              <Building2 size={18} className={styles.kpiIconPurple} />
             </div>
+            <div className={styles.kpiValue}>
+              {kpis.totalGuards} Guards
+            </div>
+            <div className={styles.kpiSubText}>
+              Deployed at {uniqueClients.length} client sites
+            </div>
+            <div className={`${styles.kpiDecorCircle} ${styles.decorPurple}`} aria-hidden="true" />
           </div>
         </div>
 
-        {/* Filter Controls Toolbar */}
-        <div className={styles.filterCard}>
-          <div className={styles.searchBox}>
-            <Search size={16} className={styles.searchIcon} />
-            <input
-              type="text"
-              placeholder="Search invoice number, client name, or GSTIN..."
-              className={styles.searchInput}
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
-          </div>
+        {/* Unified Filter + Table Container */}
+        <div className={styles.filtersContainer}>
+          <div className={styles.controlsRow}>
+            <div className={styles.dropdownsGrid}>
+              <div className={styles.fieldGroup}>
+                <label className={styles.fieldLabel} htmlFor="bill-client-filter">Client</label>
+                <select
+                  id="bill-client-filter"
+                  className={styles.selectDropdown}
+                  value={clientFilter}
+                  onChange={(e) => setClientFilter(e.target.value)}
+                >
+                  <option value="all">All Clients ({uniqueClients.length})</option>
+                  {uniqueClients.map((client) => (
+                    <option key={client} value={client}>
+                      {client}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-          <div className={styles.filterControls}>
-            <select
-              className={styles.selectDropdown}
-              value={clientFilter}
-              onChange={(e) => setClientFilter(e.target.value)}
-            >
-              <option value="all">All Clients ({uniqueClients.length})</option>
-              {uniqueClients.map((client) => (
-                <option key={client} value={client}>
-                  {client}
-                </option>
-              ))}
-            </select>
+              <div className={styles.fieldGroup}>
+                <label className={styles.fieldLabel} htmlFor="bill-period-filter">Period</label>
+                <select
+                  id="bill-period-filter"
+                  className={styles.selectDropdown}
+                  value={periodFilter}
+                  onChange={(e) => setPeriodFilter(e.target.value)}
+                >
+                  <option value="all">All Periods</option>
+                  {uniquePeriods.map((period) => (
+                    <option key={period} value={period}>
+                      {period}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-            <select
-              className={styles.selectDropdown}
-              value={periodFilter}
-              onChange={(e) => setPeriodFilter(e.target.value)}
-            >
-              <option value="all">All Periods</option>
-              {uniquePeriods.map((period) => (
-                <option key={period} value={period}>
-                  {period}
-                </option>
-              ))}
-            </select>
+              <div className={styles.fieldGroup}>
+                <label className={styles.fieldLabel} htmlFor="bill-status-filter">Status</label>
+                <select
+                  id="bill-status-filter"
+                  className={styles.selectDropdown}
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                >
+                  <option value="all">All Statuses</option>
+                  <option value="paid">Paid</option>
+                  <option value="partially paid">Partially Paid</option>
+                  <option value="pending">Pending</option>
+                  <option value="overdue">Overdue</option>
+                </select>
+              </div>
+            </div>
 
-            <select
-              className={styles.selectDropdown}
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-            >
-              <option value="all">All Statuses</option>
-              <option value="paid">Paid</option>
-              <option value="partially paid">Partially Paid</option>
-              <option value="pending">Pending</option>
-              <option value="overdue">Overdue</option>
-            </select>
+            <div className={styles.searchFieldGroup}>
+              <label className={styles.fieldLabel} htmlFor="bill-search-input">Search Invoice</label>
+              <div className={styles.searchBoxGroup}>
+                <input
+                  id="bill-search-input"
+                  type="text"
+                  placeholder="Search invoice, client or GSTIN..."
+                  className={styles.searchInput}
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                />
+                <span className={styles.searchIconBtn} aria-hidden="true">
+                  <Search size={15} />
+                </span>
+              </div>
+            </div>
 
             {(searchTerm || clientFilter !== 'all' || periodFilter !== 'all' || statusFilter !== 'all') && (
               <button
@@ -581,13 +600,14 @@ function ClientBillingAdmin() {
                   setStatusFilter('all');
                 }}
               >
-                Reset Filters
+                <RotateCcw size={13} />
+                <span>Reset</span>
               </button>
             )}
           </div>
         </div>
 
-        {/* Invoices Data Table */}
+        {/* Invoices Data Table (6-column compact pattern) */}
         <div className={styles.tableCard}>
           <div className={styles.tableHeaderBar}>
             <h3 className={styles.tableTitle}>
@@ -601,27 +621,23 @@ function ClientBillingAdmin() {
             <table className={styles.dataTable}>
               <thead>
                 <tr>
-                  <th>Invoice No</th>
-                  <th>Client Organization</th>
-                  <th>Billing Period</th>
-                  <th>Deployed Force</th>
-                  <th>Base Amount</th>
-                  <th>GST (18%)</th>
-                  <th>Gross Total</th>
-                  <th>Balance Due</th>
-                  <th>Status</th>
-                  <th className={styles.alignRight}>Actions</th>
+                  <th className={styles.thIndex}>#</th>
+                  <th>Invoice &amp; Client</th>
+                  <th>Period &amp; Force</th>
+                  <th>Amount &amp; GST</th>
+                  <th>Balance &amp; Status</th>
+                  <th className={styles.thActions}>Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredInvoices.length === 0 ? (
                   <tr>
-                    <td colSpan="10" className={styles.emptyCell}>
+                    <td colSpan="6" className={styles.emptyCell}>
                       No client billing statements matched your search or filter criteria.
                     </td>
                   </tr>
                 ) : (
-                  filteredInvoices.map((inv) => {
+                  filteredInvoices.map((inv, idx) => {
                     const statusLower = (inv.status || 'pending').toLowerCase();
                     let statusClass = styles.statusPending;
                     if (statusLower === 'paid') statusClass = styles.statusPaid;
@@ -629,92 +645,116 @@ function ClientBillingAdmin() {
                     if (statusLower === 'partially paid') statusClass = styles.statusPartiallyPaid;
 
                     return (
-                      <tr key={inv.id}>
-                        <td>
-                          <span className={styles.invBadge}>{inv.invoiceNo}</span>
+                      <tr
+                        key={inv.id}
+                        className={styles.tableRow}
+                        onClick={() => setSelectedInvoice(inv)}
+                      >
+                        <td className={styles.tdIndex}>
+                          <span className={styles.indexNumber}>{idx + 1}</span>
                         </td>
                         <td>
                           <div className={styles.clientCol}>
                             <span className={styles.clientName}>{inv.clientName}</span>
-                            <span className={styles.clientMeta}>GSTIN: {inv.gstin || 'Unregistered'}</span>
-                          </div>
-                        </td>
-                        <td>{inv.billingPeriod}</td>
-                        <td>
-                          <div className={styles.workforceCol}>
-                            <span className={styles.workforceBadge}>
-                              {inv.guardCount} Guards
+                            <span className={styles.clientMeta}>
+                              {inv.invoiceNo} • GSTIN: {inv.gstin || 'Unregistered'}
                             </span>
                           </div>
                         </td>
-                        <td>₹{(inv.baseAmount || 0).toLocaleString('en-IN')}</td>
-                        <td>₹{(inv.gstAmount || 0).toLocaleString('en-IN')}</td>
                         <td>
-                          <strong className={styles.amountText}>
-                            ₹{(inv.grossAmount || 0).toLocaleString('en-IN')}
-                          </strong>
+                          <div className={styles.clientCol}>
+                            <span className={styles.primaryCellText}>{inv.billingPeriod}</span>
+                            <span className={styles.clientMeta}>{inv.guardCount} Guards</span>
+                          </div>
                         </td>
                         <td>
-                          {inv.pendingAmount > 0 ? (
-                            <span style={{ color: '#dc2626', fontWeight: 600 }}>
-                              ₹{inv.pendingAmount.toLocaleString('en-IN')}
+                          <div className={styles.clientCol}>
+                            <strong className={styles.amountText}>
+                              ₹{(inv.grossAmount || 0).toLocaleString('en-IN')}
+                            </strong>
+                            <span className={styles.clientMeta}>
+                              Base: ₹{(inv.baseAmount || 0).toLocaleString('en-IN')} • GST: ₹{(inv.gstAmount || 0).toLocaleString('en-IN')}
                             </span>
-                          ) : (
-                            <span style={{ color: '#059669', fontWeight: 600 }}>Settled</span>
-                          )}
+                          </div>
                         </td>
                         <td>
-                          <span className={`${styles.statusPill} ${statusClass}`}>
-                            {inv.status}
-                          </span>
+                          <div className={styles.clientCol}>
+                            <div>
+                              <span className={`${styles.statusPill} ${statusClass}`}>
+                                {inv.status}
+                              </span>
+                            </div>
+                            <span
+                              className={styles.clientMeta}
+                              style={{ color: inv.pendingAmount > 0 ? '#dc2626' : '#059669', fontWeight: 600 }}
+                            >
+                              {inv.pendingAmount > 0
+                                ? `Due: ₹${inv.pendingAmount.toLocaleString('en-IN')}`
+                                : 'Settled'}
+                            </span>
+                          </div>
                         </td>
-                        <td className={styles.alignRight}>
+                        <td onClick={(e) => e.stopPropagation()}>
                           <div className={styles.actionButtonGroup}>
                             <button
                               type="button"
-                              className={styles.viewActionBtn}
+                              className={styles.quickViewBtn}
                               onClick={() => setSelectedInvoice(inv)}
                               title="View itemized Tax Invoice"
+                              aria-label="View Tax Invoice"
                             >
                               <Eye size={13} />
-                              <span>View</span>
                             </button>
-
-                            {inv.pendingAmount > 0 && (
-                              <button
-                                type="button"
-                                className={styles.payActionBtn}
-                                onClick={() => {
-                                  setPaymentModalInvoice(inv);
-                                  setPaymentAmount(inv.pendingAmount);
-                                }}
-                                title="Record payment settlement"
-                              >
-                                <CreditCard size={13} />
-                                <span>Pay</span>
-                              </button>
-                            )}
-
-                            <button
-                              type="button"
-                              className={styles.iconActionBtn}
-                              onClick={() => {
-                                showToast(`Downloading Tax Invoice PDF: ${inv.invoiceNo}`, 'success');
-                              }}
-                              title="Download Tax Invoice PDF"
+                            <Dropdown
+                              align="right"
+                              trigger={
+                                <button type="button" className={styles.optionsBtn} aria-label="Invoice options">
+                                  <span>Options</span>
+                                  <ChevronDown size={13} className={styles.chevronIcon} />
+                                </button>
+                              }
                             >
-                              <Download size={14} />
-                            </button>
-
-                            <button
-                              type="button"
-                              className={styles.iconActionBtn}
-                              onClick={() => setDeleteConfirm({ isOpen: true, invoice: inv })}
-                              title="Void Invoice"
-                              style={{ color: '#ef4444' }}
-                            >
-                              <Trash2 size={14} />
-                            </button>
+                              <ul className={styles.menuList}>
+                                {inv.pendingAmount > 0 && (
+                                  <li>
+                                    <button
+                                      type="button"
+                                      className={styles.menuItem}
+                                      onClick={() => {
+                                        setPaymentModalInvoice(inv);
+                                        setPaymentAmount(inv.pendingAmount);
+                                      }}
+                                      style={{ color: '#059669' }}
+                                    >
+                                      <CreditCard size={14} color="#059669" />
+                                      <span>Record Payment</span>
+                                    </button>
+                                  </li>
+                                )}
+                                <li>
+                                  <button
+                                    type="button"
+                                    className={styles.menuItem}
+                                    onClick={() => {
+                                      showToast(`Downloading Tax Invoice PDF: ${inv.invoiceNo}`, 'success');
+                                    }}
+                                  >
+                                    <Download size={14} />
+                                    <span>Download PDF</span>
+                                  </button>
+                                </li>
+                                <li>
+                                  <button
+                                    type="button"
+                                    className={`${styles.menuItem} ${styles.deleteItem}`}
+                                    onClick={() => setDeleteConfirm({ isOpen: true, invoice: inv })}
+                                  >
+                                    <Trash2 size={14} />
+                                    <span>Void Invoice</span>
+                                  </button>
+                                </li>
+                              </ul>
+                            </Dropdown>
                           </div>
                         </td>
                       </tr>

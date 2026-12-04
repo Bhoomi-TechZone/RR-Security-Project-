@@ -1,5 +1,4 @@
 import React from 'react';
-import { Edit2, Power, Key, Trash2 } from 'lucide-react';
 import StatusBadge from '../common/StatusBadge';
 import styles from './CompanyDetailsHeader.module.css';
 
@@ -7,7 +6,7 @@ import styles from './CompanyDetailsHeader.module.css';
  * CompanyDetailsHeader Component
  * Renders the top profile card in the Company Details view.
  */
-function CompanyDetailsHeader({ company, onEdit, onToggleStatus, onOpenCredentials, onDelete }) {
+function CompanyDetailsHeader({ company }) {
   if (!company) return null;
 
   const isCompanyActive = company.status === 'active';
@@ -64,34 +63,6 @@ function CompanyDetailsHeader({ company, onEdit, onToggleStatus, onOpenCredentia
             ) : (company.industry || 'Facility Management & Services')}
           </p>
         </div>
-      </div>
-
-      <div className={styles.actions}>
-        {onOpenCredentials && (
-          <button className={styles.editBtn} onClick={onOpenCredentials} title="View & manage client login credentials">
-            <Key size={16} />
-            <span>Credentials</span>
-          </button>
-        )}
-        <button className={styles.editBtn} onClick={onEdit}>
-          <Edit2 size={16} />
-          <span>Edit Client</span>
-        </button>
-        <button
-          className={`${styles.statusBtn} ${
-            isCompanyActive ? styles.deactivate : styles.activate
-          }`}
-          onClick={onToggleStatus}
-        >
-          <Power size={16} />
-          <span>{isCompanyActive ? 'Deactivate' : 'Activate'}</span>
-        </button>
-        {onDelete && (
-          <button className={styles.deleteBtn} onClick={onDelete} title="Delete this client permanently from database">
-            <Trash2 size={16} />
-            <span>Delete</span>
-          </button>
-        )}
       </div>
     </div>
   );

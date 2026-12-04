@@ -415,7 +415,6 @@
 .placeholderPill:hover {
   background: #eef2ff;
   border-color: #a5b4fc;
-  transform: translateY(-1px);
 }
 
 /* Printable Document Preview Paper Sheet */
@@ -498,38 +497,98 @@
 }
 
 /* Buttons */
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.backBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  background: #f3c995;
+  color: #1e293b;
+  border: 1px solid #f3c995;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.backBtn:hover {
+  background: #eab87b;
+  border-color: #eab87b;
+  color: #1e293b;
+}
+
+.addBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  background-color: var(--primary, #2563eb);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.addBtn:hover {
+  background-color: var(--primary-dark, #1d4ed8);
+  box-shadow: var(--shadow-md);
+}
+
 .btnPrimary {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 8px 16px;
-  font-size: 13px;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  font-size: 12px;
   font-weight: 600;
   color: white;
-  background: #4f46e5;
-  border: 1px solid #4338ca;
-  border-radius: var(--radius-sm, 6px);
+  background: var(--primary, #2563eb);
+  border: none;
+  border-radius: 5px;
   cursor: pointer;
   transition: all 0.15s ease;
+  white-space: nowrap;
 }
 
 .btnPrimary:hover {
-  background: #4338ca;
+  background: var(--primary-dark, #1d4ed8);
 }
 
 .btnSecondary {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 8px 14px;
-  font-size: 13px;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
   font-weight: 600;
   color: #334155;
   background: white;
   border: 1px solid var(--border, #cbd5e1);
-  border-radius: var(--radius-sm, 6px);
+  border-radius: 5px;
   cursor: pointer;
   transition: all 0.15s ease;
+  white-space: nowrap;
 }
 
 .btnSecondary:hover {
@@ -540,16 +599,19 @@
 .btnOutlinePrimary {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  font-size: 12.5px;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
   font-weight: 600;
   color: #4f46e5;
   background: #eef2ff;
   border: 1px solid #c7d2fe;
-  border-radius: var(--radius-sm, 6px);
+  border-radius: 5px;
   cursor: pointer;
   transition: all 0.15s ease;
+  white-space: nowrap;
 }
 
 .btnOutlinePrimary:hover {
@@ -1215,7 +1277,6 @@
 .referenceReportCard:hover {
   border-color: #cbd5e1;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
-  transform: translateY(-1px);
 }
 
 .cardFormatIcons {
@@ -1265,17 +1326,19 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
   width: 100%;
-  padding: 8px 12px;
+  height: 28px;
+  padding: 0 10px;
   background: var(--primary, #2563eb);
   color: #ffffff;
   border: none;
-  border-radius: 6px;
-  font-size: 12.5px;
+  border-radius: 5px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   transition: all 0.15s ease;
+  white-space: nowrap;
 }
 
 .cardOpenBtn:hover {
@@ -1283,23 +1346,27 @@
 }
 
 .secondaryButton {
-  background: #ffffff;
-  border: 1px solid var(--border, #cbd5e1);
-  color: var(--text-primary, #1e293b);
-  padding: 8px 14px;
-  border-radius: 6px;
-  font-size: 13px;
+  background: #f3c995;
+  border: 1px solid #f3c995;
+  color: #1e293b;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 5px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  gap: 5px;
   transition: all 0.15s ease;
+  white-space: nowrap;
 }
 
 .secondaryButton:hover {
-  background: #f8fafc;
-  border-color: #94a3b8;
+  background: #eab87b;
+  border-color: #eab87b;
+  color: #1e293b;
 }
 
 .header {

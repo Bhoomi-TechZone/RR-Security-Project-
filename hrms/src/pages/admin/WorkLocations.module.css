@@ -63,6 +63,30 @@
   margin: 0;
 }
 
+.backBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  background: #f3c995;
+  color: #1e293b;
+  border: 1px solid #f3c995;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.backBtn:hover {
+  background: #eab87b;
+  border-color: #eab87b;
+  color: #1e293b;
+}
+
 @media (max-width: 576px) {
   .header {
     margin-bottom: 20px;

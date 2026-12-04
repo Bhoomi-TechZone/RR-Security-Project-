@@ -13,22 +13,15 @@ function CompanyFilters({
   onStatusFilterChange,
   onResetFilters
 }) {
+  const hasActiveFilters = Boolean(searchTerm) || statusFilter !== 'all';
+
   return (
     <div className={styles.filtersContainer}>
-      <div className={styles.searchWrapper}>
-        <Search className={styles.searchIcon} size={18} />
-        <input
-          type="text"
-          className={styles.searchInput}
-          placeholder="Search client, GSTIN or contact person..."
-          value={searchTerm}
-          onChange={(e) => onSearchChange(e.target.value)}
-        />
-      </div>
-
-      <div className={styles.actions}>
-        <div className={styles.selectWrapper}>
+      <div className={styles.controlsRow}>
+        <div className={styles.fieldGroup}>
+          <label className={styles.fieldLabel} htmlFor="cli-status-filter">Status</label>
           <select
+            id="cli-status-filter"
             className={styles.statusSelect}
             value={statusFilter}
             onChange={(e) => onStatusFilterChange(e.target.value)}
@@ -40,14 +33,34 @@ function CompanyFilters({
           </select>
         </div>
 
-        <button
-          className={styles.resetBtn}
-          onClick={onResetFilters}
-          aria-label="Reset all search and status filters"
-        >
-          <RotateCcw size={14} />
-          <span>Reset Filters</span>
-        </button>
+        <div className={styles.searchFieldGroup}>
+          <label className={styles.fieldLabel} htmlFor="cli-search-input">Search Client</label>
+          <div className={styles.searchBoxGroup}>
+            <input
+              id="cli-search-input"
+              type="text"
+              className={styles.searchInput}
+              placeholder="Search client, GSTIN or contact..."
+              value={searchTerm}
+              onChange={(e) => onSearchChange(e.target.value)}
+            />
+            <span className={styles.searchIconBtn} aria-hidden="true">
+              <Search size={15} />
+            </span>
+          </div>
+        </div>
+
+        {hasActiveFilters && (
+          <button
+            type="button"
+            className={styles.resetBtn}
+            onClick={onResetFilters}
+            aria-label="Reset all search and status filters"
+          >
+            <RotateCcw size={13} />
+            <span>Reset</span>
+          </button>
+        )}
       </div>
     </div>
   );

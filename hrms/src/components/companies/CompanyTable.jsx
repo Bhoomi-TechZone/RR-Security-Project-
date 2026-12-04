@@ -1,4 +1,5 @@
 import React from 'react';
+import { Edit2 } from 'lucide-react';
 import StatusBadge from '../common/StatusBadge';
 import CompanyActionMenu from './CompanyActionMenu';
 import EmptyState from '../common/EmptyState';
@@ -98,26 +99,25 @@ function CompanyTable({
         <table className={styles.table}>
           <thead>
             <tr>
-              <th>Client ID</th>
+              <th className={styles.thIndex}>#</th>
               <th>Client</th>
-              <th>GSTIN</th>
-              <th>Contact Person</th>
-              <th>Contract Start</th>
-              <th>Contract End</th>
-              <th>Employees</th>
+              <th>Contact &amp; GSTIN</th>
+              <th>Contract &amp; Staff</th>
               <th>Status</th>
-              <th className={styles.textCenter}>Actions</th>
+              <th className={styles.thActions}>Actions</th>
             </tr>
           </thead>
           <tbody>
             {companies.map((company, index) => {
               const displayClientId = company.clientId || `CLI-${String(index + 1).padStart(3, '0')}`;
               return (
-                <tr key={company._id || company.id || company.clientId}>
-                  <td>
-                    <span className={styles.clientIdBadge}>
-                      {displayClientId}
-                    </span>
+                <tr
+                  key={company._id || company.id || company.clientId}
+                  className={styles.tableRow}
+                  onClick={() => onAction && onAction('view', company)}
+                >
+                  <td className={styles.tdIndex}>
+                    <span className={styles.indexNumber}>{index + 1}</span>
                   </td>
                   <td>
                     <div className={styles.companyCell}>
@@ -133,43 +133,61 @@ function CompanyTable({
                         )}
                       </div>
                       <div className={styles.info}>
-                        <span 
+                        <span
                           className={styles.companyName}
-                          style={{ cursor: 'pointer' }}
-                          onClick={() => onAction && onAction('view', company)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onAction && onAction('view', company);
+                          }}
                           title="Click to view details"
                         >
                           {company.name}
                         </span>
-                        <span className={styles.companyAddress}>{company.address || 'No address provided'}</span>
+                        <span className={styles.companyMeta}>
+                          {displayClientId} • {company.address || 'No address provided'}
+                        </span>
                       </div>
                     </div>
                   </td>
                   <td>
-                    <span className={styles.gstin}>{company.gstin || 'N/A'}</span>
-                  </td>
-                  <td>
                     <div className={styles.contactCell}>
-                      <span className={styles.contactName}>{company.contactPerson || 'N/A'}</span>
-                      <span className={styles.contactPhone}>{company.contactNumber || ''}</span>
+                      <span className={styles.contactName}>
+                        {company.contactPerson || 'N/A'}{company.contactNumber ? ` • ${company.contactNumber}` : ''}
+                      </span>
+                      <span className={styles.contactMeta}>
+                        GSTIN: {company.gstin || 'N/A'}
+                      </span>
                     </div>
                   </td>
                   <td>
-                    <span className={styles.date}>{formatDate(company.contractStartDate)}</span>
-                  </td>
-                  <td>
-                    <span className={styles.date}>{formatDate(company.contractEndDate)}</span>
-                  </td>
-                  <td>
-                    <span className={styles.employeeCount}>
-                      {company.employees || 0} {company.employees === 1 ? 'Employee' : 'Employees'}
-                    </span>
+                    <div className={styles.contactCell}>
+                      <span className={styles.employeeCount}>
+                        {company.employees || 0} {company.employees === 1 ? 'Employee' : 'Employees'}
+                      </span>
+                      <span className={styles.contactMeta}>
+                        {formatDate(company.contractStartDate)} – {formatDate(company.contractEndDate)}
+                      </span>
+                    </div>
                   </td>
                   <td>
                     <StatusBadge status={company.status} />
                   </td>
-                  <td className={styles.textCenter}>
-                    <CompanyActionMenu company={company} onAction={onAction} />
+                  <td onClick={(e) => e.stopPropagation()}>
+                    <div className={styles.actionsCell}>
+                      <button
+                        type="button"
+                        className={styles.quickEditBtn}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onAction && onAction('edit', company);
+                        }}
+                        title="Edit Client"
+                        aria-label="Edit Client"
+                      >
+                        <Edit2 size={13} />
+                      </button>
+                      <CompanyActionMenu company={company} onAction={onAction} />
+                    </div>
                   </td>
                 </tr>
               );

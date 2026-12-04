@@ -66,17 +66,42 @@
   flex-wrap: wrap;
 }
 
+.credentialsBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  background-color: #f3c995;
+  border: 1px solid #f3c995;
+  border-radius: 5px;
+  color: #1e293b;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  white-space: nowrap;
+}
+
+.credentialsBtn:hover {
+  background-color: #eab87b;
+  border-color: #eab87b;
+  color: #1e293b;
+}
+
 .editBtn {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  height: 40px;
-  padding: 0 16px;
-  background-color: #ffffff;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  color: var(--text-secondary);
-  font-size: var(--text-base);
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  background-color: var(--primary, #2563eb);
+  border: none;
+  border-radius: 5px;
+  color: #ffffff;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   transition: all var(--transition-fast);
@@ -84,20 +109,19 @@
 }
 
 .editBtn:hover {
-  border-color: #9ca3af;
-  color: var(--text-primary);
-  background-color: var(--background);
+  background-color: var(--primary-dark, #1d4ed8);
 }
 
 .statusBtn {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  height: 40px;
-  padding: 0 16px;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
   border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  font-size: var(--text-base);
+  border-radius: 5px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   transition: all var(--transition-fast);
@@ -127,14 +151,15 @@
 .deleteBtn {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  height: 40px;
-  padding: 0 16px;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
   background-color: #ffffff;
   border: 1px solid #fecaca;
-  border-radius: var(--radius-sm);
+  border-radius: 5px;
   color: #dc2626;
-  font-size: var(--text-base);
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   transition: all var(--transition-fast);

@@ -4,7 +4,6 @@ import { Users, ClipboardCheck, CreditCard, Info, ArrowRight, Building2 } from '
 import styles from './CompanyDetails.module.css';
 
 import AdminLayout from '../../components/layout/AdminLayout';
-import CompanyDetailsHeader from '../../components/companies/CompanyDetailsHeader';
 import CompanyOverview from '../../components/companies/CompanyOverview';
 import CompanyForm from '../../components/companies/CompanyForm';
 import ClientCredentialsModal from '../../components/companies/ClientCredentialsModal';
@@ -376,29 +375,48 @@ function CompanyDetails() {
           <span className={styles.crumbActive}>{company.name}</span>
         </div>
 
-        {/* Profile Card Header */}
-        <CompanyDetailsHeader
-          company={company}
-          onEdit={() => setIsFormOpen(true)}
-          onToggleStatus={handleStatusToggle}
-          onOpenCredentials={() => setIsCredentialsOpen(true)}
-          onDelete={canDelete('clients') ? () => setIsDeleteConfirmOpen(true) : null}
-        />
-
-        {/* Tabs switcher menu */}
+        {/* Combined Client Identity & Colorful Tabs Row */}
         <div className={styles.tabsWrapper}>
+          <div className={styles.headerClientInfo}>
+            <div className={styles.headerAvatar}>
+              {company.logo ? (
+                <img
+                  src={company.logo}
+                  alt={company.name}
+                  style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 'inherit' }}
+                />
+              ) : (
+                company.initials || company.name.substring(0, 2).toUpperCase()
+              )}
+            </div>
+            <div className={styles.headerTitleGroup}>
+              <h1 className={styles.headerName}>{company.name}</h1>
+              {company.clientId && (
+                <span className={styles.headerClientId}>{company.clientId}</span>
+              )}
+              <StatusBadge status={company.status} />
+            </div>
+          </div>
+
           <div className={styles.tabsList} role="tablist">
             {tabs.map((tab) => {
               const TabIcon = tab.icon;
+              const colorClass = {
+                overview: styles.tabRed,
+                employees: styles.tabSlate,
+                attendance: styles.tabPeach,
+                billing: styles.tabRose
+              }[tab.id] || styles.tabRed;
+
               return (
                 <button
                   key={tab.id}
                   role="tab"
                   aria-selected={activeTab === tab.id}
-                  className={`${styles.tabBtn} ${activeTab === tab.id ? styles.tabActive : ''}`}
+                  className={`${styles.tabBtn} ${colorClass} ${activeTab === tab.id ? styles.tabActive : ''}`}
                   onClick={() => setActiveTab(tab.id)}
                 >
-                  <TabIcon size={16} />
+                  <TabIcon size={13} />
                   <span>{tab.name}</span>
                 </button>
               );

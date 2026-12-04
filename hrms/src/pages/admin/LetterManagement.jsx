@@ -1138,7 +1138,7 @@ Sincerely,
             className={styles.primaryBtn}
             onClick={handleOpenCustomTemplate}
           >
-            <Plus size={16} />
+            <Plus size={13} />
             <span>Add New</span>
           </button>
         </div>
@@ -1207,9 +1207,9 @@ Sincerely,
               loadLettersData();
             }}
             title="Refresh letter templates"
+            aria-label="Refresh letter templates"
           >
-            <RefreshCw size={13} className={loading ? styles.spinner : ''} style={{ marginRight: '5px' }} />
-            Refresh
+            <RefreshCw size={13} className={loading ? styles.spinner : ''} />
           </button>
         </div>
       </div>

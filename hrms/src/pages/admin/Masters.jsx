@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { 
-  ArrowLeft, ArrowRight, Search, X, Settings2, Landmark, UserCheck, 
+  ArrowLeft, ArrowRight, Plus, Search, X, Settings2, Landmark, UserCheck, 
   MapPin, Shield, CalendarDays, CalendarOff, CalendarHeart, FileCheck, Briefcase, Layers 
 } from 'lucide-react';
 import styles from './Masters.module.css';
@@ -1200,114 +1200,60 @@ function Masters() {
                     : activeTab === 'salary-components' ? (salaryComponentSubTab === 'deductions' ? 'Configure statutory deductions (PF, ESI, PT, TDS), loan recoveries, and food deductions.' : 'Configure and manage earnings, basic wages, DA, HRA, allowances, reimbursements, and overtime pay.') : `Configure and manage organization ${TAB_LABELS[activeTab]?.toLowerCase() || 'master'} records and configurations.`}
                 </p>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                {activeTab === 'departments' || activeTab === 'designations' ? (
+              <div className={styles.headerActions}>
+                <button
+                  type="button"
+                  className={styles.backBtn}
+                  onClick={() => {
+                    if (activeTab === 'departments' || activeTab === 'designations') {
+                      navigate(isUserPanel ? '/user/masters' : '/admin/company-setup');
+                    } else if (activeTab === 'salary-components') {
+                      navigate(isUserPanel ? '/user/masters' : '/admin/company-setup?category=payroll-setup');
+                    } else {
+                      handleBackToMasters();
+                    }
+                  }}
+                >
+                  <ArrowLeft size={13} />
+                  <span>
+                    {isUserPanel
+                      ? 'Back to Masters'
+                      : activeTab === 'departments' || activeTab === 'designations'
+                      ? 'Back to Company Setup'
+                      : activeTab === 'salary-components'
+                      ? 'Back to Payroll Setup'
+                      : 'Back to All Masters Setup'}
+                  </span>
+                </button>
+                {canAdd('masters') && (
                   <button
                     type="button"
-                    onClick={() => navigate(isUserPanel ? '/user/masters' : '/admin/company-setup')}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '7px',
-                      padding: '8px 16px',
-                      background: 'rgb(215 119 5)',
-                      color: '#ffffff',
-                      borderRadius: '8px',
-                      fontSize: '12.5px',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      transition: 'all 0.15s ease',
-                      whiteSpace: 'nowrap'
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.background = 'rgb(180 83 9)';
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.background = 'rgb(215 119 5)';
+                    className={styles.addBtn}
+                    onClick={() => {
+                      setEditingItem(null);
+                      setIsFormOpen(true);
                     }}
                   >
-                    <ArrowLeft size={15} color="#fff" /> {isUserPanel ? 'Back to Masters' : 'Back to Company Setup'}
-                  </button>
-                ) : activeTab === 'salary-components' ? (
-                  <button
-                    type="button"
-                    onClick={() => navigate(isUserPanel ? '/user/masters' : '/admin/company-setup?category=payroll-setup')}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '7px',
-                      padding: '8px 16px',
-                      background: 'rgb(215 119 5)',
-                      color: '#ffffff',
-                      borderRadius: '8px',
-                      fontSize: '12.5px',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      transition: 'all 0.15s ease',
-                      whiteSpace: 'nowrap'
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.background = 'rgb(180 83 9)';
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.background = 'rgb(215 119 5)';
-                    }}
-                  >
-                    <ArrowLeft size={15} color="#fff" /> {isUserPanel ? 'Back to Masters' : 'Back to Payroll Setup'}
-                  </button>
-                ) : (activeTab === 'client-services' || activeTab === 'clients') ? (
-                  <button
-                    type="button"
-                    onClick={handleBackToMasters}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '7px',
-                      padding: '8px 16px',
-                      background: 'rgb(215 119 5)',
-                      color: '#ffffff',
-                      borderRadius: '8px',
-                      fontSize: '12.5px',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      transition: 'all 0.15s ease',
-                      whiteSpace: 'nowrap'
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.background = 'rgb(180 83 9)';
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.background = 'rgb(215 119 5)';
-                    }}
-                  >
-                    <ArrowLeft size={15} color="#fff" /> {isUserPanel ? 'Back to Masters' : 'Back to All Masters Setup'}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleBackToMasters}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '7px',
-                      padding: '8px 16px',
-                      background: 'rgb(215 119 5)',
-                      color: '#ffffff',
-                      borderRadius: '8px',
-                      fontSize: '12.5px',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      transition: 'all 0.15s ease',
-                      whiteSpace: 'nowrap'
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.background = 'rgb(180 83 9)';
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.background = 'rgb(215 119 5)';
-                    }}
-                  >
-                    <ArrowLeft size={15} color="#fff" /> {isUserPanel ? 'Back to Masters' : 'Back to All Masters Setup'}
+                    <Plus size={13} />
+                    <span>
+                      {activeTab === 'salary-components'
+                        ? (salaryComponentSubTab === 'deductions' ? 'Add Deduction' : 'Add Earning')
+                        : ({
+                            banks: 'Add Bank',
+                            'job-categories': 'Add Job Category',
+                            'client-services': 'Add Services',
+                            clients: 'Add Services',
+                            departments: 'Add Department',
+                            designations: 'Add Designation',
+                            'employee-types': 'Add Employee Type',
+                            sites: 'Add Site',
+                            posts: 'Add Post',
+                            shifts: 'Add Shift',
+                            'leave-types': 'Add Leave Type',
+                            holidays: 'Add Holiday',
+                            'document-types': 'Add Document Type'
+                          }[activeTab] || 'Add Record')}
+                    </span>
                   </button>
                 )}
               </div>
@@ -1339,14 +1285,14 @@ function Masters() {
                 </button>
               </div>
             )}
-            {/* Toolbar with Search and Contextual Add Button */}
+            {/* Toolbar with Search */}
             <MasterToolbar subTab={salaryComponentSubTab}
               activeTab={activeTab}
               searchTerm={searchTerm}
               onSearchChange={setSearchTerm}
               holidayYear={holidayYear}
               onHolidayYearChange={setHolidayYear}
-              canAdd={canAdd('masters')}
+              canAdd={false}
               customAddLabel={activeTab === 'salary-components' ? (salaryComponentSubTab === 'deductions' ? 'Add Deduction' : 'Add Earning') : null}
               onAddNew={() => {
                 setEditingItem(null);

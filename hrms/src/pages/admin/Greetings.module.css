@@ -78,30 +78,52 @@
   word-break: break-word;
 }
 
-/* Read Help Button (Teal Pill) */
+/* Read Help & Refresh Header Buttons */
 .readHelpBtn {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 7px 16px;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
   background-color: #0d9488;
   color: #ffffff;
   border: none;
-  border-radius: 6px;
-  font-size: 13px;
+  border-radius: 5px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   box-shadow: 0 1px 2px rgba(13, 148, 136, 0.2);
-  transition: background-color 0.15s ease, transform 0.1s ease;
+  transition: background-color 0.15s ease;
+  white-space: nowrap;
 }
 
 .readHelpBtn:hover {
   background-color: #0f766e;
-  transform: translateY(-1px);
 }
 
-.readHelpBtn:active {
-  transform: translateY(0);
+.refreshBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 8px;
+  background-color: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 5px;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.refreshBtn:hover {
+  background-color: #f8fafc;
+  border-color: #2563eb;
+  color: #2563eb;
 }
 
 /* 2x2 Grid for 4 Greeting Cards */
@@ -398,55 +420,53 @@
 }
 
 .btnSaveRed {
-  height: 40px;
-  padding: 0 28px;
-  background-color: #dc2626; /* Primary red from user image */
+  height: 28px;
+  padding: 0 14px;
+  background-color: #dc2626;
   color: #ffffff;
   border: none;
-  border-radius: 6px;
-  font-size: 14px;
-  font-weight: 700;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 600;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  gap: 5px;
   cursor: pointer;
   box-shadow: 0 1px 3px rgba(220, 38, 38, 0.25);
-  transition: background-color 0.15s ease, transform 0.1s ease;
+  transition: background-color 0.15s ease;
+  white-space: nowrap;
 }
 
 .btnSaveRed:hover {
   background-color: #b91c1c;
-  transform: translateY(-1px);
-}
-
-.btnSaveRed:active {
-  transform: translateY(0);
 }
 
 .btnSaveRed:disabled {
   opacity: 0.65;
   cursor: not-allowed;
-  transform: none;
 }
 
 .btnDispatch {
-  height: 40px;
-  padding: 0 20px;
-  background-color: #eff6ff;
-  color: #1d4ed8;
-  border: 1px solid #bfdbfe;
-  border-radius: 6px;
-  font-size: 13px;
+  height: 28px;
+  padding: 0 11px;
+  background-color: #2563eb;
+  color: #ffffff;
+  border: none;
+  border-radius: 5px;
+  font-size: 12px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  gap: 5px;
   cursor: pointer;
   transition: background-color 0.15s ease;
+  white-space: nowrap;
 }
 
 .btnDispatch:hover {
-  background-color: #dbeafe;
+  background-color: #1d4ed8;
 }
 
 .btnDispatch:disabled {
@@ -629,25 +649,40 @@
 }
 
 .btnCancel {
-  padding: 8px 18px;
-  background: #ffffff;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 10px;
+  background: #f3c995;
+  border: 1px solid #f3c995;
+  border-radius: 5px;
+  font-size: 12px;
   font-weight: 600;
-  color: #475569;
+  color: #1e293b;
   cursor: pointer;
+  white-space: nowrap;
+}
+
+.btnCancel:hover {
+  background: #eab87b;
+  border-color: #eab87b;
 }
 
 .btnApply {
-  padding: 8px 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 11px;
   background: #2563eb;
   border: none;
-  border-radius: 6px;
-  font-size: 13px;
+  border-radius: 5px;
+  font-size: 12px;
   font-weight: 600;
   color: #ffffff;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .btnApply:hover {

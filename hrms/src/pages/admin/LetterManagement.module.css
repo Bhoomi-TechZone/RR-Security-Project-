@@ -95,22 +95,24 @@
 .primaryBtn {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 16px;
-  font-size: 13px;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  font-size: 12px;
   font-weight: 600;
   color: #ffffff;
   background: var(--primary, #2563eb);
   border: none;
-  border-radius: 8px;
+  border-radius: 5px;
   cursor: pointer;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
   transition: all 0.15s ease;
+  white-space: nowrap;
 }
 
 .primaryBtn:hover {
   background: var(--primary-dark, #1d4ed8);
-  transform: translateY(-1px);
 }
 
 /* KPI Metrics Cards */
@@ -442,22 +444,24 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 42px;
-  padding: 9px 16px;
-  border: 1.5px solid #bfdbfe;
-  border-radius: 8px;
-  background: #eff6ff;
-  color: #1d4ed8;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid #e2e8f0;
+  border-radius: 5px;
+  background: #ffffff;
+  color: #475569;
   font: inherit;
-  font-size: 14px;
-  font-weight: 700;
+  font-size: 12px;
+  font-weight: 600;
   cursor: pointer;
   transition: all 0.15s ease;
+  white-space: nowrap;
 }
 
 .refreshBtn:hover {
-  background: #dbeafe;
-  border-color: #93c5fd;
+  background: #f8fafc;
+  border-color: #2563eb;
+  color: #2563eb;
 }
 
 .countLabel {
@@ -663,31 +667,33 @@
 .tableActionBtn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
-  padding: 6px 12px;
-  border-radius: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 5px;
   border: none;
   font: inherit;
-  font-size: 12.5px;
-  font-weight: 700;
+  font-size: 12px;
+  font-weight: 600;
   color: #ffffff;
   cursor: pointer;
   white-space: nowrap;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.15);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
   transition: all 0.15s ease;
 }
 
 .tableActionBtn:hover {
-  filter: brightness(0.92);
-  box-shadow: 0 3px 8px rgba(15, 23, 42, 0.2);
+  filter: brightness(0.94);
 }
 
 .actionBtnBlue {
-  background: #1d4ed8;
+  background: #2563eb;
 }
 
 .actionBtnAmber {
-  background: #99560a;
+  background: #f3c995;
+  color: #1e293b;
 }
 
 .actionBtnTeal {
@@ -1065,20 +1071,25 @@
 }
 
 .cancelBtn {
-  padding: 9px 18px;
-  background: #ffffff;
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 10px;
+  background: #f3c995;
+  border: 1px solid #f3c995;
+  border-radius: 5px;
+  font-size: 12px;
   font-weight: 600;
-  color: #475569;
+  color: #1e293b;
   cursor: pointer;
   transition: background 0.15s ease;
+  white-space: nowrap;
 }
 
 .cancelBtn:hover {
-  background: #f8fafc;
-  color: #0f172a;
+  background: #eab87b;
+  border-color: #eab87b;
 }
 
 /* Printable Document Preview Paper Sheet - Exact Match with Template Setup */
