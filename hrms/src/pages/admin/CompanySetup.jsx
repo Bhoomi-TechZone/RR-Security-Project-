@@ -14,6 +14,7 @@ import FormInput from '../../components/common/FormInput';
 import PrimaryButton from '../../components/common/PrimaryButton';
 import Toast from '../../components/common/Toast';
 import storageService from '../../services/storageService';
+import letterService from '../../services/letterService';
 
 import { useCompany } from '../../context/CompanyContext';
 import { 
@@ -528,8 +529,90 @@ function CompanySetup() {
     }
   }, [categoryParam]);
 
+  // Load custom/new letter templates so Organization Setup -> Template Setup stays synced with Letter Management
+  const activeCompId = activeCompany?.companyId || activeCompany?.id || 'RRS8392014SEC';
+  const [customLetterTemplates, setCustomLetterTemplates] = useState(() => {
+    try {
+      const saved = localStorage.getItem(`novaspark_custom_letter_templates_${activeCompId}`);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        return Array.isArray(parsed) ? parsed : [];
+      }
+    } catch {}
+    return [];
+  });
+
+  useEffect(() => {
+    let isMounted = true;
+    try {
+      const saved = localStorage.getItem(`novaspark_custom_letter_templates_${activeCompId}`);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        setCustomLetterTemplates(Array.isArray(parsed) ? parsed : []);
+      } else {
+        setCustomLetterTemplates([]);
+      }
+    } catch {
+      setCustomLetterTemplates([]);
+    }
+
+    const fetchDbCustomTemplates = async () => {
+      try {
+        const tpls = await letterService.getLetterTemplates(activeCompId);
+        if (!isMounted || !tpls) return;
+        const builtInKeys = new Set(['appointment-letter', 'joining-letter', 'experience-letter', 'full-final-letter', 'salary-slip']);
+        const dbCustom = Object.entries(tpls)
+          .filter(([key, val]) => !builtInKeys.has(key) && val && typeof val === 'object')
+          .map(([key, val]) => ({
+            id: val.id || key,
+            letterType: val.letterType || key,
+            templateName: val.templateName || key,
+            headerTitle: val.headerTitle || (val.templateName || key).toUpperCase(),
+            status: val.status || 'Active',
+            isCustom: true
+          }));
+        if (dbCustom.length > 0) {
+          setCustomLetterTemplates((prev) => {
+            const map = new Map();
+            [...dbCustom, ...prev].forEach((item) => {
+              if (item && item.id) map.set(item.id, item);
+            });
+            return Array.from(map.values());
+          });
+        }
+      } catch {}
+    };
+    fetchDbCustomTemplates();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [activeCompId]);
+
+  const allSetupModules = useMemo(() => {
+    const customModules = customLetterTemplates.map((tpl) => ({
+      id: tpl.id,
+      title: tpl.templateName || tpl.typeName || tpl.id,
+      desc: `Letter template (${tpl.headerTitle || tpl.templateName || 'Official Letter'}) with dynamic employee placeholders.`,
+      category: 'template-setup',
+      icon: FileText,
+      badge: 'New Template',
+      iconBg: '#eef2ff',
+      iconColor: '#4f46e5',
+      route: `/admin/templates?tab=${encodeURIComponent(tpl.id)}`,
+      isExternal: true
+    }));
+    const emailIdx = SETUP_MODULES.findIndex((m) => m.id === 'email');
+    if (emailIdx === -1) return [...SETUP_MODULES, ...customModules];
+    return [
+      ...SETUP_MODULES.slice(0, emailIdx),
+      ...customModules,
+      ...SETUP_MODULES.slice(emailIdx)
+    ];
+  }, [customLetterTemplates]);
+
   const filteredCatalog = useMemo(() => {
-    return SETUP_MODULES.filter((item) => {
+    return allSetupModules.filter((item) => {
       const matchesCategory =
         explorerCategory === 'all' || item.category === explorerCategory;
 
@@ -542,10 +625,10 @@ function CompanySetup() {
 
       return matchesCategory && matchesSearch;
     });
-  }, [explorerCategory, catalogSearch]);
+  }, [allSetupModules, explorerCategory, catalogSearch]);
 
   const getCategoryCount = (categoryId) => {
-    return SETUP_MODULES.filter((m) => m.category === categoryId).length;
+    return allSetupModules.filter((m) => m.category === categoryId).length;
   };
 
   const [isSaving, setIsSaving] = useState(false);

@@ -1363,23 +1363,13 @@ Sincerely,
                   <span>
                     Template: <strong style={{ color: '#0f172a' }}>{formData.templateName}</strong> &bull; Heading: <strong style={{ color: '#0f172a' }}>{formData.headerTitle}</strong>
                   </span>
-                  {availableTemplatesList.find((t) => t.id === formData.templateId)?.isCustom ? (
-                    <button
-                      type="button"
-                      style={{ background: 'none', border: 'none', color: '#dc2626', cursor: 'pointer', padding: 0, fontSize: '11.5px', fontWeight: 600, textDecoration: 'underline' }}
-                      onClick={() => handleDeleteCustomTemplate(formData.templateId)}
-                    >
-                      Delete Template
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      style={{ background: 'none', border: 'none', color: '#2563eb', cursor: 'pointer', padding: 0, fontSize: '11.5px', textDecoration: 'underline' }}
-                      onClick={() => navigate(`/admin/templates?tab=${formData.letterType}`)}
-                    >
-                      Configure in Template Setup &rarr;
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    style={{ background: 'none', border: 'none', color: '#2563eb', cursor: 'pointer', padding: 0, fontSize: '11.5px', textDecoration: 'underline' }}
+                    onClick={() => navigate(`${location.pathname.startsWith('/user') ? '/user' : '/admin'}/templates?tab=${encodeURIComponent(formData.letterType)}`)}
+                  >
+                    Configure in Template Setup &rarr;
+                  </button>
                 </div>
               </div>
 
