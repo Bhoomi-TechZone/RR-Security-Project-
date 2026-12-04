@@ -263,9 +263,9 @@ function AllCompanies() {
               onClick={handleRefresh}
               disabled={isRefreshing}
               title="Refresh company profiles from database"
+              aria-label="Refresh company profiles from database"
             >
-              <RefreshCw size={15} className={isRefreshing ? styles.spinning : ''} />
-              <span>{isRefreshing ? 'Refreshing...' : 'Refresh'}</span>
+              <RefreshCw size={13} className={isRefreshing ? styles.spinning : ''} />
             </button>
 
             {isRRSecurity && (
@@ -275,7 +275,7 @@ function AllCompanies() {
                 onClick={() => setIsBrandLogoModalOpen(true)}
                 title="Change master brand logo displayed on sidebar header across all companies"
               >
-                <ImageIcon size={16} />
+                <ImageIcon size={13} />
                 <span>Brand Logo</span>
               </button>
             )}
@@ -285,7 +285,7 @@ function AllCompanies() {
               className={styles.addBtn}
               onClick={() => setIsAddModalOpen(true)}
             >
-              <Plus size={16} strokeWidth={2.5} />
+              <Plus size={13} strokeWidth={2.5} />
               <span>Add New Company</span>
             </button>
           </div>

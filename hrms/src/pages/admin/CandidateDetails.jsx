@@ -264,12 +264,12 @@ export default function CandidateDetails() {
                 >
                   {isMoving ? (
                     <>
-                      <Loader2 size={16} className={styles.spinner} />
+                      <Loader2 size={13} className={styles.spinner} />
                       <span>Moving to Onboarding...</span>
                     </>
                   ) : (
                     <>
-                      <Sparkles size={16} />
+                      <Sparkles size={13} />
                       <span>Move to Onboarding</span>
                     </>
                   )}
@@ -278,19 +278,19 @@ export default function CandidateDetails() {
 
               {isMoved && (
                 <Link to="/admin/onboarding" className={styles.primaryActionBtn} style={{ background: '#0891b2' }}>
-                  <UserCheck size={16} />
-                  View in Onboarding Pipeline
+                  <UserCheck size={13} />
+                  <span>View in Onboarding Pipeline</span>
                 </Link>
               )}
 
-              <Link to={`/admin/recruitment/${candidate.id}/edit`} className={styles.secondaryActionBtn}>
-                <Edit2 size={16} />
-                Edit Profile
+              <Link to={`/admin/recruitment/${candidate.id}/edit`} className={styles.editActionBtn}>
+                <Edit2 size={13} />
+                <span>Edit Profile</span>
               </Link>
 
-              <Link to="/admin/recruitment" className={styles.secondaryActionBtn}>
-                <ArrowLeft size={16} />
-                Back to Candidates
+              <Link to="/admin/recruitment" className={styles.backActionBtn}>
+                <ArrowLeft size={13} />
+                <span>Back to Candidates</span>
               </Link>
             </div>
           </div>

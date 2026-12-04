@@ -54,22 +54,24 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 7px 14px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--surface);
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 5px;
+  border: 1px solid #f3c995;
+  background: #f3c995;
   cursor: pointer;
-  color: var(--text-primary);
-  font-size: var(--text-sm);
+  color: #1e293b;
+  font-size: 12px;
   font-weight: 600;
   transition: all 0.15s ease;
+  white-space: nowrap;
 }
 
 .backBtn:hover {
-  background-color: #f1f5f9;
-  color: #0f172a;
-  border-color: #94a3b8;
+  background-color: #eab87b;
+  color: #1e293b;
+  border-color: #eab87b;
 }
 
 .titleGroup {
@@ -673,7 +675,6 @@
 
 .submitBtn:hover {
   background-color: #0c3794;
-  transform: translateY(-1px);
 }
 
 /* Profile Snapshot (Right Card) */

@@ -23,12 +23,14 @@ import {
   WalletCards,
   Cake,
   X,
-  XCircle
+  XCircle,
+  ChevronDown
 } from 'lucide-react';
 import AdminLayout from '../../components/layout/AdminLayout';
 import ConfirmModal from '../../components/common/ConfirmModal';
 import Pagination from '../../components/common/Pagination';
 import Toast from '../../components/common/Toast';
+import Dropdown from '../../components/common/Dropdown';
 import { useCompany } from '../../context/CompanyContext';
 import announcementService from '../../services/announcementService';
 import clientService from '../../services/clientService';
@@ -706,11 +708,12 @@ function NotificationsPage() {
               <>
                 <button
                   type="button"
-                  className={styles.secondaryButton}
+                  className={styles.refreshBtn}
                   onClick={loadData}
                   title="Refresh"
+                  aria-label="Refresh"
                 >
-                  <RefreshCw size={15} /> Refresh
+                  <RefreshCw size={13} className={loading ? styles.spin : ''} />
                 </button>
                 <button
                   type="button"
@@ -720,7 +723,7 @@ function NotificationsPage() {
                     setAnnouncementFormOpen(true);
                   }}
                 >
-                  <Plus size={16} /> Post Announcement
+                  <Plus size={13} /> Post Announcement
                 </button>
               </>
             ) : (
@@ -731,14 +734,22 @@ function NotificationsPage() {
                     <span className={styles.notificationCount}>{unreadCount}</span>
                   </div>
                 )}
+                <button
+                  type="button"
+                  className={styles.refreshBtn}
+                  onClick={loadData}
+                  title="Refresh"
+                  aria-label="Refresh"
+                >
+                  <RefreshCw size={13} className={loading ? styles.spin : ''} />
+                </button>
                 {unreadCount > 0 && (
                   <button
                     type="button"
                     className={styles.secondaryButton}
                     onClick={handleMarkAllAsRead}
-                    style={{ fontSize: '13px' }}
                   >
-                    <CheckCircle2 size={15} /> Mark All Read
+                    <CheckCircle2 size={13} /> Mark All Read
                   </button>
                 )}
                 {notifications.some(n => n.status === 'read') && (
@@ -746,19 +757,10 @@ function NotificationsPage() {
                     type="button"
                     className={styles.secondaryButton}
                     onClick={handleClearRead}
-                    style={{ fontSize: '13px' }}
                   >
-                    <Trash2 size={15} /> Clear Read
+                    <Trash2 size={13} /> Clear Read
                   </button>
                 )}
-                <button
-                  type="button"
-                  className={styles.secondaryButton}
-                  onClick={loadData}
-                  title="Refresh"
-                >
-                  <RefreshCw size={15} /> Refresh
-                </button>
               </>
             )}
           </div>
@@ -812,17 +814,16 @@ function NotificationsPage() {
                   <table className={styles.dataTable}>
                     <thead>
                       <tr>
-                        <th>Title</th>
-                        <th>Target Audience</th>
-                        <th>Specific Target</th>
-                        <th>Created By</th>
-                        <th>Created Date</th>
+                        <th className={styles.thIndex}>#</th>
+                        <th>Announcement</th>
+                        <th>Audience</th>
+                        <th>Created</th>
                         <th>Status</th>
-                        <th>Actions</th>
+                        <th className={styles.thActions}>Actions</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {announcementPageRows.map((item) => {
+                      {announcementPageRows.map((item, idx) => {
                         const targetDetail = item.audience === 'clients'
                           ? (item.targetClientName || item.companyName || 'All Clients')
                           : item.audience === 'employees'
@@ -830,41 +831,90 @@ function NotificationsPage() {
                             : 'All Clients & Employees';
 
                         return (
-                          <tr key={item.announcementId || item._id || item.id}>
+                          <tr
+                            key={item.announcementId || item._id || item.id}
+                            className={styles.tableRow}
+                            onClick={() => setSelectedAnnouncement(item)}
+                          >
+                            <td className={styles.tdIndex}>
+                              <span className={styles.indexNumber}>{idx + 1}</span>
+                            </td>
                             <td>
                               <div className={styles.titleCell}>
-                                <strong>{item.title}</strong>
-                                <small>{item.message}</small>
+                                <strong title={item.title}>{item.title}</strong>
+                                <small title={item.message}>{item.message}</small>
                               </div>
                             </td>
                             <td>
-                              <span className={`${styles.statusBadge} ${badgeClass(item.audience)}`}>
-                                {item.audience === 'all' ? 'All' : item.audience === 'clients' ? 'Clients' : 'Employees'}
-                              </span>
+                              <div className={styles.stackedCell}>
+                                <div>
+                                  <span className={`${styles.statusBadge} ${badgeClass(item.audience)}`}>
+                                    {item.audience === 'all' ? 'All' : item.audience === 'clients' ? 'Clients' : 'Employees'}
+                                  </span>
+                                </div>
+                                <span className={styles.secondaryCellText}>{targetDetail}</span>
+                              </div>
                             </td>
                             <td>
-                              <span style={{ fontSize: '13px', color: 'var(--text-secondary, #475569)', fontWeight: 500 }}>
-                                {targetDetail}
-                              </span>
+                              <div className={styles.stackedCell}>
+                                <span className={styles.primaryCellText}>{item.createdBy || 'Admin'}</span>
+                                <span className={styles.secondaryCellText}>{formatDate(item.createdDate || item.createdAt)}</span>
+                              </div>
                             </td>
-                            <td>{item.createdBy || 'Admin'}</td>
-                            <td>{formatDate(item.createdDate || item.createdAt)}</td>
                             <td>
                               <span className={`${styles.statusBadge} ${badgeClass(item.status)}`}>
                                 {item.status === 'published' ? 'Published' : 'Draft'}
                               </span>
                             </td>
-                            <td>
+                            <td onClick={(e) => e.stopPropagation()}>
                               <div className={styles.inlineActions}>
-                                <button type="button" className={styles.iconButton} onClick={() => setSelectedAnnouncement(item)} title="View Details">
-                                  <Eye size={14} />
+                                <button
+                                  type="button"
+                                  className={styles.quickEditBtn}
+                                  onClick={() => {
+                                    setEditingAnnouncement(item);
+                                    setAnnouncementFormOpen(true);
+                                  }}
+                                  title="Edit Announcement"
+                                  aria-label="Edit Announcement"
+                                >
+                                  <Pencil size={13} />
                                 </button>
-                                <button type="button" className={styles.iconButton} onClick={() => { setEditingAnnouncement(item); setAnnouncementFormOpen(true); }} title="Edit Announcement">
-                                  <Pencil size={14} />
-                                </button>
-                                <button type="button" className={styles.iconButton} onClick={() => { setDeleteTarget(item); setDeleteModalOpen(true); }} title="Delete Announcement">
-                                  <Trash2 size={14} />
-                                </button>
+                                <Dropdown
+                                  align="right"
+                                  trigger={
+                                    <button type="button" className={styles.optionsBtn} aria-label="Announcement options">
+                                      <span>Options</span>
+                                      <ChevronDown size={13} className={styles.chevronIcon} />
+                                    </button>
+                                  }
+                                >
+                                  <ul className={styles.menuList}>
+                                    <li>
+                                      <button
+                                        type="button"
+                                        className={styles.menuItem}
+                                        onClick={() => setSelectedAnnouncement(item)}
+                                      >
+                                        <Eye size={14} />
+                                        <span>View Details</span>
+                                      </button>
+                                    </li>
+                                    <li>
+                                      <button
+                                        type="button"
+                                        className={`${styles.menuItem} ${styles.deleteItem}`}
+                                        onClick={() => {
+                                          setDeleteTarget(item);
+                                          setDeleteModalOpen(true);
+                                        }}
+                                      >
+                                        <Trash2 size={14} />
+                                        <span>Delete Announcement</span>
+                                      </button>
+                                    </li>
+                                  </ul>
+                                </Dropdown>
                               </div>
                             </td>
                           </tr>

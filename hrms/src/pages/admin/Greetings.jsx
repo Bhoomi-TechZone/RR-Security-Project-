@@ -407,7 +407,19 @@ export default function Greetings() {
             </p>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            {/* Refresh Button */}
+            <button
+              type="button"
+              className={styles.refreshBtn}
+              onClick={loadGreetings}
+              disabled={isLoading}
+              title="Refresh company greetings data"
+              aria-label="Refresh company greetings data"
+            >
+              <RefreshCw size={13} className={isLoading ? styles.spinning : ''} />
+            </button>
+
             {/* Read Help Button */}
             <button
               type="button"
@@ -415,32 +427,8 @@ export default function Greetings() {
               onClick={() => setShowHelpModal(true)}
               title="Read Help & Instructions"
             >
-              <HelpCircle size={15} />
+              <HelpCircle size={13} />
               <span>Read Help</span>
-            </button>
-
-            {/* Refresh Button */}
-            <button
-              type="button"
-              onClick={loadGreetings}
-              disabled={isLoading}
-              title="Refresh company greetings data"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                padding: '7px 14px',
-                background: '#ffffff',
-                border: '1px solid #cbd5e1',
-                borderRadius: 6,
-                fontSize: 12.5,
-                fontWeight: 600,
-                color: '#475569',
-                cursor: 'pointer'
-              }}
-            >
-              <RefreshCw size={14} className={isLoading ? styles.spinning : ''} />
-              <span>Refresh</span>
             </button>
           </div>
         </header>
@@ -615,7 +603,7 @@ export default function Greetings() {
           })}
         </div>
 
-        {/* Action Row: Red Save Button matching Screenshot 2 */}
+        {/* Action Row: Red Save & Blue Dispatch Buttons */}
         <div className={styles.actionRow}>
           <button
             type="button"
@@ -623,7 +611,7 @@ export default function Greetings() {
             onClick={handleSave}
             disabled={isSaving}
           >
-            <Save size={16} />
+            <Save size={13} />
             <span>{isSaving ? 'Saving...' : 'Save'}</span>
           </button>
 
@@ -634,7 +622,7 @@ export default function Greetings() {
             disabled={isDispatching}
             title="Immediately check today's celebrations and dispatch emails and panel notifications"
           >
-            <Send size={15} />
+            <Send size={13} />
             <span>{isDispatching ? 'Dispatching...' : "Dispatch Today's Greetings Now"}</span>
           </button>
         </div>

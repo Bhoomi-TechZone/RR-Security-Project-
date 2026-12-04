@@ -55,22 +55,24 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 7px 14px;
-  border-radius: var(--radius-sm);
-  border: 1px solid #cbd5e1;
-  background: var(--surface);
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 5px;
+  border: 1px solid #f3c995;
+  background: #f3c995;
   cursor: pointer;
-  color: var(--text-primary);
-  font-size: var(--text-sm);
+  color: #1e293b;
+  font-size: 12px;
   font-weight: 600;
   transition: all 0.15s ease;
+  white-space: nowrap;
 }
 
 .backBtn:hover {
-  background-color: #f1f5f9;
-  color: #0f172a;
-  border-color: #94a3b8;
+  background-color: #eab87b;
+  color: #1e293b;
+  border-color: #eab87b;
 }
 
 .titleGroup {
@@ -96,16 +98,19 @@
 .addNewBtn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 8px 14px;
-  border-radius: var(--radius-sm);
-  font-size: var(--text-sm);
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 5px;
+  font-size: 12px;
   font-weight: 600;
   color: #ffffff;
   background-color: #b91c1c;
   border: none;
   cursor: pointer;
   transition: background-color 0.15s ease;
+  white-space: nowrap;
 }
 
 .addNewBtn:hover {
@@ -331,22 +336,23 @@
 }
 
 .empCode {
-  font-size: var(--text-xs);
-  color: var(--text-secondary);
-  font-weight: 500;
+  font-size: 13px;
+  color: #334155;
+  font-weight: 600;
 }
 
 /* Date & Notice Subtext */
 .dateMain {
-  font-size: var(--text-sm);
-  font-weight: 500;
-  color: var(--text-primary);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #0f172a;
 }
 
 .noticeSub {
   margin-top: 3px;
-  font-size: var(--text-xs);
-  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  color: #334155;
 }
 
 .noticeDaysBold {
@@ -366,15 +372,16 @@
 
 /* Exit Reason */
 .reasonTitle {
-  font-size: var(--text-sm);
-  font-weight: 500;
-  color: var(--text-primary);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #0f172a;
 }
 
 .reasonRemarks {
   margin-top: 3px;
-  font-size: var(--text-xs);
-  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  color: #334155;
   max-width: 220px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -392,20 +399,21 @@
 .actionBtn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
-  padding: 6px 12px;
+  height: 28px;
+  padding: 0 10px;
   border-radius: 5px;
-  font-size: var(--text-sm);
+  font-size: 12px;
   font-weight: 600;
   border: none;
   cursor: pointer;
-  transition: opacity 0.15s ease, transform 0.15s ease;
+  transition: opacity 0.15s ease;
   white-space: nowrap;
 }
 
 .actionBtn:hover {
   opacity: 0.9;
-  transform: translateY(-1px);
 }
 
 .processBtn {

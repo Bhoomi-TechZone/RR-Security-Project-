@@ -551,14 +551,11 @@ function Companies() {
               onClick={() => navigate(addClientPath)}
               aria-label="Add a new client"
             >
-              <Plus size={16} />
+              <Plus size={13} />
               <span>Add Client</span>
             </button>
           )}
         </header>
-
-        {/* Statistics Cards */}
-        <CompanySummaryCards companies={companies} />
 
         {/* Filters and Search toolbar */}
         <CompanyFilters

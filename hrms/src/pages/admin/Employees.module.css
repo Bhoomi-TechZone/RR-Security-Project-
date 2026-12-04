@@ -48,6 +48,32 @@
   gap: 8px;
 }
 
+.salarySlipsBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  background-color: #c04848;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid #c04848;
+  border-radius: 5px;
+  cursor: pointer;
+  box-shadow: var(--shadow-xs);
+  transition: all var(--transition-fast);
+  white-space: nowrap;
+}
+
+.salarySlipsBtn:hover {
+  background-color: #a83b3b;
+  border-color: #a83b3b;
+  color: #ffffff;
+  box-shadow: var(--shadow-sm);
+}
+
 .importBtn {
   display: inline-flex;
   align-items: center;
@@ -55,11 +81,11 @@
   gap: 5px;
   height: 28px;
   padding: 0 10px;
-  background-color: var(--surface);
-  color: var(--text-primary);
+  background-color: #f3c995;
+  color: #1e293b;
   font-size: 12px;
   font-weight: 600;
-  border: 1px solid var(--border);
+  border: 1px solid #f3c995;
   border-radius: 5px;
   cursor: pointer;
   box-shadow: var(--shadow-xs);
@@ -68,10 +94,9 @@
 }
 
 .importBtn:hover {
-  background-color: var(--surface-alt);
-  border-color: var(--primary);
-  color: var(--primary);
-  transform: translateY(-1px);
+  background-color: #eab87b;
+  border-color: #eab87b;
+  color: #1e293b;
   box-shadow: var(--shadow-sm);
 }
 
@@ -96,7 +121,6 @@
 
 .addBtn:hover {
   background-color: var(--primary-dark);
-  transform: translateY(-1px);
   box-shadow: var(--shadow-md);
 }
 

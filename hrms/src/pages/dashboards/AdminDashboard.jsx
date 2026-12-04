@@ -140,12 +140,12 @@ function AdminDashboard() {
             {/* Refresh button */}
             <button 
               type="button" 
-              className={styles.dateSelector} 
+              className={styles.refreshBtn} 
               onClick={() => fetchDashboardData(false, true)}
               title="Refresh Live Data"
-              style={{ minWidth: 'auto', padding: '8px 12px' }}
+              aria-label="Refresh Live Data"
             >
-              <RefreshCw size={14} className={loading ? styles.spinning : ''} />
+              <RefreshCw size={13} className={loading ? styles.spinning : ''} />
             </button>
 
             {/* Date filter */}
@@ -153,7 +153,7 @@ function AdminDashboard() {
               align="right"
               trigger={
                 <button className={styles.dateSelector} aria-label="Filter by date range">
-                  <CalendarDays size={16} />
+                  <CalendarDays size={13} />
                   <span>{selectedDateFilter}</span>
                 </button>
               }
@@ -171,7 +171,7 @@ function AdminDashboard() {
               align="right"
               trigger={
                 <button className={styles.quickActionBtn} aria-label="Add records menu">
-                  <Plus size={16} />
+                  <Plus size={13} />
                   <span>Quick Action</span>
                 </button>
               }

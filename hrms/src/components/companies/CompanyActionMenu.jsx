@@ -1,5 +1,5 @@
 import React from 'react';
-import { Eye, Edit2, Power, MoreVertical, Key, Trash2 } from 'lucide-react';
+import { Eye, Power, ChevronDown, Key, Trash2 } from 'lucide-react';
 import Dropdown from '../common/Dropdown';
 import styles from './CompanyActionMenu.module.css';
 import { usePermissions } from '../../context/PermissionContext';
@@ -19,8 +19,9 @@ function CompanyActionMenu({ company, onAction }) {
     <Dropdown
       align="right"
       trigger={
-        <button className={styles.actionBtn} aria-label="Company action menu">
-          <MoreVertical size={16} />
+        <button type="button" className={styles.optionsBtn} aria-label="Company action menu">
+          <span>Options</span>
+          <ChevronDown size={13} className={styles.chevronIcon} />
         </button>
       }
     >
@@ -36,14 +37,6 @@ function CompanyActionMenu({ company, onAction }) {
             <button className={styles.menuItem} onClick={() => onAction('credentials', company)}>
               <Key size={14} />
               <span>Credentials</span>
-            </button>
-          </li>
-        )}
-        {allowEdit && (
-          <li>
-            <button className={styles.menuItem} onClick={() => onAction('edit', company)}>
-              <Edit2 size={14} />
-              <span>Edit Client</span>
             </button>
           </li>
         )}

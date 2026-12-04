@@ -524,13 +524,12 @@ function PayrollSetup() {
               <div className={styles.headerActions}>
                 <button
                   type="button"
-                  className={styles.secondaryBtn}
+                  className={styles.refreshBtn}
                   onClick={fetchSetupData}
                   title="Refresh from MongoDB"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 14px', borderRadius: '8px', border: '1px solid #e2e8f0', background: '#fff', cursor: 'pointer', fontWeight: 600, fontSize: '0.875rem' }}
+                  aria-label="Refresh from MongoDB"
                 >
-                  <RefreshCw size={14} />
-                  <span>Refresh</span>
+                  <RefreshCw size={13} className={loading ? styles.spin : ''} />
                 </button>
               </div>
             </header>
@@ -685,49 +684,62 @@ function PayrollSetup() {
               <div className={styles.headerActions}>
                 <button
                   type="button"
-                  onClick={handleBackToSetup}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '7px',
-                    padding: '8px 16px',
-                    background: 'rgb(215 119 5)',
-                    color: '#ffffff',
-                    borderRadius: '8px',
-                    fontSize: '12.5px',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    transition: 'all 0.15s ease',
-                    whiteSpace: 'nowrap'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.background = 'rgb(180 83 9)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.background = 'rgb(215 119 5)';
-                  }}
+                  className={styles.refreshBtn}
+                  onClick={fetchSetupData}
+                  title="Refresh from MongoDB"
+                  aria-label="Refresh from MongoDB"
                 >
-                  <ArrowLeft size={15} color="#fff" /> Back to Payroll Setup
+                  <RefreshCw size={13} className={loading ? styles.spin : ''} />
                 </button>
                 <button
                   type="button"
-                  className={styles.secondaryBtn}
-                  onClick={fetchSetupData}
-                  title="Refresh from MongoDB"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 14px', borderRadius: '8px', border: '1px solid #e2e8f0', background: '#fff', cursor: 'pointer', fontWeight: 600, fontSize: '0.875rem' }}
+                  className={styles.backBtn}
+                  onClick={handleBackToSetup}
                 >
-                  <RefreshCw size={14} />
-                  <span>Refresh</span>
+                  <ArrowLeft size={13} />
+                  <span>Back to Payroll Setup</span>
                 </button>
-                {!isFromOrgSettings && (
+                {activeTab === 'pay-groups' && (
                   <button
                     type="button"
-                    className={styles.mastersLinkBtn}
-                    onClick={() => navigate('/admin/masters?tab=salary-components')}
-                    title="Go to Salary Components Master"
+                    className={styles.addBtn}
+                    onClick={() => {
+                      setEditingGroup(null);
+                      setIsGroupModalOpen(true);
+                    }}
                   >
-                    <span>Salary Components</span>
-                    <ArrowUpRight size={15} />
+                    <Plus size={13} />
+                    <span>Add Pay Group</span>
+                  </button>
+                )}
+                {activeTab === 'pay-schedules' && (
+                  <button
+                    type="button"
+                    className={styles.addBtn}
+                    onClick={() => { setEditingSchedule(null); setIsScheduleModalOpen(true); }}
+                  >
+                    <Plus size={13} />
+                    <span>Add Pay Schedule</span>
+                  </button>
+                )}
+                {activeTab === 'pay-cycles' && (
+                  <button
+                    type="button"
+                    className={styles.addBtn}
+                    onClick={() => { setEditingCycle(null); setIsCycleModalOpen(true); }}
+                  >
+                    <Plus size={13} />
+                    <span>Add Pay Cycle</span>
+                  </button>
+                )}
+                {activeTab === 'pay-days' && (
+                  <button
+                    type="button"
+                    className={styles.addBtn}
+                    onClick={() => { setEditingPayDay(null); setIsPayDayModalOpen(true); }}
+                  >
+                    <Plus size={13} />
+                    <span>Add Pay Day Rule</span>
                   </button>
                 )}
               </div>
@@ -843,18 +855,6 @@ function PayrollSetup() {
                       <option value="Weekly">Weekly</option>
                       <option value="Bi-Weekly">Bi-Weekly</option>
                     </select>
-
-                    <button
-                      type="button"
-                      className={styles.addBtn}
-                      onClick={() => {
-                        setEditingGroup(null);
-                        setIsGroupModalOpen(true);
-                      }}
-                    >
-                      <Plus size={16} />
-                      <span>Add Pay Group</span>
-                    </button>
                   </div>
                 </div>
 
@@ -1016,14 +1016,6 @@ function PayrollSetup() {
                       Configured payroll timeline frequencies (Monthly, Weekly, Bi-Weekly)
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    className={styles.addBtn}
-                    onClick={() => { setEditingSchedule(null); setIsScheduleModalOpen(true); }}
-                  >
-                    <Plus size={16} />
-                    <span>Add Pay Schedule</span>
-                  </button>
                 </div>
 
                 <div className={styles.tableCard}>
@@ -1082,14 +1074,6 @@ function PayrollSetup() {
                       Attendance cutoff bounds and verification periods for salary computations
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    className={styles.addBtn}
-                    onClick={() => { setEditingCycle(null); setIsCycleModalOpen(true); }}
-                  >
-                    <Plus size={16} />
-                    <span>Add Pay Cycle</span>
-                  </button>
                 </div>
 
                 <div className={styles.tableCard}>
@@ -1156,14 +1140,6 @@ function PayrollSetup() {
                       Configured disbursement timing rules (Fixed Day, Last Working Day, Last Calendar Day)
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    className={styles.addBtn}
-                    onClick={() => { setEditingPayDay(null); setIsPayDayModalOpen(true); }}
-                  >
-                    <Plus size={16} />
-                    <span>Add Pay Day Rule</span>
-                  </button>
                 </div>
 
                 <div className={styles.tableCard}>

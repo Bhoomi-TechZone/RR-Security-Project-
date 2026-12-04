@@ -260,11 +260,12 @@ export default function UpcomingEventsPage() {
           <div className={styles.headerActions}>
             <button
               type="button"
-              className={styles.secondaryButton}
+              className={styles.refreshBtn}
               onClick={fetchEmployees}
               title="Refresh Events"
+              aria-label="Refresh Events"
             >
-              <RefreshCw size={15} /> Refresh
+              <RefreshCw size={13} className={loading ? styles.spinning : ''} />
             </button>
           </div>
         </header>

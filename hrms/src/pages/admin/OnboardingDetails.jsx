@@ -226,21 +226,21 @@ export default function OnboardingDetails() {
                   onClick={handleConvertEmployee}
                   title="Convert candidate to permanent Employee record"
                 >
-                  <Sparkles size={16} />
-                  Complete Onboarding & Create Employee
+                  <Sparkles size={13} />
+                  <span>Complete Onboarding &amp; Create Employee</span>
                 </button>
               ) : (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: '#ecfdf5', padding: '8px 16px', borderRadius: 8, border: '1px solid #a7f3d0' }}>
-                  <BadgeCheck size={20} color="#059669" />
-                  <span style={{ fontWeight: 800, color: '#065f46', fontSize: 14 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: '#ecfdf5', padding: '5px 12px', borderRadius: 5, border: '1px solid #a7f3d0' }}>
+                  <BadgeCheck size={16} color="#059669" />
+                  <span style={{ fontWeight: 700, color: '#065f46', fontSize: 13 }}>
                     Employee Code: {candidate.createdEmployeeCode}
                   </span>
                 </div>
               )}
 
               <Link to="/admin/onboarding" className={styles.backBtn}>
-                <ArrowLeft size={16} />
-                Pipeline
+                <ArrowLeft size={13} />
+                <span>Pipeline</span>
               </Link>
             </div>
           </div>
@@ -305,21 +305,19 @@ export default function OnboardingDetails() {
                   <p style={{ margin: 0, fontSize: 13, color: '#64748b', maxWidth: 440, marginLeft: 'auto', marginRight: 'auto' }}>
                     The candidate has not submitted documents via the self-onboarding portal yet. Once submitted, their uploaded documents will appear here for your verification, approval, or rejection.
                   </p>
-                  <div style={{ marginTop: 16, display: 'flex', justifyContent: 'center', gap: 10 }}>
+                  <div style={{ marginTop: 16, display: 'flex', justifyContent: 'center', gap: 8 }}>
                     <button
                       type="button"
                       className={styles.copyLinkBtn}
                       onClick={handleCopyLink}
-                      style={{ padding: '7px 16px', fontSize: 12.5 }}
                     >
                       <Copy size={13} /> Copy Onboarding Link
                     </button>
                     <button
                       type="button"
-                      className={styles.shareWhatsAppBtn}
+                      className={styles.emailLinkBtn}
                       onClick={handleSendEmail}
                       disabled={isSendingEmail}
-                      style={{ padding: '7px 16px', fontSize: 12.5, background: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe' }}
                     >
                       <Mail size={13} /> {isSendingEmail ? 'Sending...' : 'Email Onboarding Link'}
                     </button>

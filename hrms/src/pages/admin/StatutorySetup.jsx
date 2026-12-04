@@ -786,25 +786,13 @@ function StatutorySetup() {
               <div className={styles.headerActions}>
                 <button
                   type="button"
-                  className={styles.secondaryButton}
+                  className={styles.refreshBtn}
                   onClick={fetchStatutoryConfig}
                   title="Refresh from Database"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 14px', borderRadius: '8px', border: '1px solid #e2e8f0', background: '#fff', cursor: 'pointer', fontWeight: 600, fontSize: '0.875rem' }}
+                  aria-label="Refresh from Database"
                 >
-                  <RefreshCw size={14} />
-                  <span>Refresh</span>
+                  <RefreshCw size={13} className={isLoading ? styles.spin : ''} />
                 </button>
-                {!isFromOrgSettings && (
-                  <button
-                    type="button"
-                    className={styles.mastersLinkBtn}
-                    onClick={() => navigate('/admin/masters')}
-                    title="View Salary Components in Masters"
-                  >
-                    <span>Masters Components</span>
-                    <ArrowUpRight size={15} />
-                  </button>
-                )}
               </div>
             </header>
 
@@ -959,51 +947,21 @@ function StatutorySetup() {
               <div className={styles.headerActions}>
                 <button
                   type="button"
-                  onClick={handleBackToStatutory}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '7px',
-                    padding: '8px 16px',
-                    background: 'rgb(215 119 5)',
-                    color: '#ffffff',
-                    borderRadius: '8px',
-                    fontSize: '12.5px',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    transition: 'all 0.15s ease',
-                    whiteSpace: 'nowrap'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.background = 'rgb(180 83 9)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.background = 'rgb(215 119 5)';
-                  }}
+                  className={styles.refreshBtn}
+                  onClick={fetchStatutoryConfig}
+                  title="Refresh from Database"
+                  aria-label="Refresh from Database"
                 >
-                  <ArrowLeft size={15} color="#fff" /> Back to Statutory Setup
+                  <RefreshCw size={13} className={isLoading ? styles.spin : ''} />
                 </button>
                 <button
                   type="button"
-                  className={styles.secondaryButton}
-                  onClick={fetchStatutoryConfig}
-                  title="Refresh from Database"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 14px', borderRadius: '8px', border: '1px solid #e2e8f0', background: '#fff', cursor: 'pointer', fontWeight: 600, fontSize: '0.875rem' }}
+                  className={styles.backBtn}
+                  onClick={handleBackToStatutory}
                 >
-                  <RefreshCw size={14} />
-                  <span>Refresh</span>
+                  <ArrowLeft size={13} />
+                  <span>Back to Statutory Setup</span>
                 </button>
-                {!isFromOrgSettings && (
-                  <button
-                    type="button"
-                    className={styles.mastersLinkBtn}
-                    onClick={() => navigate('/admin/masters')}
-                    title="View Salary Components in Masters"
-                  >
-                    <span>Masters Components</span>
-                    <ArrowUpRight size={15} />
-                  </button>
-                )}
               </div>
             </header>
 
@@ -1370,7 +1328,7 @@ function StatutorySetup() {
                     className={styles.addSlabBtn}
                     onClick={() => { setEditingPTSlab(null); setIsPTSlabModalOpen(true); }}
                   >
-                    <Plus size={16} />
+                    <Plus size={13} />
                     <span>Add PT Slab</span>
                   </button>
                 </div>
@@ -1863,7 +1821,7 @@ function StatutorySetup() {
                     className={styles.addSlabBtn}
                     onClick={() => { setEditingLWFRule(null); setIsLWFModalOpen(true); }}
                   >
-                    <Plus size={16} />
+                    <Plus size={13} />
                     <span>Add State LWF Rule</span>
                   </button>
                 </div>
