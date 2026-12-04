@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   FileSignature,
@@ -10,12 +10,19 @@ import {
   Eye,
   X,
   Ban,
-  FileText
+  FileText,
+  FileCheck,
+  ChevronDown,
+  Loader2
 } from 'lucide-react';
 import StatusBadge from '../../components/common/StatusBadge';
 import Toast from '../../components/common/Toast';
 import RequestBackButton from '../../components/common/RequestBackButton';
 import authService from '../../services/authService';
+import letterService from '../../services/letterService';
+import { useCompany } from '../../context/CompanyContext';
+import { generateLetterPdf } from '../../utils/letterPdfUtil';
+import { LETTER_TYPES as ADMIN_LETTER_TYPES } from '../../data/letterManagementData';
 import { addHubRequest } from '../../data/requestHubData';
 import styles from './EmployeeModulePage.module.css';
 
@@ -76,9 +83,106 @@ const formatDate = (dateStr) => {
 
 export default function MyLetters() {
   const navigate = useNavigate();
+  const { activeCompany } = useCompany();
   const currentUser = authService.getCurrentUser() || {};
+  const companyId = activeCompany?.companyId || activeCompany?.id || currentUser?.companyId || 'RRS8392014SEC';
   const employeeId = currentUser?.employeeCode || currentUser?.employeeId || currentUser?.id || 'RRS0104';
   const employeeName = currentUser?.name || currentUser?.employeeName || 'Rajeshwar Dayal Singh';
+
+  const [activeSection, setActiveSection] = useState('issued'); // 'issued' | 'requests'
+  const [issuedLetters, setIssuedLetters] = useState([]);
+  const [loadingIssued, setLoadingIssued] = useState(true);
+  const [issuedSearch, setIssuedSearch] = useState('');
+  const [issuedTypeFilter, setIssuedTypeFilter] = useState('All');
+  const [issuedStatusFilter, setIssuedStatusFilter] = useState('All');
+  const [openMenuId, setOpenMenuId] = useState(null);
+  const [selectedIssuedLetter, setSelectedIssuedLetter] = useState(null);
+  const menuContainerRef = useRef(null);
+
+  useEffect(() => {
+    const handleOutsideClick = (event) => {
+      if (menuContainerRef.current && !menuContainerRef.current.contains(event.target)) {
+        setOpenMenuId(null);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, []);
+
+  useEffect(() => {
+    let isMounted = true;
+    const fetchIssuedLetters = async () => {
+      setLoadingIssued(true);
+      try {
+        const res = await letterService.getLetters(companyId, { employeeCode: employeeId });
+        if (!isMounted) return;
+        const list = Array.isArray(res?.letters) ? res.letters : [];
+        // Show only issued/sent/downloaded letters to employee (exclude Draft & Revoked)
+        setIssuedLetters(list.filter((l) => l.status !== 'Draft' && l.status !== 'Revoked'));
+      } catch (err) {
+        console.error('Error loading employee issued letters:', err);
+        if (isMounted) setIssuedLetters([]);
+      } finally {
+        if (isMounted) setLoadingIssued(false);
+      }
+    };
+    fetchIssuedLetters();
+    return () => {
+      isMounted = false;
+    };
+  }, [companyId, employeeId]);
+
+  const getIssuedLetterTitle = (letter) => {
+    const builtIn = ADMIN_LETTER_TYPES.find((t) => t.id === letter.letterType);
+    return letter.templateName || builtIn?.name || letter.letterType || 'Official Letter';
+  };
+
+  const handleDownloadIssuedPdf = async (letter) => {
+    const builtIn = ADMIN_LETTER_TYPES.find((t) => t.id === letter.letterType);
+    const title = letter.headerTitle || builtIn?.name?.toUpperCase() || getIssuedLetterTitle(letter).toUpperCase();
+    await generateLetterPdf({
+      title,
+      company: {
+        ...activeCompany,
+        name: activeCompany?.name || 'RR Security & Facilities',
+        signatoryName: letter.signatoryName || activeCompany?.signatoryName || 'Amitabh Sharma',
+        signatoryDesignation: letter.signatoryDesignation || activeCompany?.signatoryDesignation || 'Director - Human Resources'
+      },
+      content: letter.content || '',
+      referenceNo: letter.refNo,
+      employeeName: letter.employeeName || employeeName,
+      employeeCode: letter.employeeCode || employeeId,
+      letterType: letter.letterType,
+      issueDate: letter.issueDate,
+      mode: 'download'
+    });
+    showToast(`✓ Downloaded ${letter.refNo || getIssuedLetterTitle(letter)} PDF.`);
+  };
+
+  const issuedTypeOptions = useMemo(() => {
+    const names = new Set(issuedLetters.map((l) => getIssuedLetterTitle(l)));
+    return ['All', ...Array.from(names)];
+  }, [issuedLetters]);
+
+  const filteredIssued = useMemo(() => {
+    const q = issuedSearch.trim().toLowerCase();
+    return issuedLetters.filter((l) => {
+      const title = getIssuedLetterTitle(l);
+      if (issuedTypeFilter !== 'All' && title !== issuedTypeFilter) return false;
+      if (issuedStatusFilter !== 'All' && l.status !== issuedStatusFilter) return false;
+      if (q && !`${l.refNo} ${title} ${l.designation} ${l.department} ${l.subject}`.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  }, [issuedLetters, issuedTypeFilter, issuedStatusFilter, issuedSearch]);
+
+  const issuedSummary = useMemo(() => {
+    const total = issuedLetters.length;
+    const sent = issuedLetters.filter((l) => l.status === 'Issued' || l.status === 'Sent').length;
+    const downloaded = issuedLetters.filter((l) => l.status === 'Downloaded').length;
+    return { total, sent, downloaded };
+  }, [issuedLetters]);
 
   const [letters, setLetters] = useState(() => {
     try {
@@ -220,7 +324,7 @@ export default function MyLetters() {
               <h1 className={styles.pageTitle}>My HR Letters & Certificates</h1>
             </div>
             <p className={styles.pageSubtitle}>
-              Request official salary certificates, bonafide letters, NOCs, or experience letters from HR.
+              View and download official letters issued by HR, or request salary certificates, bonafide letters, and NOCs.
             </p>
           </div>
           <div className={styles.headerActions}>
@@ -242,54 +346,280 @@ export default function MyLetters() {
           </div>
         </header>
 
+        {/* Section Tabs */}
+        <div className={styles.tabsRow}>
+          <button
+            type="button"
+            className={`${styles.tabBtn} ${activeSection === 'issued' ? styles.tabBtnActive : ''}`}
+            onClick={() => setActiveSection('issued')}
+          >
+            <FileCheck size={15} />
+            <span>Issued Letters ({issuedLetters.length})</span>
+          </button>
+          <button
+            type="button"
+            className={`${styles.tabBtn} ${activeSection === 'requests' ? styles.tabBtnActive : ''}`}
+            onClick={() => setActiveSection('requests')}
+          >
+            <FileSignature size={15} />
+            <span>Letter Requests ({letters.length})</span>
+          </button>
+        </div>
+
         {/* Summary KPIs */}
-        <section className={styles.summaryGrid}>
-          <div className={styles.summaryCard}>
-            <div className={`${styles.iconWrap} ${styles.blue}`}>
-              <FileSignature size={22} />
+        {activeSection === 'issued' ? (
+          <section className={styles.summaryGrid}>
+            <div className={styles.summaryCard}>
+              <div className={`${styles.iconWrap} ${styles.blue}`}>
+                <FileSignature size={22} />
+              </div>
+              <div>
+                <span className={styles.summaryLabel}>Total Issued</span>
+                <strong className={styles.summaryValue}>{issuedSummary.total}</strong>
+                <span className={styles.summaryMeta}>Official HR letters</span>
+              </div>
             </div>
-            <div>
-              <span className={styles.summaryLabel}>Total Requests</span>
-              <strong className={styles.summaryValue}>{summary.total}</strong>
-              <span className={styles.summaryMeta}>All letter requests</span>
-            </div>
-          </div>
 
-          <div className={styles.summaryCard}>
-            <div className={`${styles.iconWrap} ${styles.amber}`}>
-              <Clock3 size={22} />
+            <div className={styles.summaryCard}>
+              <div className={`${styles.iconWrap} ${styles.green}`}>
+                <CheckCircle2 size={22} />
+              </div>
+              <div>
+                <span className={styles.summaryLabel}>Issued / Sent</span>
+                <strong className={styles.summaryValue}>{issuedSummary.sent}</strong>
+                <span className={styles.summaryMeta}>Ready to view &amp; download</span>
+              </div>
             </div>
-            <div>
-              <span className={styles.summaryLabel}>Pending HR</span>
-              <strong className={styles.summaryValue}>{summary.pending}</strong>
-              <span className={styles.summaryMeta}>In verification queue</span>
-            </div>
-          </div>
 
-          <div className={styles.summaryCard}>
-            <div className={`${styles.iconWrap} ${styles.green}`}>
-              <CheckCircle2 size={22} />
+            <div className={styles.summaryCard}>
+              <div className={`${styles.iconWrap} ${styles.amber}`}>
+                <Download size={22} />
+              </div>
+              <div>
+                <span className={styles.summaryLabel}>Downloaded</span>
+                <strong className={styles.summaryValue}>{issuedSummary.downloaded}</strong>
+                <span className={styles.summaryMeta}>PDF downloaded</span>
+              </div>
             </div>
-            <div>
-              <span className={styles.summaryLabel}>Issued Letters</span>
-              <strong className={styles.summaryValue}>{summary.issued}</strong>
-              <span className={styles.summaryMeta}>Ready for download</span>
-            </div>
-          </div>
 
-          <div className={styles.summaryCard}>
-            <div className={`${styles.iconWrap} ${styles.purple}`}>
-              <FileText size={22} />
+            <div className={styles.summaryCard}>
+              <div className={`${styles.iconWrap} ${styles.purple}`}>
+                <FileText size={22} />
+              </div>
+              <div>
+                <span className={styles.summaryLabel}>Letter Types</span>
+                <strong className={styles.summaryValue}>{Math.max(0, issuedTypeOptions.length - 1)}</strong>
+                <span className={styles.summaryMeta}>Available categories</span>
+              </div>
             </div>
-            <div>
-              <span className={styles.summaryLabel}>Letter Types</span>
-              <strong className={styles.summaryValue}>{LETTER_TYPES.length}</strong>
-              <span className={styles.summaryMeta}>Official HR formats</span>
+          </section>
+        ) : (
+          <section className={styles.summaryGrid}>
+            <div className={styles.summaryCard}>
+              <div className={`${styles.iconWrap} ${styles.blue}`}>
+                <FileSignature size={22} />
+              </div>
+              <div>
+                <span className={styles.summaryLabel}>Total Requests</span>
+                <strong className={styles.summaryValue}>{summary.total}</strong>
+                <span className={styles.summaryMeta}>All letter requests</span>
+              </div>
             </div>
-          </div>
-        </section>
 
-        {/* Filters */}
+            <div className={styles.summaryCard}>
+              <div className={`${styles.iconWrap} ${styles.amber}`}>
+                <Clock3 size={22} />
+              </div>
+              <div>
+                <span className={styles.summaryLabel}>Pending HR</span>
+                <strong className={styles.summaryValue}>{summary.pending}</strong>
+                <span className={styles.summaryMeta}>In verification queue</span>
+              </div>
+            </div>
+
+            <div className={styles.summaryCard}>
+              <div className={`${styles.iconWrap} ${styles.green}`}>
+                <CheckCircle2 size={22} />
+              </div>
+              <div>
+                <span className={styles.summaryLabel}>Issued Letters</span>
+                <strong className={styles.summaryValue}>{summary.issued}</strong>
+                <span className={styles.summaryMeta}>Ready for download</span>
+              </div>
+            </div>
+
+            <div className={styles.summaryCard}>
+              <div className={`${styles.iconWrap} ${styles.purple}`}>
+                <FileText size={22} />
+              </div>
+              <div>
+                <span className={styles.summaryLabel}>Letter Types</span>
+                <strong className={styles.summaryValue}>{LETTER_TYPES.length}</strong>
+                <span className={styles.summaryMeta}>Official HR formats</span>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {activeSection === 'issued' ? (
+          <>
+            {/* Issued Letters Filters */}
+            <div className={styles.filterCard}>
+              <div className={styles.filterGrid}>
+                <div className={styles.field}>
+                  <label className={styles.fieldLabel}>Search</label>
+                  <div className={styles.searchBox}>
+                    <Search size={15} />
+                    <input
+                      className={styles.input}
+                      value={issuedSearch}
+                      onChange={(e) => setIssuedSearch(e.target.value)}
+                      placeholder="Search ref no., letter name, designation..."
+                    />
+                  </div>
+                </div>
+
+                <div className={styles.field}>
+                  <label className={styles.fieldLabel}>Letter Type</label>
+                  <select
+                    className={styles.select}
+                    value={issuedTypeFilter}
+                    onChange={(e) => setIssuedTypeFilter(e.target.value)}
+                  >
+                    {issuedTypeOptions.map((t) => (
+                      <option key={t} value={t}>{t}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className={styles.field}>
+                  <label className={styles.fieldLabel}>Status</label>
+                  <select
+                    className={styles.select}
+                    value={issuedStatusFilter}
+                    onChange={(e) => setIssuedStatusFilter(e.target.value)}
+                  >
+                    <option value="All">All Statuses</option>
+                    <option value="Issued">Issued</option>
+                    <option value="Sent">Sent</option>
+                    <option value="Downloaded">Downloaded</option>
+                  </select>
+                </div>
+
+                <button
+                  type="button"
+                  className={styles.resetBtn}
+                  onClick={() => {
+                    setIssuedSearch('');
+                    setIssuedTypeFilter('All');
+                    setIssuedStatusFilter('All');
+                  }}
+                >
+                  Reset Filters
+                </button>
+              </div>
+            </div>
+
+            {/* Issued Letters Table */}
+            <div className={`${styles.tableCard} ${styles.tableCardVisible}`} ref={menuContainerRef}>
+              <div className={styles.tableWrap} style={{ overflow: 'visible' }}>
+                <table className={styles.table}>
+                  <thead>
+                    <tr>
+                      <th>Ref No.</th>
+                      <th>Letter Name</th>
+                      <th>Designation &amp; Dept</th>
+                      <th>Issue Date</th>
+                      <th>Status</th>
+                      <th style={{ textAlign: 'right' }}>Options</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {loadingIssued ? (
+                      <tr>
+                        <td colSpan="6" className={styles.emptyCell}>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                            <Loader2 size={16} /> Loading your issued letters...
+                          </span>
+                        </td>
+                      </tr>
+                    ) : filteredIssued.length === 0 ? (
+                      <tr>
+                        <td colSpan="6" className={styles.emptyCell}>
+                          No official letters have been issued to your account yet.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredIssued.map((letter) => {
+                        const rowId = letter.letterId || letter._id || letter.id || letter.refNo;
+                        return (
+                          <tr key={rowId}>
+                            <td className={styles.codeCell}>{letter.refNo || '—'}</td>
+                            <td>
+                              <strong>{getIssuedLetterTitle(letter)}</strong>
+                              {letter.subject && <small className={styles.subText}>{letter.subject}</small>}
+                            </td>
+                            <td>
+                              <span>{letter.designation || '—'}</span>
+                              {letter.department && <small className={styles.subText}>{letter.department}</small>}
+                            </td>
+                            <td>{formatDate(letter.issueDate)}</td>
+                            <td>
+                              <StatusBadge status={(letter.status || 'issued').toLowerCase()}>
+                                {letter.status || 'Issued'}
+                              </StatusBadge>
+                            </td>
+                            <td style={{ textAlign: 'right' }}>
+                              <div className={styles.optionsWrap}>
+                                <button
+                                  type="button"
+                                  className={styles.optionsBtn}
+                                  aria-expanded={openMenuId === rowId}
+                                  onClick={() => setOpenMenuId(openMenuId === rowId ? null : rowId)}
+                                >
+                                  <span>Options</span>
+                                  <ChevronDown size={14} />
+                                </button>
+                                {openMenuId === rowId && (
+                                  <div className={styles.optionsMenu}>
+                                    <button
+                                      type="button"
+                                      className={styles.optionsMenuItem}
+                                      onClick={() => {
+                                        setSelectedIssuedLetter(letter);
+                                        setOpenMenuId(null);
+                                      }}
+                                    >
+                                      <Eye size={14} />
+                                      <span>View</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className={styles.optionsMenuItem}
+                                      onClick={() => {
+                                        handleDownloadIssuedPdf(letter);
+                                        setOpenMenuId(null);
+                                      }}
+                                    >
+                                      <Download size={14} />
+                                      <span>Download</span>
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </>
+        ) : (
+          <>
+            {/* Filters */}
         <div className={styles.filterCard}>
           <div className={styles.filterGrid}>
             <div className={styles.field}>
@@ -423,6 +753,8 @@ export default function MyLetters() {
             </table>
           </div>
         </div>
+          </>
+        )}
       </div>
 
       {/* Request Letter Modal */}
@@ -546,6 +878,68 @@ export default function MyLetters() {
                   <p>{selectedLetter.hrRemarks}</p>
                 </div>
               )}
+            </div>
+          </aside>
+        </div>
+      )}
+      {/* Issued Letter Preview Drawer */}
+      {selectedIssuedLetter && (
+        <div className={styles.drawerOverlay} onClick={() => setSelectedIssuedLetter(null)}>
+          <aside className={styles.drawer} style={{ maxWidth: '560px', width: '100%' }} onClick={(e) => e.stopPropagation()}>
+            <div className={styles.drawerHeader}>
+              <div>
+                <h3>{getIssuedLetterTitle(selectedIssuedLetter)}</h3>
+                <span className={styles.subText}>{selectedIssuedLetter.refNo}</span>
+              </div>
+              <button type="button" className={styles.closeBtn} onClick={() => setSelectedIssuedLetter(null)}>
+                <X size={18} />
+              </button>
+            </div>
+            <div className={styles.drawerBody}>
+              <div className={styles.detailRow}>
+                <span>Status</span>
+                <StatusBadge status={(selectedIssuedLetter.status || 'issued').toLowerCase()}>
+                  {selectedIssuedLetter.status || 'Issued'}
+                </StatusBadge>
+              </div>
+              <div className={styles.detailRow}>
+                <span>Issue Date</span>
+                <strong>{formatDate(selectedIssuedLetter.issueDate)}</strong>
+              </div>
+              <div className={styles.detailRow}>
+                <span>Designation</span>
+                <strong>{selectedIssuedLetter.designation || '—'}</strong>
+              </div>
+              <div className={styles.detailRow}>
+                <span>Department</span>
+                <strong>{selectedIssuedLetter.department || '—'}</strong>
+              </div>
+              {selectedIssuedLetter.subject && (
+                <div className={styles.detailBlock}>
+                  <span className={styles.fieldLabel}>Subject</span>
+                  <p>{selectedIssuedLetter.subject}</p>
+                </div>
+              )}
+              <div className={styles.letterPreviewBox}>
+                {selectedIssuedLetter.content || 'No letter content available.'}
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '4px' }}>
+                <button
+                  type="button"
+                  className={styles.secondaryBtn}
+                  onClick={() => setSelectedIssuedLetter(null)}
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  className={styles.primaryBtn}
+                  onClick={() => handleDownloadIssuedPdf(selectedIssuedLetter)}
+                >
+                  <Download size={15} />
+                  <span>Download PDF</span>
+                </button>
+              </div>
             </div>
           </aside>
         </div>

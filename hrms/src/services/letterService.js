@@ -137,6 +137,22 @@ class LetterService {
     }
     return data.template;
   }
+
+  /**
+   * Delete custom letter template
+   */
+  async deleteLetterTemplate(companyId, letterType) {
+    const res = await fetch(`${API_BASE_URL}/letters/templates/${encodeURIComponent(letterType)}`, {
+      method: 'DELETE',
+      headers: this.getHeaders(companyId),
+    });
+
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.message || 'Failed to delete template');
+    }
+    return data;
+  }
 }
 
 export default new LetterService();

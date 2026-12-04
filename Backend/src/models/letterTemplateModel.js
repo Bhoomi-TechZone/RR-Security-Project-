@@ -17,7 +17,7 @@ const letterTemplateSchema = new mongoose.Schema(
     letterType: {
       type: String,
       required: true,
-      enum: ['appointment-letter', 'joining-letter', 'experience-letter', 'full-final-letter', 'salary-slip'],
+      trim: true,
       index: true,
     },
     templateName: {
@@ -25,14 +25,23 @@ const letterTemplateSchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
+    code: {
+      type: String,
+      default: '',
+      trim: true,
+    },
     status: {
       type: String,
-      enum: ['Active', 'Inactive'],
+      enum: ['Active', 'Inactive', 'Draft'],
       default: 'Active',
     },
     isDefault: {
       type: Boolean,
       default: true,
+    },
+    isCustom: {
+      type: Boolean,
+      default: false,
     },
     headerTitle: {
       type: String,
