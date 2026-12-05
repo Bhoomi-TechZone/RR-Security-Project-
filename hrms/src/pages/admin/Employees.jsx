@@ -601,15 +601,6 @@ function Employees() {
           </div>
 
           <div className={styles.headerActions}>
-            <button
-              type="button"
-              className={styles.salarySlipsBtn}
-              onClick={() => navigate(salarySlipsPath)}
-              aria-label="Open Salary Slips"
-            >
-              <FileText size={13} />
-              <span>Salary Slips</span>
-            </button>
             {canAdd('employees') && (
               <button
                 className={styles.importBtn}
