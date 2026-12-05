@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import { useLocation, useSearchParams, useNavigate } from 'react-router-dom';
 import {
   CalendarDays,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CircleCheck,
@@ -165,10 +166,10 @@ function Filters({ values, setValue, onReset, patterns, clients, sites, departme
   return (
     <div className={styles.filterCard}>
       <div className={styles.filterGrid}>
-        <div className={styles.field}>
+        <div className={`${styles.field} ${styles.searchField}`}>
           <label className={styles.fieldLabel}>Search</label>
           <div className={styles.searchBox}>
-            <Search size={16} />
+            <Search size={13} />
             <input
               className={styles.input}
               value={values.search}
@@ -214,7 +215,7 @@ function Filters({ values, setValue, onReset, patterns, clients, sites, departme
           'All Status'
         )}
 
-        <div className={styles.field}>
+        <div className={styles.field} style={{ maxWidth: '170px' }}>
           <label className={styles.fieldLabel}>Date</label>
           <input
             className={styles.input}
@@ -240,12 +241,9 @@ function RosterTable({ rows, onView, onEdit, onChange, onAssign, onUnassign, can
           <thead>
             <tr>
               <th>Employee</th>
-              <th>Employee ID</th>
               <th>Client</th>
               <th>Site</th>
-              <th>Department</th>
               <th>Shift</th>
-              <th>Shift Type</th>
               <th>Time</th>
               <th>Status</th>
               <th>Actions</th>
@@ -256,23 +254,27 @@ function RosterTable({ rows, onView, onEdit, onChange, onAssign, onUnassign, can
               <tr key={row.id || row._id || `${row.employeeId}-${row.date}`}>
                 <td>
                   <div className={styles.employeeCell}>
-                    <span className={styles.avatar}>{row.initials || (row.employeeName ? row.employeeName.substring(0, 2).toUpperCase() : 'EM')}</span>
-                    <strong>{row.employeeName}</strong>
+                    <span className={styles.avatar}>
+                      {row.initials ||
+                        (row.employeeName
+                          ? row.employeeName
+                              .trim()
+                              .split(/\s+/)
+                              .map((part) => part[0])
+                              .slice(0, 2)
+                              .join('')
+                              .toUpperCase()
+                          : 'EM')}
+                    </span>
+                    <div className={styles.employeeInfo}>
+                      <strong className={styles.employeeName}>{row.employeeName}</strong>
+                      <span className={styles.employeeCode}>{row.employeeId || '—'}</span>
+                    </div>
                   </div>
                 </td>
-                <td className={styles.muted}>{row.employeeId}</td>
                 <td>{row.clientName || '—'}</td>
-                <td>{row.site || '—'}</td>
-                <td>{row.department || 'Security'}</td>
+                <td className={styles.siteCell}>{row.site || '—'}</td>
                 <td className={styles.shiftName}>{row.shiftName}</td>
-                <td>
-                  <span
-                    className={`${styles.typeBadge} ${styles[(row.shiftType || 'unassigned').toLowerCase()]
-                      }`}
-                  >
-                    {row.shiftType ? displayType(row.shiftType) : '—'}
-                  </span>
-                </td>
                 <td className={styles.timeValue}>{timeRange(row)}</td>
                 <td>
                   <StatusBadge
@@ -291,10 +293,11 @@ function RosterTable({ rows, onView, onEdit, onChange, onAssign, onUnassign, can
                     trigger={
                       <button
                         type="button"
-                        className={styles.iconButton}
+                        className={styles.optionsActionBtn}
                         aria-label="Open shift actions"
                       >
-                        <MoreVertical size={17} />
+                        <span>Options</span>
+                        <ChevronDown size={13} />
                       </button>
                     }
                   >
@@ -392,7 +395,7 @@ function DetailsDrawer({ record, onClose, onEdit, onChange }) {
             aria-label="Close details"
             onClick={onClose}
           >
-            <X size={20} />
+            <X size={15} />
           </button>
         </div>
         <div className={styles.drawerBody}>
@@ -598,7 +601,7 @@ function Modal({ title, children, onClose }) {
             aria-label="Close modal"
             onClick={onClose}
           >
-            <X size={20} />
+            <X size={15} />
           </button>
         </div>
         {children}
@@ -610,7 +613,7 @@ function Modal({ title, children, onClose }) {
 function ModalActions({ onClose, onSave, saveLabel }) {
   return (
     <div className={styles.modalActions}>
-      <button type="button" className={styles.secondaryButton} onClick={onClose}>
+      <button type="button" className={styles.cancelButton} onClick={onClose}>
         Cancel
       </button>
       <button type="button" className={styles.primaryButton} onClick={onSave}>
@@ -942,29 +945,43 @@ function PatternTable({ patterns, onEdit, onDelete, canEdit = true, canDelete = 
                   <StatusBadge status={item.status}>{item.status}</StatusBadge>
                 </td>
                 <td>
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    {canEdit && (
-                      <button
-                        type="button"
-                        className={styles.smallAction}
-                        onClick={() => onEdit(item)}
-                        title="Edit shift details"
-                      >
-                        <Edit2 size={13} style={{ marginRight: '4px' }} /> Edit
-                      </button>
-                    )}
-                    {canDelete && onDelete && (
-                      <button
-                        type="button"
-                        className={styles.smallAction}
-                        style={{ color: 'var(--danger, #ef4444)' }}
-                        onClick={() => onDelete(item)}
-                        title="Delete shift"
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    )}
-                  </div>
+                  {(canEdit || (canDelete && onDelete)) && (
+                    <Dropdown
+                      align="right"
+                      trigger={
+                        <button
+                          type="button"
+                          className={styles.optionsActionBtn}
+                          aria-label="Open pattern actions"
+                        >
+                          <span>Options</span>
+                          <ChevronDown size={13} />
+                        </button>
+                      }
+                    >
+                      <div className={styles.actionMenuList}>
+                        {canEdit && (
+                          <button
+                            type="button"
+                            className={styles.menuItemBtn}
+                            onClick={() => onEdit(item)}
+                          >
+                            Edit Shift
+                          </button>
+                        )}
+                        {canDelete && onDelete && (
+                          <button
+                            type="button"
+                            className={styles.menuItemBtn}
+                            style={{ color: '#dc2626' }}
+                            onClick={() => onDelete(item)}
+                          >
+                            Delete Shift
+                          </button>
+                        )}
+                      </div>
+                    </Dropdown>
+                  )}
                 </td>
               </tr>
             ))}
@@ -1124,11 +1141,11 @@ function CalendarHeader({ label, onPrevious, onNext, onToday, view, setView }) {
           aria-label="Previous month"
           onClick={onPrevious}
         >
-          <ChevronLeft size={18} />
+          <ChevronLeft size={15} />
         </button>
         <button
           type="button"
-          className={styles.secondaryButton}
+          className={styles.peachButton}
           onClick={onToday}
         >
           Today
@@ -1139,7 +1156,7 @@ function CalendarHeader({ label, onPrevious, onNext, onToday, view, setView }) {
           aria-label="Next month"
           onClick={onNext}
         >
-          <ChevronRight size={18} />
+          <ChevronRight size={15} />
         </button>
         <div className={styles.viewToggle}>
           <button
@@ -1180,9 +1197,28 @@ function WeekView({ roster }) {
           </tr>
         </thead>
         <tbody>
-          {employees.map((employee, employeeIndex) => (
+          {employees.map((employee) => (
             <tr key={employee.employeeId}>
-              <td>{employee.employeeName}</td>
+              <td>
+                <div className={styles.employeeCell}>
+                  <span className={styles.avatar}>
+                    {employee.initials ||
+                      (employee.employeeName
+                        ? employee.employeeName
+                            .trim()
+                            .split(/\s+/)
+                            .map((part) => part[0])
+                            .slice(0, 2)
+                            .join('')
+                            .toUpperCase()
+                        : 'EM')}
+                  </span>
+                  <div className={styles.employeeInfo}>
+                    <strong className={styles.employeeName}>{employee.employeeName}</strong>
+                    <span className={styles.employeeCode}>{employee.employeeId || '—'}</span>
+                  </div>
+                </div>
+              </td>
               {week.map((day, dayIndex) => (
                 <td key={day}>
                   <span
@@ -1446,6 +1482,11 @@ function ShiftManagement() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [tab, setTab] = useState(() => searchParams.get('tab') || 'roster');
 
+  const handleTabChange = (nextTab) => {
+    setTab(nextTab);
+    setSearchParams(nextTab === 'roster' ? {} : { tab: nextTab }, { state: location.state });
+  };
+
   useEffect(() => {
     const tabParam = searchParams.get('tab');
     if (tabParam) {
@@ -1456,6 +1497,11 @@ function ShiftManagement() {
   }, [searchParams]);
 
   const [selectedDate, setSelectedDate] = useState(getTodayDate());
+  const [patternFilters, setPatternFilters] = useState({
+    search: '',
+    type: '',
+    status: ''
+  });
   const [filters, setFilters] = useState({
     search: '',
     client: '',
@@ -1620,6 +1666,20 @@ function ShiftManagement() {
 
   const pageRows = filteredRoster.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
+  const filteredPatterns = useMemo(() => {
+    return patterns.filter((item) => {
+      const q = patternFilters.search.toLowerCase().trim();
+      if (q && !(item.name || '').toLowerCase().includes(q)) return false;
+      if (patternFilters.type && (item.type || 'day').toLowerCase() !== patternFilters.type) return false;
+      if (patternFilters.status && (item.status || 'active').toLowerCase() !== patternFilters.status) return false;
+      return true;
+    });
+  }, [patterns, patternFilters]);
+
+  const resetPatternFilters = () => {
+    setPatternFilters({ search: '', type: '', status: '' });
+  };
+
   const resetFilters = () => {
     setPage(1);
     setFilters({
@@ -1782,57 +1842,15 @@ function ShiftManagement() {
             <p>Create shifts, assign employees and manage workforce rosters for {activeCompany?.name || 'Active Company'}.</p>
           </div>
           <div className={styles.headerActions}>
-            <button
-              type="button"
-              className={styles.secondaryButton}
-              onClick={openCalendar}
-            >
-              <CalendarDays size={16} /> Calendar View
-            </button>
-            {canAdd('shifts') && (
-              <button
-                type="button"
-                className={styles.primaryButton}
-                onClick={() => {
-                  setEditingShift(null);
-                  setShiftFormOpen(true);
-                }}
-              >
-                <Plus size={16} /> Add Shift
-              </button>
-            )}
-          </div>
-        </header>
-
-        {loading && !stats ? (
-          <div className={styles.loadingGrid}>
-            {[1, 2, 3, 4].map((item) => (
-              <div className={styles.loadingCard} key={item} />
-            ))}
-          </div>
-        ) : (
-          <SummaryCards stats={stats} patterns={patterns} roster={roster} />
-        )}
-
-        <PatternSummary patterns={patterns} stats={stats} />
-
-        {tab === 'roster' && (
-          <>
-            <section className={styles.sectionIntro}>
-              <div>
-                <h2 className={styles.sectionTitle}>Shift Roster</h2>
-                <p className={styles.sectionSubtext}>
-                  View and manage employee shift assignments.
-                </p>
-              </div>
-              <div className={styles.introActions}>
+            {tab === 'roster' && (
+              <>
                 {canExport('shifts') && (
                   <button
                     type="button"
-                    className={styles.secondaryButton}
+                    className={styles.peachButton}
                     onClick={() => setExportOpen(true)}
                   >
-                    <Download size={16} /> Export Roster
+                    <Download size={13} /> Export Roster
                   </button>
                 )}
                 {canAdd('shifts') && (
@@ -1844,9 +1862,64 @@ function ShiftManagement() {
                       setAssignOpen(true);
                     }}
                   >
-                    <Plus size={16} /> Assign Employee
+                    <Plus size={13} /> Assign Employee
                   </button>
                 )}
+              </>
+            )}
+            {tab === 'patterns' && canAdd('shifts') && (
+              <button
+                type="button"
+                className={styles.primaryButton}
+                onClick={() => {
+                  setEditingShift(null);
+                  setShiftFormOpen(true);
+                }}
+              >
+                <Plus size={13} /> Add Shift
+              </button>
+            )}
+          </div>
+        </header>
+
+        <div className={styles.tabs} role="tablist" aria-label="Shift Management Views">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'roster'}
+            className={`${styles.tabBtn} ${styles.tabRed} ${tab === 'roster' ? styles.activeTab : ''}`}
+            onClick={() => handleTabChange('roster')}
+          >
+            Shift Roster
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'patterns'}
+            className={`${styles.tabBtn} ${styles.tabPeach} ${tab === 'patterns' ? styles.activeTab : ''}`}
+            onClick={() => handleTabChange('patterns')}
+          >
+            Shift Patterns
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'calendar'}
+            className={`${styles.tabBtn} ${styles.tabBlue} ${tab === 'calendar' ? styles.activeTab : ''}`}
+            onClick={() => handleTabChange('calendar')}
+          >
+            Calendar View
+          </button>
+        </div>
+
+        {tab === 'roster' && (
+          <>
+            <section className={styles.sectionIntro}>
+              <div>
+                <h2 className={styles.sectionTitle}>Shift Roster</h2>
+                <p className={styles.sectionSubtext}>
+                  View and manage employee shift assignments.
+                </p>
               </div>
             </section>
 
@@ -1901,22 +1974,6 @@ function ShiftManagement() {
                 />
               </div>
             )}
-
-            {roster.filter((item) => item.status === 'unassigned').length > 0 && (
-              <div className={styles.warningCard}>
-                <UserRoundX size={20} />
-                <div>
-                  <strong>Employees Without Shift</strong>
-                  <span>{roster.filter((item) => item.status === 'unassigned').length} employees currently have no shift assignment on {formatDate(filters.date)}.</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setFilter('status', 'unassigned')}
-                >
-                  View Unassigned
-                </button>
-              </div>
-            )}
           </>
         )}
 
@@ -1929,22 +1986,55 @@ function ShiftManagement() {
                   Create and manage configured shift timings.
                 </p>
               </div>
-              {canAdd('shifts') && (
-                <button
-                  type="button"
-                  className={styles.primaryButton}
-                  onClick={() => {
-                    setEditingShift(null);
-                    setShiftFormOpen(true);
-                  }}
-                >
-                  <Plus size={16} /> Add Shift
-                </button>
-              )}
             </section>
-            {patterns.length ? (
+            <div className={styles.filterCard}>
+              <div className={styles.filterGrid}>
+                <div className={`${styles.field} ${styles.searchField}`}>
+                  <label className={styles.fieldLabel}>Search</label>
+                  <div className={styles.searchBox}>
+                    <Search size={13} />
+                    <input
+                      className={styles.input}
+                      value={patternFilters.search}
+                      onChange={(e) => setPatternFilters((prev) => ({ ...prev, search: e.target.value }))}
+                      placeholder="Search shift name..."
+                    />
+                  </div>
+                </div>
+                <div className={styles.field}>
+                  <label className={styles.fieldLabel}>Shift Type</label>
+                  <select
+                    className={styles.select}
+                    value={patternFilters.type}
+                    onChange={(e) => setPatternFilters((prev) => ({ ...prev, type: e.target.value }))}
+                  >
+                    <option value="">All Types</option>
+                    <option value="day">Day</option>
+                    <option value="night">Night</option>
+                    <option value="rotational">Rotational</option>
+                  </select>
+                </div>
+                <div className={styles.field}>
+                  <label className={styles.fieldLabel}>Status</label>
+                  <select
+                    className={styles.select}
+                    value={patternFilters.status}
+                    onChange={(e) => setPatternFilters((prev) => ({ ...prev, status: e.target.value }))}
+                  >
+                    <option value="">All Status</option>
+                    <option value="active">Active</option>
+                    <option value="inactive">Inactive</option>
+                  </select>
+                </div>
+                <button type="button" className={styles.resetBtn} onClick={resetPatternFilters}>
+                  Reset Filters
+                </button>
+              </div>
+            </div>
+
+            {filteredPatterns.length ? (
               <PatternTable
-                patterns={patterns}
+                patterns={filteredPatterns}
                 onEdit={(item) => {
                   setEditingShift(item);
                   setShiftFormOpen(true);
@@ -1968,14 +2058,25 @@ function ShiftManagement() {
 
         {tab === 'calendar' && (
           <>
-            <div className={styles.calendarFilter}>
-              <label className={styles.fieldLabel}>Calendar Date</label>
-              <input
-                className={styles.input}
-                type="date"
-                value={selectedDate}
-                onChange={(event) => setSelectedDate(event.target.value)}
-              />
+            <div className={styles.filterCard}>
+              <div className={styles.filterGrid}>
+                <div className={styles.field} style={{ maxWidth: '220px' }}>
+                  <label className={styles.fieldLabel}>Calendar Date</label>
+                  <input
+                    className={styles.input}
+                    type="date"
+                    value={selectedDate}
+                    onChange={(event) => setSelectedDate(event.target.value)}
+                  />
+                </div>
+                <button
+                  type="button"
+                  className={styles.resetBtn}
+                  onClick={() => setSelectedDate(getTodayDate())}
+                >
+                  Reset Date
+                </button>
+              </div>
             </div>
             <CalendarView
               roster={roster}
@@ -1984,8 +2085,6 @@ function ShiftManagement() {
             />
           </>
         )}
-
-        {tab !== 'calendar' && <SummarySections stats={stats} roster={roster} />}
 
         <DetailsDrawer
           record={details}

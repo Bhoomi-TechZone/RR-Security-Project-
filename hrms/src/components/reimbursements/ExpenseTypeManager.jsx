@@ -1,47 +1,45 @@
-import React, { useState } from 'react';
-import { Plus, Edit2, CheckCircle2, X, Check } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { ChevronDown, CheckCircle2, X, Check } from 'lucide-react';
+import Dropdown from '../common/Dropdown';
 import styles from '../../pages/admin/Reimbursements.module.css';
 import StatusBadge from '../common/StatusBadge';
 
 export default function ExpenseTypeManager({
   expenseTypes,
   onSaveExpenseType,
-  onToggleStatus
+  onToggleStatus,
+  addTrigger = 0
 }) {
   const [modalState, setModalState] = useState({ isOpen: false, data: null });
 
+  useEffect(() => {
+    if (addTrigger > 0) {
+      setModalState({ isOpen: true, data: null });
+    }
+  }, [addTrigger]);
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div>
-          <h2 style={{ fontSize: '16px', fontWeight: 700, margin: 0, color: '#0f172a' }}>
-            Configured Expense Categories &amp; Policy Limits
-          </h2>
-          <p style={{ fontSize: '13px', color: '#64748b', margin: '4px 0 0' }}>
-            Define policy caps, receipt mandatory rules, and GL billing codes for claims.
-          </p>
-        </div>
-        <button
-          type="button"
-          className={styles.btnPrimary}
-          onClick={() => setModalState({ isOpen: true, data: null })}
-        >
-          <Plus size={15} />
-          <span>Add Expense Type</span>
-        </button>
+      <div>
+        <h2 style={{ fontSize: '16px', fontWeight: 700, margin: 0, color: '#0f172a' }}>
+          Configured Expense Categories &amp; Policy Limits
+        </h2>
+        <p style={{ fontSize: '13px', color: '#64748b', margin: '4px 0 0' }}>
+          Define policy caps, receipt mandatory rules, and GL billing codes for claims.
+        </p>
       </div>
 
       <div className={styles.tableContainer}>
         <table className={styles.dataTable}>
           <thead>
             <tr>
-              <th style={{ minWidth: '180px' }}>Expense Type</th>
-              <th style={{ minWidth: '80px' }}>Code</th>
-              <th style={{ minWidth: '300px' }}>Description</th>
-              <th style={{ minWidth: '140px', whiteSpace: 'nowrap' }}>Max Policy Limit</th>
-              <th style={{ minWidth: '150px', whiteSpace: 'nowrap' }}>Receipt Required</th>
-              <th style={{ minWidth: '100px', whiteSpace: 'nowrap' }}>Status</th>
-              <th style={{ textAlign: 'right', minWidth: '140px', whiteSpace: 'nowrap' }}>Actions</th>
+              <th>Expense Type</th>
+              <th>Code</th>
+              <th>Description</th>
+              <th>Max Policy Limit</th>
+              <th>Receipt Required</th>
+              <th>Status</th>
+              <th style={{ textAlign: 'right' }}>Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -55,7 +53,7 @@ export default function ExpenseTypeManager({
                     {type.code}
                   </code>
                 </td>
-                <td style={{ color: '#475569', fontSize: '12.5px', lineHeight: '1.4', wordBreak: 'break-word', whiteSpace: 'normal', minWidth: '280px' }}>
+                <td style={{ color: '#1e293b', fontSize: '13px', fontWeight: 500, lineHeight: '1.45', wordBreak: 'break-word', whiteSpace: 'normal' }}>
                   {type.description}
                 </td>
                 <td style={{ whiteSpace: 'nowrap' }}>
@@ -77,24 +75,39 @@ export default function ExpenseTypeManager({
                 <td style={{ whiteSpace: 'nowrap' }}>
                   <StatusBadge status={type.status} />
                 </td>
-                <td style={{ whiteSpace: 'nowrap' }}>
+                <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
                   <div className={styles.actionBtns}>
-                    <button
-                      type="button"
-                      className={styles.iconBtn}
-                      title="Edit Category"
-                      onClick={() => setModalState({ isOpen: true, data: type })}
+                    <Dropdown
+                      align="right"
+                      trigger={
+                        <button
+                          type="button"
+                          className={styles.optionsActionBtn}
+                          aria-label="Open expense type actions"
+                        >
+                          <span>Options</span>
+                          <ChevronDown size={13} />
+                        </button>
+                      }
                     >
-                      <Edit2 size={13} />
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.btnOutlinePrimary}
-                      style={{ padding: '4px 8px', fontSize: '11.5px' }}
-                      onClick={() => onToggleStatus(type)}
-                    >
-                      {type.status === 'Active' ? 'Deactivate' : 'Activate'}
-                    </button>
+                      <div className={styles.actionMenuList}>
+                        <button
+                          type="button"
+                          className={styles.menuItemBtn}
+                          onClick={() => setModalState({ isOpen: true, data: type })}
+                        >
+                          Edit Category
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.menuItemBtn}
+                          style={{ color: type.status === 'Active' ? '#dc2626' : '#16a34a' }}
+                          onClick={() => onToggleStatus(type)}
+                        >
+                          {type.status === 'Active' ? 'Deactivate' : 'Activate'}
+                        </button>
+                      </div>
+                    </Dropdown>
                   </div>
                 </td>
               </tr>

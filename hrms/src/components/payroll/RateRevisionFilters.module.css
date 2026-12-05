@@ -94,23 +94,23 @@
 .resetBtn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 38px;
-  padding: 0 14px;
-  background: #f8fafc;
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  font-size: 12.5px;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  background: #f3c995;
+  border: 1px solid #f3c995;
+  border-radius: 5px;
+  font-size: 12px;
   font-weight: 600;
-  color: #475569;
+  color: #1e293b;
   cursor: pointer;
   transition: all 0.15s ease;
   white-space: nowrap;
 }
 
 .resetBtn:hover {
-  background: #f1f5f9;
-  border-color: #94a3b8;
+  background: #e8b87d;
+  border-color: #e8b87d;
   color: #0f172a;
 }
 

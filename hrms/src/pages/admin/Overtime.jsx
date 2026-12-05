@@ -2,11 +2,11 @@ import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Download,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Search,
   Plus,
-  MoreVertical,
   X,
   Timer,
   Clock3,
@@ -26,6 +26,7 @@ import Pagination from '../../components/common/Pagination';
 import StatusBadge from '../../components/common/StatusBadge';
 import Toast from '../../components/common/Toast';
 import EmptyState from '../../components/common/EmptyState';
+import Dropdown from '../../components/common/Dropdown';
 import RequestBackButton from '../../components/common/RequestBackButton';
 import { usePermissions } from '../../context/PermissionContext';
 import { useCompany } from '../../context/CompanyContext';
@@ -173,17 +174,17 @@ function OvertimeFilters({
   return (
     <div className={styles.filterCard}>
       <div className={styles.filterToolbar}>
-        <div className={styles.field}>
+        <div className={`${styles.field} ${styles.searchField}`}>
           <label className={styles.fieldLabel}>Search</label>
           <div style={{ position: 'relative' }}>
-            <Search size={16} style={{ position: 'absolute', left: '12px', top: '12px', color: 'var(--text-muted)' }} />
+            <Search size={13} style={{ position: 'absolute', left: '10px', top: '10px', color: 'var(--text-muted)' }} />
             <input
               className={styles.input}
               type="text"
               placeholder="Search employee or employee ID..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              style={{ paddingLeft: '36px' }}
+              style={{ paddingLeft: '30px' }}
             />
           </div>
         </div>
@@ -240,18 +241,13 @@ function OvertimeFilters({
           <input className={styles.input} type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
         </div>
 
-        <div className={styles.field}>
-          <label className={styles.fieldLabel}>Action</label>
-          <button type="button" className={styles.resetBtn} onClick={onReset}>Reset Filters</button>
-        </div>
+        <button type="button" className={styles.resetBtn} onClick={onReset}>Reset Filters</button>
       </div>
     </div>
   );
 }
 
 function OvertimeTable({ rows, onView, onApprove, onReject, onDelete }) {
-  const [openMenuId, setOpenMenuId] = useState(null);
-
   const getInitials = (name) => {
     if (!name) return 'OT';
     const parts = name.trim().split(' ');
@@ -266,7 +262,6 @@ function OvertimeTable({ rows, onView, onApprove, onReject, onDelete }) {
           <thead>
             <tr>
               <th>Employee</th>
-              <th>Employee ID</th>
               <th>Client</th>
               <th>Site</th>
               <th>Date</th>
@@ -275,7 +270,7 @@ function OvertimeTable({ rows, onView, onApprove, onReject, onDelete }) {
               <th>OT Rate</th>
               <th>OT Amount</th>
               <th>Status</th>
-              <th>Actions</th>
+              <th style={{ textAlign: 'right' }}>Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -286,10 +281,12 @@ function OvertimeTable({ rows, onView, onApprove, onReject, onDelete }) {
                   <td>
                     <div className={styles.employeeCell}>
                       <div className={styles.employeeAvatar}>{getInitials(row.employeeName)}</div>
-                      <span className={styles.employeeName}>{row.employeeName}</span>
+                      <div className={styles.employeeInfo}>
+                        <span className={styles.employeeName}>{row.employeeName}</span>
+                        <span className={styles.employeeCode}>{row.employeeId || '—'}</span>
+                      </div>
                     </div>
                   </td>
-                  <td className={styles.secondaryText}>{row.employeeId}</td>
                   <td className={styles.secondaryText}>{row.clientName || 'General Client'}</td>
                   <td className={styles.secondaryText}>{row.site || 'Main Gate'}</td>
                   <td className={styles.secondaryText}>{formatDate(row.date)}</td>
@@ -298,60 +295,66 @@ function OvertimeTable({ rows, onView, onApprove, onReject, onDelete }) {
                   <td className={styles.rateValue}>{formatCurrency(row.overtimeRate)} / hr</td>
                   <td className={styles.currencyValue}>{formatCurrency(row.overtimeAmount)}</td>
                   <td><StatusBadge status={row.status} /></td>
-                  <td className={styles.actionCell}>
-                    <button
-                      className={styles.iconBtn}
-                      aria-label="Open overtime actions"
-                      onClick={() => setOpenMenuId(openMenuId === rowKey ? null : rowKey)}
+                  <td className={styles.actionCell} style={{ textAlign: 'right' }}>
+                    <Dropdown
+                      align="right"
+                      trigger={
+                        <button
+                          type="button"
+                          className={styles.optionsActionBtn}
+                          aria-label="Open overtime actions"
+                        >
+                          <span>Options</span>
+                          <ChevronDown size={13} />
+                        </button>
+                      }
                     >
-                      <MoreVertical size={16} />
-                    </button>
-
-                    {openMenuId === rowKey && (
-                      <div className={styles.actionMenu}>
-                        <ul className={styles.menuList}>
-                          <li>
-                            <button
-                              className={styles.menuItem}
-                              onClick={() => { onView(row); setOpenMenuId(null); }}
-                            >
-                              <Eye size={14} style={{ marginRight: '6px' }} /> View Details
-                            </button>
-                          </li>
-                          {row.status === 'pending' && (
-                            <>
-                              <li>
-                                <button
-                                  className={styles.menuItem}
-                                  style={{ color: 'var(--success, #16a34a)' }}
-                                  onClick={() => { onApprove(row); setOpenMenuId(null); }}
-                                >
-                                  <Check size={14} style={{ marginRight: '6px' }} /> Approve
-                                </button>
-                              </li>
-                              <li>
-                                <button
-                                  className={styles.menuItem}
-                                  style={{ color: 'var(--danger, #dc2626)' }}
-                                  onClick={() => { onReject(row); setOpenMenuId(null); }}
-                                >
-                                  <X size={14} style={{ marginRight: '6px' }} /> Reject
-                                </button>
-                              </li>
-                            </>
-                          )}
-                          <li>
-                            <button
-                              className={styles.menuItem}
-                              style={{ color: 'var(--danger, #dc2626)' }}
-                              onClick={() => { onDelete(row); setOpenMenuId(null); }}
-                            >
-                              <Trash2 size={14} style={{ marginRight: '6px' }} /> Delete
-                            </button>
-                          </li>
-                        </ul>
-                      </div>
-                    )}
+                      <ul className={styles.menuList}>
+                        <li>
+                          <button
+                            type="button"
+                            className={styles.menuItem}
+                            onClick={() => onView(row)}
+                          >
+                            <Eye size={13} style={{ marginRight: '6px' }} /> View Details
+                          </button>
+                        </li>
+                        {row.status === 'pending' && (
+                          <>
+                            <li>
+                              <button
+                                type="button"
+                                className={styles.menuItem}
+                                style={{ color: 'var(--success, #16a34a)' }}
+                                onClick={() => onApprove(row)}
+                              >
+                                <Check size={13} style={{ marginRight: '6px' }} /> Approve
+                              </button>
+                            </li>
+                            <li>
+                              <button
+                                type="button"
+                                className={styles.menuItem}
+                                style={{ color: 'var(--danger, #dc2626)' }}
+                                onClick={() => onReject(row)}
+                              >
+                                <X size={13} style={{ marginRight: '6px' }} /> Reject
+                              </button>
+                            </li>
+                          </>
+                        )}
+                        <li>
+                          <button
+                            type="button"
+                            className={styles.menuItem}
+                            style={{ color: 'var(--danger, #dc2626)' }}
+                            onClick={() => onDelete(row)}
+                          >
+                            <Trash2 size={13} style={{ marginRight: '6px' }} /> Delete
+                          </button>
+                        </li>
+                      </ul>
+                    </Dropdown>
                   </td>
                 </tr>
               );
@@ -366,81 +369,125 @@ function OvertimeTable({ rows, onView, onApprove, onReject, onDelete }) {
 function OvertimeDetailsDrawer({ selectedOvertime, onClose, onApprove, onReject }) {
   if (!selectedOvertime) return null;
 
+  const initials = (selectedOvertime.employeeName || 'OT')
+    .trim()
+    .split(/\s+/)
+    .map((p) => p[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase();
+
   return (
     <>
       <div className={styles.drawerOverlay} onClick={onClose} aria-hidden="true" />
       <aside className={styles.drawer} aria-label="Overtime details drawer">
         <div className={styles.drawerHeader}>
-          <h3 className={styles.drawerTitle}>Overtime Details</h3>
-          <button className={styles.closeBtn} aria-label="Close details" onClick={onClose}><X size={20} /></button>
+          <div>
+            <h3 className={styles.drawerTitle}>Overtime Details</h3>
+            <p className={styles.drawerSubTitle}>
+              {selectedOvertime.overtimeId || formatDate(selectedOvertime.date)}
+            </p>
+          </div>
+          <button type="button" className={styles.closeBtn} aria-label="Close details" onClick={onClose}>
+            <X size={15} />
+          </button>
         </div>
 
         <div className={styles.drawerBody}>
-          <h4 className={styles.drawerName}>{selectedOvertime.employeeName}</h4>
-          <p className={styles.drawerId}>{selectedOvertime.employeeId} • {selectedOvertime.designation || 'Staff Guard'}</p>
-
-          <div className={styles.detailGroup}>
-            <span className={styles.detailLabel}>Client</span>
-            <span className={styles.detailValue}>{selectedOvertime.clientName || 'General Client'}</span>
-          </div>
-          <div className={styles.detailGroup}>
-            <span className={styles.detailLabel}>Site / Location</span>
-            <span className={styles.detailValue}>{selectedOvertime.site || 'Main Site'}</span>
-          </div>
-          <div className={styles.detailGroup}>
-            <span className={styles.detailLabel}>Department</span>
-            <span className={styles.detailValue}>{selectedOvertime.department || 'Security'}</span>
-          </div>
-          <div className={styles.detailGroup}>
-            <span className={styles.detailLabel}>Date</span>
-            <span className={styles.detailValue}>{formatDate(selectedOvertime.date)}</span>
-          </div>
-          <div className={styles.detailGroup}>
-            <span className={styles.detailLabel}>Shift / Timings</span>
-            <span className={styles.detailValue}>{selectedOvertime.shift || 'General'} ({selectedOvertime.startTime || '18:00'} - {selectedOvertime.endTime || '22:00'})</span>
-          </div>
-          <div className={styles.detailGroup}>
-            <span className={styles.detailLabel}>Overtime Hours</span>
-            <span className={styles.detailValue}>{asHoursLabel(selectedOvertime.overtimeHours)}</span>
-          </div>
-          <div className={styles.detailGroup}>
-            <span className={styles.detailLabel}>OT Rate</span>
-            <span className={styles.detailValue}>{formatCurrency(selectedOvertime.overtimeRate)} / hr</span>
-          </div>
-          <div className={styles.detailGroup}>
-            <span className={styles.detailLabel}>Overtime Amount</span>
-            <span className={styles.detailValue} style={{ color: 'var(--success, #16a34a)', fontWeight: 'bold' }}>
-              {formatCurrency(selectedOvertime.overtimeAmount)}
-            </span>
-          </div>
-          <div className={styles.detailGroup}>
-            <span className={styles.detailLabel}>Status</span>
+          {/* Employee Profile Card */}
+          <div className={styles.drawerEmpCard}>
+            <div className={styles.drawerEmpLeft}>
+              <div className={styles.drawerAvatar}>{initials}</div>
+              <div>
+                <h4 className={styles.drawerName}>{selectedOvertime.employeeName}</h4>
+                <p className={styles.drawerId}>
+                  {selectedOvertime.employeeId} • {selectedOvertime.designation || 'Staff Guard'}
+                </p>
+              </div>
+            </div>
             <StatusBadge status={selectedOvertime.status} />
           </div>
+
+          {/* OT Hours / Rate / Amount Highlight */}
+          <div className={styles.drawerMetricsGrid}>
+            <div className={styles.drawerMetricBox}>
+              <span className={styles.detailLabel}>Overtime</span>
+              <strong className={styles.drawerMetricVal}>
+                {asHoursLabel(selectedOvertime.overtimeHours)}
+              </strong>
+            </div>
+            <div className={styles.drawerMetricBox}>
+              <span className={styles.detailLabel}>OT Rate</span>
+              <strong className={styles.drawerMetricVal}>
+                {formatCurrency(selectedOvertime.overtimeRate)}/hr
+              </strong>
+            </div>
+            <div className={styles.drawerMetricBox}>
+              <span className={styles.detailLabel}>OT Amount</span>
+              <strong className={styles.drawerMetricAmount}>
+                {formatCurrency(selectedOvertime.overtimeAmount)}
+              </strong>
+            </div>
+          </div>
+
+          {/* Assignment & Shift Info Grid */}
+          <div className={styles.drawerInfoGrid}>
+            <div className={styles.drawerInfoCell}>
+              <span className={styles.detailLabel}>Client</span>
+              <span className={styles.detailValue}>{selectedOvertime.clientName || 'General Client'}</span>
+            </div>
+            <div className={styles.drawerInfoCell}>
+              <span className={styles.detailLabel}>Department</span>
+              <span className={styles.detailValue}>{selectedOvertime.department || 'Security'}</span>
+            </div>
+            <div className={styles.drawerInfoCell}>
+              <span className={styles.detailLabel}>Date</span>
+              <span className={styles.detailValue}>{formatDate(selectedOvertime.date)}</span>
+            </div>
+            <div className={styles.drawerInfoCell}>
+              <span className={styles.detailLabel}>Shift / Timings</span>
+              <span className={styles.detailValue}>
+                {selectedOvertime.shift || 'General'} ({selectedOvertime.startTime || '18:00'} - {selectedOvertime.endTime || '22:00'})
+              </span>
+            </div>
+            <div className={`${styles.drawerInfoCell} ${styles.drawerInfoFull}`}>
+              <span className={styles.detailLabel}>Site / Location</span>
+              <span className={styles.detailValue}>{selectedOvertime.site || 'Main Site'}</span>
+            </div>
+          </div>
+
           {selectedOvertime.reason && (
-            <div className={styles.detailGroup}>
+            <div className={styles.drawerNoteBox}>
               <span className={styles.detailLabel}>Reason</span>
-              <span className={styles.detailValue}>{selectedOvertime.reason}</span>
+              <p className={styles.drawerNoteText}>{selectedOvertime.reason}</p>
             </div>
           )}
+
           {selectedOvertime.approvedBy && (
-            <div className={styles.detailGroup}>
+            <div className={styles.drawerInfoCell}>
               <span className={styles.detailLabel}>Processed By</span>
               <span className={styles.detailValue}>{selectedOvertime.approvedBy}</span>
             </div>
           )}
+
           {selectedOvertime.rejectionReason && (
-            <div className={styles.detailGroup}>
-              <span className={styles.detailLabel}>Rejection Remarks</span>
-              <span className={styles.detailValue} style={{ color: 'var(--danger, #dc2626)' }}>{selectedOvertime.rejectionReason}</span>
+            <div className={styles.drawerRejectBox}>
+              <span className={styles.detailLabel} style={{ color: '#b91c1c' }}>Rejection Remarks</span>
+              <p className={styles.drawerNoteText} style={{ color: '#991b1b' }}>
+                {selectedOvertime.rejectionReason}
+              </p>
             </div>
           )}
         </div>
 
         {selectedOvertime.status === 'pending' && (
           <div className={styles.drawerActions}>
-            <button className={styles.secondaryBtn} onClick={() => onReject(selectedOvertime)}>Reject</button>
-            <button className={styles.primaryBtn} onClick={() => onApprove(selectedOvertime)}>Approve</button>
+            <button type="button" className={styles.drawerRejectBtn} onClick={() => onReject(selectedOvertime)}>
+              <X size={13} /> Reject
+            </button>
+            <button type="button" className={styles.drawerApproveBtn} onClick={() => onApprove(selectedOvertime)}>
+              <Check size={13} /> Approve
+            </button>
           </div>
         )}
       </aside>
@@ -892,10 +939,16 @@ function Overtime() {
 
   const showToast = (message, type = 'success') => setToast({ message, type });
 
+  const handleTabChange = (nextTab) => {
+    setActiveTab(nextTab);
+    setCurrentPage(1);
+    setSearchParams(nextTab === 'records' ? {} : { tab: nextTab });
+  };
+
   // Sync tab with URL search params
   useEffect(() => {
     const tabParam = searchParams.get('tab');
-    if (tabParam && ['records', 'requests', 'history', 'analytics', 'all'].includes(tabParam)) {
+    if (tabParam && ['records', 'history', 'analytics', 'all'].includes(tabParam)) {
       setActiveTab(tabParam === 'all' ? 'records' : tabParam);
     } else {
       setActiveTab('records');
@@ -931,13 +984,8 @@ function Overtime() {
         department: departmentFilter,
       };
 
-      if (fromDate && toDate) {
-        params.fromDate = fromDate;
-        params.toDate = toDate;
-      } else if (activeTab !== 'analytics' && selectedDate) {
-        // Filter by selected date on date-specific tabs unless custom range is given
-        params.date = selectedDate;
-      }
+      if (fromDate) params.fromDate = fromDate;
+      if (toDate) params.toDate = toDate;
 
       if (activeTab === 'requests') {
         params.status = 'pending';
@@ -1241,51 +1289,56 @@ function Overtime() {
           </div>
           <div className={styles.headerActions}>
             <button
-              className={styles.secondaryBtn}
+              type="button"
+              className={styles.refreshBtn}
               onClick={fetchRecords}
               title="Refresh overtime records"
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+              aria-label="Refresh overtime records"
             >
-              <RefreshCw size={15} /> Refresh
+              <RefreshCw size={13} className={loading ? styles.spinning : ''} />
             </button>
-            {canAdd('overtime') && (
-              <button className={styles.addBtn} onClick={openAddOvertime}>
-                <Plus size={16} /> Add Overtime
+            {canExport('overtime') && (
+              <button type="button" className={styles.peachBtn} onClick={() => setExportModalOpen(true)}>
+                <Download size={13} /> Export Report
               </button>
             )}
-            {canExport('overtime') && (
-              <button className={styles.exportBtn} onClick={() => setExportModalOpen(true)}>
-                <Download size={16} /> Export Report
+            {activeTab === 'records' && canAdd('overtime') && (
+              <button type="button" className={styles.addBtn} onClick={openAddOvertime}>
+                <Plus size={13} /> Add Overtime
               </button>
             )}
           </div>
         </header>
 
-        {loading ? (
-          <div className={styles.summaryGrid}>
-            {[1, 2, 3, 4].map((i) => (
-              <div key={i} className={styles.summaryCard}>
-                <div className={styles.summaryValue}>
-                  <div className={styles.loadingBar} style={{ width: '100px', height: '14px' }} />
-                  <div className={styles.loadingBar} style={{ width: '80px', height: '28px' }} />
-                </div>
-                <div className={`${styles.iconWrap} ${styles.blue}`} style={{ width: '42px', height: '42px' }} />
-              </div>
-            ))}
-          </div>
-        ) : (
-          <OvertimeSummaryCards summary={summaryData} />
-        )}
-
-        <OvertimeOverview summary={summaryData} />
-        
-        {activeTab !== 'analytics' && (
-          <OvertimeDateSelector
-            selectedDate={selectedDate}
-            setSelectedDate={setSelectedDate}
-            onToday={() => setSelectedDate(new Date().toISOString().slice(0, 10))}
-          />
-        )}
+        <div className={styles.tabsRow} role="tablist" aria-label="Overtime Views">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'records'}
+            className={`${styles.tabBtn} ${styles.tabRed} ${activeTab === 'records' ? styles.tabBtnActive : ''}`}
+            onClick={() => handleTabChange('records')}
+          >
+            All Overtime
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'history'}
+            className={`${styles.tabBtn} ${styles.tabPeach} ${activeTab === 'history' ? styles.tabBtnActive : ''}`}
+            onClick={() => handleTabChange('history')}
+          >
+            Overtime History
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'analytics'}
+            className={`${styles.tabBtn} ${styles.tabBlue} ${activeTab === 'analytics' ? styles.tabBtnActive : ''}`}
+            onClick={() => handleTabChange('analytics')}
+          >
+            Client &amp; Dept Analytics
+          </button>
+        </div>
 
         <OvertimeFilters
           searchTerm={searchTerm}
@@ -1306,71 +1359,72 @@ function Overtime() {
           clientsList={clientsList}
         />
 
-        {loading ? (
-          <div className={styles.tableCard}>
-            <div className={styles.tableWrapper}>
-              <table className={styles.table}>
-                <thead>
-                  <tr>
-                    <th>Employee</th>
-                    <th>Employee ID</th>
-                    <th>Client</th>
-                    <th>Site</th>
-                    <th>Date</th>
-                    <th>Regular Hours</th>
-                    <th>Overtime Hours</th>
-                    <th>OT Rate</th>
-                    <th>OT Amount</th>
-                    <th>Status</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((key) => (
-                    <tr key={key}>
-                      {Array.from({ length: 11 }).map((_, idx) => (
-                        <td key={`${key}-${idx}`}>
-                          <div className={styles.loadingBar} style={{ width: idx === 0 ? '120px' : '70px', height: '12px' }} />
-                        </td>
-                      ))}
+        {activeTab !== 'analytics' ? (
+          loading ? (
+            <div className={styles.tableCard}>
+              <div className={styles.tableWrapper}>
+                <table className={styles.table}>
+                  <thead>
+                    <tr>
+                      <th>Employee</th>
+                      <th>Client</th>
+                      <th>Site</th>
+                      <th>Date</th>
+                      <th>Regular Hours</th>
+                      <th>Overtime Hours</th>
+                      <th>OT Rate</th>
+                      <th>OT Amount</th>
+                      <th>Status</th>
+                      <th style={{ textAlign: 'right' }}>Actions</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((key) => (
+                      <tr key={key}>
+                        {Array.from({ length: 10 }).map((_, idx) => (
+                          <td key={`${key}-${idx}`}>
+                            <div className={styles.loadingBar} style={{ width: idx === 0 ? '120px' : '70px', height: '12px' }} />
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
-          </div>
-        ) : overtimeRecords.length === 0 ? (
-          <div className={styles.emptyWrapper}>
-            <EmptyState
-              title={activeTab === 'requests' ? 'No pending overtime requests found.' : 'No overtime records found.'}
-              description="Try changing your filters, selected date, or click '+ Add Overtime' to create new records."
-              actionLabel="Reset Filters"
-              onAction={resetFilters}
-            />
-          </div>
+          ) : overtimeRecords.length === 0 ? (
+            <div className={styles.emptyWrapper}>
+              <EmptyState
+                title={activeTab === 'requests' ? 'No pending overtime requests found.' : 'No overtime records found.'}
+                description="Try changing your filters, selected date, or click '+ Add Overtime' to create new records."
+                actionLabel="Reset Filters"
+                onAction={resetFilters}
+              />
+            </div>
+          ) : (
+            <>
+              <OvertimeTable
+                rows={paginatedRecords}
+                onView={(record) => setSelectedOvertime(record)}
+                onApprove={handleApprove}
+                onReject={handleReject}
+                onDelete={handleDelete}
+              />
+              <Pagination
+                currentPage={currentPage}
+                totalItems={overtimeRecords.length}
+                itemsPerPage={PAGE_SIZE}
+                onPageChange={setCurrentPage}
+                label="overtime records"
+              />
+            </>
+          )
         ) : (
-          <>
-            <OvertimeTable
-              rows={paginatedRecords}
-              onView={(record) => setSelectedOvertime(record)}
-              onApprove={handleApprove}
-              onReject={handleReject}
-              onDelete={handleDelete}
-            />
-            <Pagination
-              currentPage={currentPage}
-              totalItems={overtimeRecords.length}
-              itemsPerPage={PAGE_SIZE}
-              onPageChange={setCurrentPage}
-              label="overtime records"
-            />
-          </>
+          <div className={styles.summarySectionRow}>
+            <OvertimeClientSummary clientData={analyticsData.clients} />
+            <OvertimeDepartmentSummary deptData={analyticsData.departments} />
+          </div>
         )}
-
-        <div className={styles.summarySectionRow}>
-          <OvertimeClientSummary clientData={analyticsData.clients} />
-          <OvertimeDepartmentSummary deptData={analyticsData.departments} />
-        </div>
 
         <OvertimeDetailsDrawer
           selectedOvertime={selectedOvertime}

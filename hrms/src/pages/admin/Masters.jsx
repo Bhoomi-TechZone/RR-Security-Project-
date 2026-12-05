@@ -1258,12 +1258,6 @@ function Masters() {
                 )}
               </div>
             </header>
-            {/* Dynamic Summary Cards for Active Tab */}
-            <MasterSummaryCards
-              activeTab={activeTab}
-              items={getCurrentDataset()}
-              subTab={activeTab === 'salary-components' ? salaryComponentSubTab : null}
-            />
             {/* Sub-tab Switcher for Salary Components vs Deductions */}
             {activeTab === 'salary-components' && (
               <div className={styles.salarySubTabsContainer}>

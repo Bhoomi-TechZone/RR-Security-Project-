@@ -26,9 +26,11 @@ import {
   User,
   ArrowRight,
   Info,
-  Loader2
+  Loader2,
+  ChevronDown
 } from 'lucide-react';
 import StatusBadge from '../../components/common/StatusBadge';
+import Dropdown from '../../components/common/Dropdown';
 import Toast from '../../components/common/Toast';
 import RequestBackButton from '../../components/common/RequestBackButton';
 import {
@@ -1381,44 +1383,57 @@ function MyLeave() {
                           <td>
                             <StatusBadge status={isPending ? 'pending' : request.status.toLowerCase()} />
                           </td>
-                          <td>
-                            <div className={styles.tableActions}>
-                    
-          <button
-                                type="button"
-                                className={styles.viewActionBtn}
-                                onClick={() => setSelectedRequest(request)}
-                                title="View Leave Details & Timeline"
-                              >
-                                <Eye size={14} />
-                                <span>Details</span>
-                              </button>
-
-                              {isSentBack && (
-                      
-          <button
+                          <td style={{ textAlign: 'center' }}>
+                            <Dropdown
+                              align="right"
+                              trigger={
+                                <button
                                   type="button"
-                                  className={styles.resubmitActionBtn}
-                                  onClick={() => handleEditResubmit(request)}
-                                  title="Edit and resubmit request"
+                                  className={styles.optionsBtn}
+                                  aria-label="Leave options"
                                 >
-                                  <RotateCcw size={13} />
-                                  <span>Edit</span>
+                                  <span>Options</span>
+                                  <ChevronDown size={13} />
                                 </button>
-                              )}
-
-                              {isPending && (
-                      
-          <button
-                                  type="button"
-                                  className={styles.cancelActionSmallBtn}
-                                  onClick={() => setCancelModalState({ isOpen: true, request })}
-                                  title="Cancel pending leave"
-                                >
-                                  <Ban size={13} />
-                                </button>
-                              )}
-                            </div>
+                              }
+                            >
+                              <ul className={styles.actionMenu}>
+                                <li>
+                                  <button
+                                    type="button"
+                                    className={styles.actionLink}
+                                    onClick={() => setSelectedRequest(request)}
+                                  >
+                                    <Eye size={14} />
+                                    <span>View Details</span>
+                                  </button>
+                                </li>
+                                {isSentBack && (
+                                  <li>
+                                    <button
+                                      type="button"
+                                      className={styles.actionLink}
+                                      onClick={() => handleEditResubmit(request)}
+                                    >
+                                      <RotateCcw size={14} />
+                                      <span>Edit &amp; Resubmit</span>
+                                    </button>
+                                  </li>
+                                )}
+                                {isPending && (
+                                  <li>
+                                    <button
+                                      type="button"
+                                      className={`${styles.actionLink} ${styles.dangerAction}`}
+                                      onClick={() => setCancelModalState({ isOpen: true, request })}
+                                    >
+                                      <Ban size={14} />
+                                      <span>Cancel Leave</span>
+                                    </button>
+                                  </li>
+                                )}
+                              </ul>
+                            </Dropdown>
                           </td>
                         </tr>
                       );

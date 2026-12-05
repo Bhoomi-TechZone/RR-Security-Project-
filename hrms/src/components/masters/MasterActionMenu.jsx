@@ -1,5 +1,5 @@
 import React from 'react';
-import { Eye, Edit2, Power, Trash2, MoreVertical } from 'lucide-react';
+import { Eye, Edit2, Power, Trash2, ChevronDown } from 'lucide-react';
 import Dropdown from '../common/Dropdown';
 import styles from './MasterActionMenu.module.css';
 
@@ -16,7 +16,8 @@ function MasterActionMenu({ item, onAction, activeTab }) {
       align="right"
       trigger={
         <button className={styles.actionBtn} aria-label="Record action menu">
-          <MoreVertical size={16} />
+          <span>Options</span>
+          <ChevronDown size={13} />
         </button>
       }
     >

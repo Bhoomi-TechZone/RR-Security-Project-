@@ -854,7 +854,7 @@ export default function LoanManagement() {
                 className={styles.addNewBtn}
                 onClick={handleOpenAdd}
               >
-                <PlusCircle size={15} />
+                <PlusCircle size={13} />
                 <span>Add New Loan</span>
               </button>
             </div>
@@ -899,7 +899,7 @@ export default function LoanManagement() {
                 className={styles.viewFilterBtn}
                 onClick={handleApplyListFilters}
               >
-                <CheckCircle2 size={14} />
+                <CheckCircle2 size={13} />
                 <span>View</span>
               </button>
             </div>
@@ -1242,7 +1242,7 @@ export default function LoanManagement() {
                   setPrepaymentModal(true);
                 }}
               >
-                <PlusCircle size={14} />
+                <PlusCircle size={13} />
                 <span>Add Prepayment</span>
               </button>
               <button
@@ -1250,7 +1250,7 @@ export default function LoanManagement() {
                 className={styles.installmentBtn}
                 onClick={handleAddInstallment}
               >
-                <PlusCircle size={14} />
+                <PlusCircle size={13} />
                 <span>Add Installment</span>
               </button>
               <button
@@ -1258,7 +1258,7 @@ export default function LoanManagement() {
                 className={styles.greyActionBtn}
                 onClick={handleDownloadScheduleExcel}
               >
-                <FileSpreadsheet size={14} />
+                <FileSpreadsheet size={13} />
                 <span>Download (Excel)</span>
               </button>
               <button
@@ -1266,7 +1266,7 @@ export default function LoanManagement() {
                 className={styles.backBtn}
                 onClick={() => setViewMode('list')}
               >
-                <ArrowLeft size={14} />
+                <ArrowLeft size={13} />
                 <span>Back</span>
               </button>
             </div>

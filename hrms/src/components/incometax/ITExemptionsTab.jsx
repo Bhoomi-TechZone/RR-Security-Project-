@@ -10,7 +10,8 @@ import {
   HelpCircle,
   FileSpreadsheet,
   Download,
-  Info
+  Info,
+  X
 } from 'lucide-react';
 import styles from './ITExemptionsTab.module.css';
 import { calculateHRAExemption } from '../../data/incomeTaxData';
@@ -19,7 +20,9 @@ const formatINR = (val) => `₹${Number(val || 0).toLocaleString('en-IN')}`;
 
 export default function ITExemptionsTab({
   exemptions = [],
-  onNotify
+  onNotify,
+  isSimulatorOpen = false,
+  onCloseSimulator
 }) {
   const [search, setSearch] = useState('');
 
@@ -58,46 +61,31 @@ export default function ITExemptionsTab({
 
   return (
     <div className={styles.container}>
-      {/* KPI Cards */}
-      <div className={styles.kpiGrid}>
-        <div className={styles.kpiCard}>
-          <div className={styles.kpiLabel}>Employees with Sec 10 Exemptions</div>
-          <div className={styles.kpiValue}>{totalEmployees}</div>
-          <div className={styles.kpiSubtext}>Claiming HRA / LTA / CEA</div>
-        </div>
-
-        <div className={styles.kpiCard}>
-          <div className={styles.kpiLabelSuccess}>Total Annual HRA Exemption</div>
-          <div className={styles.kpiValueSuccess}>{formatINR(totalHraExempt)}</div>
-          <div className={styles.kpiSubtextSuccess}>Sec 10(13A) non-taxable value</div>
-        </div>
-
-        <div className={styles.kpiCard}>
-          <div className={styles.kpiLabelPrimary}>Total LTA &amp; Other Allowances</div>
-          <div className={styles.kpiValuePrimary}>{formatINR(totalLtaExempt)}</div>
-          <div className={styles.kpiSubtextPrimary}>Sec 10(5) travel &amp; education</div>
-        </div>
-
-        <div className={styles.kpiCard}>
-          <div className={styles.kpiLabelPurple}>Cumulative Sec 10 Deduction</div>
-          <div className={styles.kpiValuePurple}>{formatINR(totalSec10)}</div>
-          <div className={styles.kpiSubtextPurple}>Subtracted before tax slabs</div>
-        </div>
-      </div>
-
-      {/* Interactive HRA Exemption Simulator */}
-      <div className={styles.simulatorCard}>
-        <div className={styles.simHeader}>
-          <div className={styles.simTitleRow}>
-            <Calculator size={18} style={{ color: '#2563eb' }} />
-            <h3 className={styles.simTitle}>
-              Interactive Section 10(13A) HRA Exemption Simulator
-            </h3>
-          </div>
-          <span className={styles.simSubtitle}>
-            Calculates the least of Rule 1, Rule 2 &amp; Rule 3 as prescribed under Income Tax Rule 2A
-          </span>
-        </div>
+      {/* Interactive HRA Exemption Simulator Modal */}
+      {isSimulatorOpen && (
+        <div className={styles.simModalOverlay} onClick={onCloseSimulator} role="dialog" aria-modal="true">
+          <div className={styles.simModalCard} onClick={(e) => e.stopPropagation()}>
+            <div className={styles.simHeader}>
+              <div>
+                <div className={styles.simTitleRow}>
+                  <Calculator size={16} style={{ color: '#2563eb' }} />
+                  <h3 className={styles.simTitle}>
+                    Interactive Section 10(13A) HRA Exemption Simulator
+                  </h3>
+                </div>
+                <span className={styles.simSubtitle}>
+                  Calculates the least of Rule 1, Rule 2 &amp; Rule 3 as prescribed under Income Tax Rule 2A
+                </span>
+              </div>
+              <button
+                type="button"
+                className={styles.simCloseBtn}
+                onClick={onCloseSimulator}
+                aria-label="Close HRA Simulator"
+              >
+                <X size={15} />
+              </button>
+            </div>
 
         {/* Simulator Controls */}
         <div className={styles.simInputsGrid}>
@@ -188,7 +176,9 @@ export default function ITExemptionsTab({
             </div>
           </div>
         </div>
-      </div>
+          </div>
+        </div>
+      )}
 
       {/* Filter / Search Bar */}
       <div className={styles.filterBar}>
@@ -202,28 +192,6 @@ export default function ITExemptionsTab({
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
-
-        <button
-          type="button"
-          onClick={() => {
-            if (onNotify) onNotify('Exporting active Section 10 exemptions schedule...', 'info');
-          }}
-          style={{
-            padding: '8px 14px',
-            borderRadius: 6,
-            border: '1px solid #cbd5e1',
-            background: '#ffffff',
-            color: '#1e293b',
-            fontSize: '12.5px',
-            fontWeight: 600,
-            cursor: 'pointer',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6
-          }}
-        >
-          <Download size={14} /> Export Schedule
-        </button>
       </div>
 
       {/* Exemptions Ledger Table */}
@@ -254,8 +222,8 @@ export default function ITExemptionsTab({
                 filtered.map((item) => (
                   <tr key={item.id} className={styles.tr}>
                     <td className={styles.td}>
-                      <div style={{ fontWeight: 600, color: '#0f172a' }}>{item.employeeName}</div>
-                      <div style={{ fontSize: '11px', color: '#64748b', fontFamily: 'monospace' }}>
+                      <div style={{ fontWeight: 700, color: '#0f172a', fontSize: '13px' }}>{item.employeeName}</div>
+                      <div style={{ fontSize: '12px', fontWeight: 600, color: '#334155', fontFamily: 'monospace' }}>
                         {item.employeeCode} • {item.pan}
                       </div>
                     </td>
@@ -297,11 +265,11 @@ export default function ITExemptionsTab({
                       {formatINR(item.totalExemptionSec10)}
                     </td>
 
-                    <td className={styles.td} style={{ fontSize: '11.5px', color: '#475569' }}>
+                    <td className={styles.td} style={{ fontSize: '12px', fontWeight: 600, color: '#334155' }}>
                       {item.landlordPan ? (
                         <span>PAN: <strong style={{ fontFamily: 'monospace' }}>{item.landlordPan}</strong></span>
                       ) : (
-                        <span style={{ color: '#94a3b8' }}>No PAN required (&lt; ₹1L)</span>
+                        <span style={{ color: '#475569' }}>No PAN required (&lt; ₹1L)</span>
                       )}
                     </td>
 

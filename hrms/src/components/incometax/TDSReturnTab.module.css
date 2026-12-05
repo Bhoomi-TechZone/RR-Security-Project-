@@ -116,18 +116,18 @@
 }
 
 .btnExportTds {
-  height: 38px;
-  padding: 0 16px;
-  border-radius: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 5px;
   border: none;
   background: #16a34a;
   color: #ffffff;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   transition: background 0.15s ease;
 }
 
@@ -139,34 +139,64 @@
 .annexureNav {
   display: flex;
   align-items: center;
-  gap: 8px;
-  border-bottom: 2px solid #e2e8f0;
-  padding-bottom: 2px;
-  overflow-x: auto;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid #e2e8f0;
+  padding-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.quarterSelect {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .annexureTabBtn {
-  background: none;
-  border: none;
-  padding: 10px 16px;
-  font-size: 13px;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 6px;
+  font-size: 12.5px;
   font-weight: 600;
-  color: #64748b;
+  background: #f3c995;
+  color: #1e293b;
+  border: 1px solid #f3c995;
   cursor: pointer;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -2px;
   transition: all 0.15s ease;
   white-space: nowrap;
 }
 
 .annexureTabBtn:hover {
-  color: #0f172a;
+  opacity: 0.92;
 }
 
 .annexureTabBtnActive {
-  color: #2563eb;
-  border-bottom: 2px solid #2563eb;
+  background: #2563eb;
+  color: #ffffff;
+  border-color: #2563eb;
   font-weight: 700;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.18);
+}
+
+.annexureTabBtnActive::after {
+  content: '';
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  bottom: -7px;
+  height: 3.5px;
+  border-radius: 999px;
+  background: #2563eb;
 }
 
 /* Table Card */
@@ -186,28 +216,28 @@
 
 .table {
   width: 100%;
-  min-width: 960px;
+  min-width: 720px;
   font-size: 12.5px;
   border-collapse: collapse;
   text-align: left;
 }
 
 .tableHead {
-  background: #f8fafc;
-  border-bottom: 1px solid #e2e8f0;
-  color: #475569;
+  background: #f1f5f9;
+  border-bottom: 2px solid #cbd5e1;
+  color: #1e293b;
   font-size: 11.5px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
 
 .th {
-  padding: 12px 16px;
+  padding: 11px 12px;
   font-weight: 700;
 }
 
 .thRight {
-  padding: 12px 16px;
+  padding: 11px 12px;
   font-weight: 700;
   text-align: right;
 }

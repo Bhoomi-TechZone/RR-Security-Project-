@@ -112,7 +112,8 @@
 /* Select Employee Button */
 .selectEmpBtn {
   width: fit-content;
-  padding: 7px 14px;
+  height: 28px;
+  padding: 0 11px;
   border: none;
   border-radius: 5px;
   background: #c84b31;
@@ -120,6 +121,9 @@
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   transition: background 0.15s ease;
 }
 
@@ -176,14 +180,15 @@
 .startEmeraldBtn {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 5px;
   width: fit-content;
-  padding: 9px 18px;
+  height: 28px;
+  padding: 0 12px;
   border: none;
   border-radius: 5px;
   background: #10b981;
   color: #ffffff;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   transition: background 0.15s ease, opacity 0.15s ease;

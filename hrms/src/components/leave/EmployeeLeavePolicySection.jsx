@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Search, UserCheck, Calculator, Info, Award, User, RefreshCw } from 'lucide-react';
+import { Search, ChevronDown } from 'lucide-react';
+import Dropdown from '../common/Dropdown';
 import styles from './EmployeeLeavePolicySection.module.css';
 
 export default function EmployeeLeavePolicySection({
@@ -27,22 +28,6 @@ export default function EmployeeLeavePolicySection({
 
   return (
     <div className={styles.container}>
-      {/* Formula & Policy Rule Banner */}
-      <div className={styles.formulaBanner}>
-        <div className={styles.formulaIconWrap}>
-          <Calculator size={20} />
-        </div>
-        <div className={styles.formulaContent}>
-          <h4 className={styles.formulaTitle}>Statutory Balance Calculation Standard</h4>
-          <p className={styles.formulaText}>
-            <strong>Available Balance</strong> = <span>Opening Balance</span> + <span>Monthly Accrual</span> - <span>Used Leave</span> - <span>Pending Approval</span>
-          </p>
-          <span className={styles.formulaSub}>
-            Accruals are computed on the 1st of every calendar month. LWP does not credit balance and directly impacts payable days in Payroll.
-          </span>
-        </div>
-      </div>
-
       {/* Filter and Action Header */}
       <div className={styles.cardHeader}>
         <div className={styles.searchWrap}>
@@ -78,15 +63,6 @@ export default function EmployeeLeavePolicySection({
               <option key={d} value={d}>{d}</option>
             ))}
           </select>
-
-          <button
-            type="button"
-            className={styles.primaryAssignBtn}
-            onClick={() => onAssignPolicyClick(null)}
-          >
-            <UserCheck size={16} />
-            <span>Assign Leave Policy</span>
-          </button>
         </div>
       </div>
 
@@ -97,21 +73,16 @@ export default function EmployeeLeavePolicySection({
             <thead>
               <tr>
                 <th>Employee</th>
-                <th>Employee Code</th>
-                <th>Department & Designation</th>
-                <th>Client & Site</th>
+                <th>Client &amp; Role</th>
                 <th>Leave Policy</th>
-                <th>CL (Casual)</th>
-                <th>SL (Sick)</th>
-                <th>EL (Earned)</th>
-                <th>LWP (Unpaid)</th>
-                <th style={{ textAlign: 'center' }}>Actions</th>
+                <th>Leave Balances</th>
+                <th style={{ textAlign: 'right' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
               {filteredBalances.length === 0 ? (
                 <tr>
-                  <td colSpan="10" className={styles.noDataCell}>
+                  <td colSpan="5" className={styles.noDataCell}>
                     No employee policy records found matching your filters.
                   </td>
                 </tr>
@@ -135,91 +106,74 @@ export default function EmployeeLeavePolicySection({
                           </div>
                           <div className={styles.empDetails}>
                             <span className={styles.empName}>{item.employeeName}</span>
-                            <span className={styles.joiningDate}>Joined {item.joiningDate}</span>
+                            <span className={styles.joiningDate}>
+                              {item.employeeCode}{item.joiningDate ? ` • Joined ${item.joiningDate}` : ''}
+                            </span>
                           </div>
                         </div>
                       </td>
                       <td>
-                        <span className={styles.codePill}>{item.employeeCode}</span>
-                      </td>
-                      <td>
                         <div className={styles.deptCell}>
-                          <span className={styles.designation}>{item.designation}</span>
-                          <span className={styles.dept}>{item.department}</span>
-                        </div>
-                      </td>
-                      <td>
-                        <div className={styles.deptCell}>
-                          <span className={styles.clientText}>{item.client}</span>
-                          <span className={styles.siteText}>{item.site}</span>
+                          <span className={styles.clientText}>{item.client || '—'}</span>
+                          <span className={styles.dept}>
+                            {[item.designation, item.department].filter(Boolean).join(' • ') || '—'}
+                          </span>
                         </div>
                       </td>
                       <td>
                         <span className={styles.policyBadge}>{item.policyName}</span>
                       </td>
 
-                      {/* CL Balance Pill */}
+                      {/* Combined Leave Balances */}
                       <td>
-                        <div className={styles.balancePillWrap}>
-                          <div className={styles.balanceMain}>
+                        <div className={styles.balancesRow}>
+                          <div className={styles.balancePillWrap} title={`CL Used: ${cl.used}`}>
+                            <span className={styles.availLabel}>CL</span>
                             <span className={styles.availNumber}>{clAvail}</span>
-                            <span className={styles.availLabel}>Avail</span>
+                            <span className={styles.balanceDetail}>({cl.used} used)</span>
                           </div>
-                          <div className={styles.balanceDetail}>
-                            <span>Used: {cl.used}</span>
-                            {cl.pending > 0 && <span className={styles.pendingText}>Pend: {cl.pending}</span>}
-                          </div>
-                        </div>
-                      </td>
-
-                      {/* SL Balance Pill */}
-                      <td>
-                        <div className={styles.balancePillWrap}>
-                          <div className={styles.balanceMain}>
+                          <div className={styles.balancePillWrap} title={`SL Used: ${sl.used}`}>
+                            <span className={styles.availLabel}>SL</span>
                             <span className={styles.availNumber}>{slAvail}</span>
-                            <span className={styles.availLabel}>Avail</span>
+                            <span className={styles.balanceDetail}>({sl.used} used)</span>
                           </div>
-                          <div className={styles.balanceDetail}>
-                            <span>Used: {sl.used}</span>
-                            {sl.pending > 0 && <span className={styles.pendingText}>Pend: {sl.pending}</span>}
-                          </div>
-                        </div>
-                      </td>
-
-                      {/* EL Balance Pill */}
-                      <td>
-                        <div className={styles.balancePillWrap}>
-                          <div className={styles.balanceMain}>
+                          <div className={styles.balancePillWrap} title={`EL Used: ${el.used}`}>
+                            <span className={styles.availLabel}>EL</span>
                             <span className={styles.availNumber}>{elAvail}</span>
-                            <span className={styles.availLabel}>Avail</span>
+                            <span className={styles.balanceDetail}>({el.used} used)</span>
                           </div>
-                          <div className={styles.balanceDetail}>
-                            <span>Used: {el.used}</span>
-                            {el.pending > 0 && <span className={styles.pendingText}>Pend: {el.pending}</span>}
+                          <div className={styles.lwpPill} title="Unpaid Leave">
+                            <span className={styles.lwpLabel}>LWP</span>
+                            <span className={styles.lwpNumber}>{lwp.used}d</span>
                           </div>
-                        </div>
-                      </td>
-
-                      {/* LWP Pill */}
-                      <td>
-                        <div className={styles.lwpPill}>
-                          <span className={styles.lwpNumber}>{lwp.used} Days</span>
-                          <span className={styles.lwpLabel}>Salary Deduct</span>
                         </div>
                       </td>
 
                       {/* Action */}
-                      <td>
-                        <div className={styles.actionCell}>
-                          <button
-                            type="button"
-                            className={styles.assignBtn}
-                            onClick={() => onAssignPolicyClick(item)}
-                            title="Edit Policy or Balance"
-                          >
-                            Update
-                          </button>
-                        </div>
+                      <td style={{ textAlign: 'right' }}>
+                        <Dropdown
+                          align="right"
+                          trigger={
+                            <button
+                              type="button"
+                              className={styles.optionsActionBtn}
+                              aria-label="Open balance actions"
+                            >
+                              <span>Options</span>
+                              <ChevronDown size={13} />
+                            </button>
+                          }
+                        >
+                          <div className={styles.actionMenuList}>
+                            <button
+                              type="button"
+                              className={styles.menuItemBtn}
+                              onClick={() => onAssignPolicyClick(item)}
+                            >
+                              Update Policy / Balance
+                            </button>
+                          </div>
+                        </Dropdown>
                       </td>
                     </tr>
                   );

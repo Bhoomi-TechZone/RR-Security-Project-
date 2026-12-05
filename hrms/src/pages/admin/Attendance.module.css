@@ -62,10 +62,10 @@
 }
 
 .refreshIconBtn {
-  width: 36px;
-  height: 36px;
+  width: 28px;
+  height: 28px;
   border: 1px solid #cbd5e1;
-  border-radius: 6px;
+  border-radius: 5px;
   background: #ffffff;
   color: #475569;
   display: inline-flex;
@@ -105,17 +105,17 @@
 }
 
 .optionsBtn {
-  height: 36px;
-  padding: 0 14px;
+  height: 28px;
+  padding: 0 11px;
   border: none;
-  border-radius: 6px;
+  border-radius: 5px;
   background: #b84a39;
   color: #ffffff;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   cursor: pointer;
   font-family: inherit;
 }

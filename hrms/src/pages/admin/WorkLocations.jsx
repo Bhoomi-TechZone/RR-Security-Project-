@@ -351,9 +351,6 @@ function WorkLocations() {
           </div>
         </header>
 
-        {/* Summary Cards */}
-        <LocationSummaryCards locations={locations} />
-
         {/* Toolbar */}
         <LocationToolbar
           searchTerm={searchTerm}

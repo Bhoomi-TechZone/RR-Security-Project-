@@ -4,7 +4,9 @@ import {
   ChevronRight,
   RotateCcw,
   Sparkles,
-  Calculator
+  Calculator,
+  Plus,
+  Download
 } from 'lucide-react';
 import AdminLayout from '../../components/layout/AdminLayout';
 import Toast from '../../components/common/Toast';
@@ -76,6 +78,9 @@ export default function IncomeTaxManagement() {
   const [exemptions, setExemptions] = useState(() => getStoredExemptions());
   const [challans, setChallans] = useState(() => getStoredChallans());
   const [tdsReturns, setTdsReturns] = useState(() => getStoredReturns());
+  const [isSimulatorOpen, setIsSimulatorOpen] = useState(false);
+  const [addChallanTrigger, setAddChallanTrigger] = useState(0);
+  const [exportTdsTrigger, setExportTdsTrigger] = useState(0);
 
   // Handlers for IT Declaration updates (verification, approval, reject)
   const handleUpdateDeclaration = (updatedDecl) => {
@@ -153,13 +158,57 @@ export default function IncomeTaxManagement() {
           </div>
 
           <div className={styles.headerRight}>
+            {activeTab === 'exemptions' && (
+              <>
+                <button
+                  type="button"
+                  className={styles.btnSecondary}
+                  onClick={() => showToast('Exporting active Section 10 exemptions schedule...', 'info')}
+                  title="Export active Section 10 exemptions schedule"
+                >
+                  <Download size={13} />
+                  <span>Export Schedule</span>
+                </button>
+                <button
+                  type="button"
+                  className={styles.btnPrimary}
+                  onClick={() => setIsSimulatorOpen(true)}
+                  title="Open HRA Exemption Simulator"
+                >
+                  <Calculator size={13} />
+                  <span>HRA Simulator</span>
+                </button>
+              </>
+            )}
+            {activeTab === 'challan' && (
+              <button
+                type="button"
+                className={styles.btnPrimary}
+                onClick={() => setAddChallanTrigger((c) => c + 1)}
+                title="Record IT Challan (281)"
+              >
+                <Plus size={13} />
+                <span>Record IT Challan (281)</span>
+              </button>
+            )}
+            {activeTab === 'tds-return' && (
+              <button
+                type="button"
+                className={styles.btnSuccess}
+                onClick={() => setExportTdsTrigger((c) => c + 1)}
+                title="Export e-TDS File (.txt / FVU)"
+              >
+                <Download size={13} />
+                <span>Export e-TDS File (.txt / FVU)</span>
+              </button>
+            )}
             <button
               type="button"
               className={styles.btnSecondary}
               onClick={handleResetData}
               title="Reset sample IT data"
             >
-              <RotateCcw size={14} />
+              <RotateCcw size={13} />
               <span>Reset Baseline Data</span>
             </button>
           </div>
@@ -179,6 +228,8 @@ export default function IncomeTaxManagement() {
             <ITExemptionsTab
               exemptions={exemptions}
               onNotify={showToast}
+              isSimulatorOpen={isSimulatorOpen}
+              onCloseSimulator={() => setIsSimulatorOpen(false)}
             />
           )}
 
@@ -187,6 +238,7 @@ export default function IncomeTaxManagement() {
               challans={challans}
               onAddChallan={handleAddChallan}
               onNotify={showToast}
+              addTrigger={addChallanTrigger}
             />
           )}
 
@@ -194,6 +246,7 @@ export default function IncomeTaxManagement() {
             <TDSReturnTab
               returns={tdsReturns}
               onNotify={showToast}
+              exportTrigger={exportTdsTrigger}
             />
           )}
         </div>

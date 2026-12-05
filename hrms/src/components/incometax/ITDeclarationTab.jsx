@@ -13,12 +13,14 @@ import {
   Download,
   ShieldCheck,
   ExternalLink,
+  ChevronDown,
   ChevronRight,
   Sparkles,
   Building2,
   Layers,
   UserCheck
 } from 'lucide-react';
+import Dropdown from '../common/Dropdown';
 import styles from './ITDeclarationTab.module.css';
 import {
   DECLARATION_STATUSES,
@@ -99,35 +101,6 @@ export default function ITDeclarationTab({
 
   return (
     <div className={styles.container}>
-      {/* KPI Cards */}
-      <div className={styles.kpiGrid}>
-        <div className={styles.kpiCard}>
-          <div className={styles.kpiLabel}>Total IT Declarations</div>
-          <div className={styles.kpiValue}>{totalCount}</div>
-          <div className={styles.kpiSubtext}>Workforce submissions for {selectedFy}</div>
-        </div>
-
-        <div className={styles.kpiCard}>
-          <div className={styles.kpiLabelWarning}>Pending Verification</div>
-          <div className={styles.kpiValueWarning}>{pendingCount}</div>
-          <div className={styles.kpiSubtextWarning}>Awaiting proof verification</div>
-        </div>
-
-        <div className={styles.kpiCard}>
-          <div className={styles.kpiLabelSuccess}>Approved Declarations</div>
-          <div className={styles.kpiValueSuccess}>{approvedCount}</div>
-          <div className={styles.kpiSubtextSuccess}>Tax liability locked &amp; compliant</div>
-        </div>
-
-        <div className={styles.kpiCard}>
-          <div className={styles.kpiLabelPrimary}>Tax Regime Distribution</div>
-          <div className={styles.kpiValuePrimary}>
-            {newRegimeCount} <span className={styles.kpiValueSub}>New</span> / {oldRegimeCount} <span className={styles.kpiValueSub}>Old</span>
-          </div>
-          <div className={styles.kpiSubtext}>Sec 115BAC adoption rate</div>
-        </div>
-      </div>
-
       {/* Filter Bar */}
       <div className={styles.filterBar}>
         <div className={styles.searchBox}>
@@ -202,7 +175,6 @@ export default function ITDeclarationTab({
                 <th className={styles.thRight}>80D Health</th>
                 <th className={styles.thRight}>HRA / Sec 24</th>
                 <th className={styles.thRight}>Taxable Income</th>
-                <th className={styles.th}>Proof Status</th>
                 <th className={styles.th}>Status</th>
                 <th className={styles.thRight}>Actions</th>
               </tr>
@@ -210,7 +182,7 @@ export default function ITDeclarationTab({
             <tbody>
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={11} style={{ textAlign: 'center', padding: '40px', color: '#94a3b8' }}>
+                  <td colSpan={10} style={{ textAlign: 'center', padding: '40px', color: '#94a3b8' }}>
                     No IT declarations match the selected filters.
                   </td>
                 </tr>
@@ -230,7 +202,7 @@ export default function ITDeclarationTab({
                         >
                           {d.declarationId}
                         </button>
-                        <div style={{ fontSize: '11px', color: '#64748b' }}>{d.financialYear}</div>
+                        <div style={{ fontSize: '12px', fontWeight: 600, color: '#334155' }}>{d.financialYear}</div>
                       </td>
 
                       <td className={styles.td}>
@@ -242,7 +214,7 @@ export default function ITDeclarationTab({
 
                       <td className={styles.td}>
                         <span className={isNewRegime ? styles.badgeRegimeNew : styles.badgeRegimeOld}>
-                          {isNewRegime ? 'New Regime (115BAC)' : 'Old Regime'}
+                          {isNewRegime ? 'New (115BAC)' : 'Old Regime'}
                         </span>
                       </td>
 
@@ -252,11 +224,11 @@ export default function ITDeclarationTab({
 
                       <td className={styles.tdRight}>
                         {isNewRegime ? (
-                          <span style={{ color: '#94a3b8', fontSize: '11.5px' }}>N/A (New Regime)</span>
+                          <span style={{ color: '#475569', fontSize: '12px', fontWeight: 600 }}>N/A (New Regime)</span>
                         ) : (
                           <>
                             <div style={{ fontWeight: 600, color: '#0f172a' }}>{formatINR(d.sec80C?.totalAllowed)}</div>
-                            <div style={{ fontSize: '10.5px', color: '#64748b' }}>Declared: {formatINR(d.sec80C?.totalDeclared)}</div>
+                            <div style={{ fontSize: '12px', fontWeight: 600, color: '#334155' }}>Declared: {formatINR(d.sec80C?.totalDeclared)}</div>
                           </>
                         )}
                       </td>
@@ -277,7 +249,7 @@ export default function ITDeclarationTab({
                         ) : (
                           <div>
                             <div style={{ fontWeight: 600, color: '#0f172a' }}>{formatINR((d.hraDeclaration?.exemptAmount || 0) + (d.sec24HomeLoanInterest || 0))}</div>
-                            <div style={{ fontSize: '10px', color: '#64748b' }}>
+                            <div style={{ fontSize: '11.5px', fontWeight: 600, color: '#334155' }}>
                               {d.hraDeclaration?.isOpted ? 'HRA Exemption' : d.sec24HomeLoanInterest > 0 ? 'Home Loan Int.' : 'No exemption'}
                             </div>
                           </div>
@@ -286,21 +258,9 @@ export default function ITDeclarationTab({
 
                       <td className={styles.tdRight}>
                         <div style={{ fontWeight: 700, color: '#0f172a' }}>{formatINR(d.netTaxableIncome)}</div>
-                        <div style={{ fontSize: '10.5px', color: d.annualTaxPayable > 0 ? '#dc2626' : '#16a34a' }}>
+                        <div style={{ fontSize: '12px', fontWeight: 700, color: d.annualTaxPayable > 0 ? '#dc2626' : '#16a34a' }}>
                           Tax: {formatINR(d.annualTaxPayable)}/yr
                         </div>
-                      </td>
-
-                      <td className={styles.td} style={{ fontSize: '11.5px' }}>
-                        <span style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 4,
-                          fontWeight: 600,
-                          color: d.proofsCount > 0 ? '#0369a1' : '#64748b'
-                        }}>
-                          <FileText size={12} /> {d.proofsStatus}
-                        </span>
                       </td>
 
                       <td className={styles.td}>
@@ -311,27 +271,49 @@ export default function ITDeclarationTab({
                       </td>
 
                       <td className={styles.tdRight}>
-                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                          <button
-                            type="button"
-                            className={styles.btnReview}
-                            onClick={() => { setSelectedDeclaration(d); setIsDrawerOpen(true); }}
-                            title="Review full declaration details & verification"
-                          >
-                            <Eye size={12} /> Review
-                          </button>
-
-                          {!isApproved && (
+                        <Dropdown
+                          align="right"
+                          trigger={
                             <button
                               type="button"
-                              className={styles.btnApproveSm}
-                              onClick={() => handleApprove(d)}
-                              title="Approve declaration"
+                              className={styles.optionsActionBtn}
+                              aria-label="Open declaration actions"
                             >
-                              <Check size={12} /> Approve
+                              <span>Options</span>
+                              <ChevronDown size={13} />
                             </button>
-                          )}
-                        </div>
+                          }
+                        >
+                          <div className={styles.actionMenuList}>
+                            <button
+                              type="button"
+                              className={styles.menuItemBtn}
+                              onClick={() => { setSelectedDeclaration(d); setIsDrawerOpen(true); }}
+                            >
+                              Review Details
+                            </button>
+                            {!isApproved && (
+                              <>
+                                <button
+                                  type="button"
+                                  className={styles.menuItemBtn}
+                                  style={{ color: '#16a34a' }}
+                                  onClick={() => handleApprove(d)}
+                                >
+                                  Approve
+                                </button>
+                                <button
+                                  type="button"
+                                  className={styles.menuItemBtn}
+                                  style={{ color: '#dc2626' }}
+                                  onClick={() => handleReject(d)}
+                                >
+                                  Request Update
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </Dropdown>
                       </td>
                     </tr>
                   );

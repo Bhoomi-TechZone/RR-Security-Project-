@@ -294,68 +294,61 @@
 }
 
 .btnGenerate {
-  height: 38px;
-  padding: 0 20px;
+  height: 28px;
+  padding: 0 11px;
   background-color: #2563eb;
   color: #ffffff;
   border: none;
-  border-radius: var(--radius-sm, 6px);
-  font-size: 13px;
+  border-radius: 5px;
+  font-size: 12px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 5px;
   cursor: pointer;
-  transition: background-color var(--transition-fast, 0.12s ease), transform var(--transition-fast, 0.12s ease);
+  transition: background-color var(--transition-fast, 0.12s ease);
   white-space: nowrap;
 }
 
 .btnGenerate:hover {
-  background-color: #4a9af5;
-  transform: translateY(-1px);
-}
-
-.btnGenerate:active {
-  transform: translateY(0);
+  background-color: #1d4ed8;
 }
 
 .btnHistory {
-  height: 38px;
-  padding: 0 16px;
+  height: 28px;
+  padding: 0 11px;
   background-color: #0a7269;
   color: #ffffff;
   border: none;
-  border-radius: var(--radius-sm, 6px);
-  font-size: 13px;
+  border-radius: 5px;
+  font-size: 12px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   cursor: pointer;
   transition: background-color var(--transition-fast, 0.12s ease);
-  box-shadow: var(--shadow-xs);
   white-space: nowrap;
 }
 
 .btnHistory:hover {
-  background-color: #46e9db;
+  background-color: #075c54;
 }
 
 .btnDelete {
-  height: 38px;
-  padding: 0 16px;
+  height: 28px;
+  padding: 0 11px;
   background-color: #cc153d;
   color: #ffffff;
   border: none;
-  border-radius: var(--radius-sm, 6px);
-  font-size: 13px;
+  border-radius: 5px;
+  font-size: 12px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   cursor: pointer;
   transition: background-color var(--transition-fast, 0.12s ease);
-  box-shadow: var(--shadow-xs);
   white-space: nowrap;
 }
 
@@ -509,17 +502,17 @@
 }
 
 .btnProcess {
-  height: 36px;
-  padding: 0 18px;
+  height: 28px;
+  padding: 0 11px;
   background-color: #b81321;
   color: #ffffff;
   border: none;
-  border-radius: var(--radius-sm, 6px);
-  font-size: 13px;
+  border-radius: 5px;
+  font-size: 12px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   cursor: pointer;
   transition: background-color var(--transition-fast, 0.12s ease);
 }
@@ -529,17 +522,17 @@
 }
 
 .btnDownload {
-  height: 36px;
-  padding: 0 18px;
+  height: 28px;
+  padding: 0 11px;
   background-color: #46525f;
   color: #ffffff;
   border: none;
-  border-radius: var(--radius-sm, 6px);
-  font-size: 13px;
+  border-radius: 5px;
+  font-size: 12px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   cursor: pointer;
   transition: background-color var(--transition-fast, 0.12s ease);
 }

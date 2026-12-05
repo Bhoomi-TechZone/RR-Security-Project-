@@ -113,13 +113,7 @@ const NAV_GROUPS = [
         path: '/admin/shifts',
         name: 'Shift Management',
         icon: CalendarDays,
-        moduleKey: 'shifts',
-        hasDropdown: true,
-        subItems: [
-          { path: '/admin/shifts', name: 'Shift Roster' },
-          { path: '/admin/shifts?tab=patterns', name: 'Shift Patterns' },
-          { path: '/admin/shifts?tab=calendar', name: 'Calendar View' },
-        ]
+        moduleKey: 'shifts'
       },
     ]
   },
@@ -165,14 +159,7 @@ const NAV_GROUPS = [
         path: '/admin/overtime',
         name: 'Overtime',
         icon: Timer,
-        moduleKey: 'overtime',
-        hasDropdown: true,
-        subItems: [
-          { path: '/admin/overtime', name: 'All Overtime' },
-          { path: '/admin/overtime?tab=requests', name: 'Pending Approvals' },
-          { path: '/admin/overtime?tab=history', name: 'Overtime History' },
-          { path: '/admin/overtime?tab=analytics', name: 'Client & Dept Analytics' },
-        ]
+        moduleKey: 'overtime'
       },
       {
         path: '/admin/income-tax',

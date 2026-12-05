@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Plus, Edit2, Eye, ToggleLeft, ToggleRight, Layers, CheckCircle, ShieldAlert, Sparkles, Trash2 } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
+import Dropdown from '../common/Dropdown';
 import styles from './LeaveMasterSection.module.css';
 
 export default function LeaveMasterSection({
@@ -26,53 +27,6 @@ export default function LeaveMasterSection({
 
   return (
     <div className={styles.sectionContainer}>
-      {/* KPI Summary Cards */}
-      <div className={styles.summaryGrid}>
-        <div className={`${styles.kpiCard} ${styles.blueKpi}`}>
-          <div className={styles.kpiContent}>
-            <span className={styles.kpiLabel}>Total Leave Types</span>
-            <span className={styles.kpiValue}>{totalTypes}</span>
-            <span className={styles.kpiHint}>Configured in system</span>
-          </div>
-          <div className={`${styles.kpiIconWrap} ${styles.blueIcon}`}>
-            <Layers size={22} />
-          </div>
-        </div>
-
-        <div className={`${styles.kpiCard} ${styles.greenKpi}`}>
-          <div className={styles.kpiContent}>
-            <span className={styles.kpiLabel}>Paid Leave Types</span>
-            <span className={styles.kpiValue}>{paidTypes}</span>
-            <span className={styles.kpiHint}>No salary deduction</span>
-          </div>
-          <div className={`${styles.kpiIconWrap} ${styles.greenIcon}`}>
-            <CheckCircle size={22} />
-          </div>
-        </div>
-
-        <div className={`${styles.kpiCard} ${styles.amberKpi}`}>
-          <div className={styles.kpiContent}>
-            <span className={styles.kpiLabel}>Unpaid Leave Types</span>
-            <span className={styles.kpiValue}>{unpaidTypes}</span>
-            <span className={styles.kpiHint}>Prorated salary deduction</span>
-          </div>
-          <div className={`${styles.kpiIconWrap} ${styles.amberIcon}`}>
-            <ShieldAlert size={22} />
-          </div>
-        </div>
-
-        <div className={`${styles.kpiCard} ${styles.purpleKpi}`}>
-          <div className={styles.kpiContent}>
-            <span className={styles.kpiLabel}>Active Leave Types</span>
-            <span className={styles.kpiValue}>{activeTypes}</span>
-            <span className={styles.kpiHint}>Available for application</span>
-          </div>
-          <div className={`${styles.kpiIconWrap} ${styles.purpleIcon}`}>
-            <Sparkles size={22} />
-          </div>
-        </div>
-      </div>
-
       {/* Main Table Card */}
       <div className={styles.tableCard}>
         <div className={styles.cardHeader}>
@@ -81,41 +35,17 @@ export default function LeaveMasterSection({
             <p className={styles.cardSubtitle}>Manage enterprise leave quota, carry-forward rules, and encashment settings.</p>
           </div>
           <div className={styles.headerActions}>
-            <div className={styles.filterPills}>
-              <button
-                type="button"
-                className={`${styles.filterPill} ${filterType === 'ALL' ? styles.activePill : ''}`}
-                onClick={() => setFilterType('ALL')}
-              >
-                All ({totalTypes})
-              </button>
-              <button
-                type="button"
-                className={`${styles.filterPill} ${filterType === 'PAID' ? styles.activePill : ''}`}
-                onClick={() => setFilterType('PAID')}
-              >
-                Paid ({paidTypes})
-              </button>
-              <button
-                type="button"
-                className={`${styles.filterPill} ${filterType === 'UNPAID' ? styles.activePill : ''}`}
-                onClick={() => setFilterType('UNPAID')}
-              >
-                Unpaid ({unpaidTypes})
-              </button>
-              <button
-                type="button"
-                className={`${styles.filterPill} ${filterType === 'ACTIVE' ? styles.activePill : ''}`}
-                onClick={() => setFilterType('ACTIVE')}
-              >
-                Active ({activeTypes})
-              </button>
-            </div>
-
-            <button type="button" className={styles.primaryAddBtn} onClick={onAddClick}>
-              <Plus size={16} />
-              <span>Add Leave Type</span>
-            </button>
+            <select
+              className={styles.filterSelect}
+              value={filterType}
+              onChange={(e) => setFilterType(e.target.value)}
+              aria-label="Filter Leave Types"
+            >
+              <option value="ALL">All ({totalTypes})</option>
+              <option value="PAID">Paid ({paidTypes})</option>
+              <option value="UNPAID">Unpaid ({unpaidTypes})</option>
+              <option value="ACTIVE">Active ({activeTypes})</option>
+            </select>
           </div>
         </div>
 
@@ -173,41 +103,52 @@ export default function LeaveMasterSection({
                       {item.status || 'Active'}
                     </span>
                   </td>
-                  <td>
-                    <div className={styles.actionButtons}>
-                      <button
-                        type="button"
-                        className={styles.actionIconBtn}
-                        title="View Details"
-                        onClick={() => onViewClick(item)}
-                      >
-                        <Eye size={15} />
-                      </button>
-                      <button
-                        type="button"
-                        className={styles.actionIconBtn}
-                        title="Edit Leave Type"
-                        onClick={() => onEditClick(item)}
-                      >
-                        <Edit2 size={15} />
-                      </button>
-                      <button
-                        type="button"
-                        className={`${styles.actionIconBtn} ${item.status === 'Active' ? styles.btnActive : styles.btnInactive}`}
-                        title={item.status === 'Active' ? 'Deactivate Leave Type' : 'Activate Leave Type'}
-                        onClick={() => onToggleStatus(item)}
-                      >
-                        {item.status === 'Active' ? <ToggleRight size={18} /> : <ToggleLeft size={18} />}
-                      </button>
-                      <button
-                        type="button"
-                        className={`${styles.actionIconBtn} ${styles.btnDelete}`}
-                        title="Delete Leave Type"
-                        onClick={() => onDeleteClick(item)}
-                      >
-                        <Trash2 size={15} />
-                      </button>
-                    </div>
+                  <td style={{ textAlign: 'right' }}>
+                    <Dropdown
+                      align="right"
+                      trigger={
+                        <button
+                          type="button"
+                          className={styles.optionsActionBtn}
+                          aria-label="Open leave type actions"
+                        >
+                          <span>Options</span>
+                          <ChevronDown size={13} />
+                        </button>
+                      }
+                    >
+                      <div className={styles.actionMenuList}>
+                        <button
+                          type="button"
+                          className={styles.menuItemBtn}
+                          onClick={() => onViewClick(item)}
+                        >
+                          View Details
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.menuItemBtn}
+                          onClick={() => onEditClick(item)}
+                        >
+                          Edit Leave Type
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.menuItemBtn}
+                          onClick={() => onToggleStatus(item)}
+                        >
+                          {item.status === 'Active' ? 'Deactivate' : 'Activate'}
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.menuItemBtn}
+                          style={{ color: '#dc2626' }}
+                          onClick={() => onDeleteClick(item)}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </Dropdown>
                   </td>
                 </tr>
               ))}

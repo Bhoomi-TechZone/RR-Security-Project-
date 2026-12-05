@@ -12,12 +12,14 @@ import {
   FileText,
   DollarSign,
   X,
-  RefreshCw
+  RefreshCw,
+  ChevronDown
 } from 'lucide-react';
 import styles from './ClientBilling.module.css';
 import { useClientAuth } from '../../context/ClientAuthContext';
 import clientPortalService from '../../services/clientPortalService';
 import StatusBadge from '../../components/common/StatusBadge';
+import Dropdown from '../../components/common/Dropdown';
 import Toast from '../../components/common/Toast';
 
 function ClientBilling() {
@@ -228,7 +230,7 @@ function ClientBilling() {
                 <th>Guards Deployed</th>
                 <th>Gross Amount</th>
                 <th>Status</th>
-                <th className={styles.alignRight}>Actions</th>
+                <th style={{ textAlign: 'center' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -262,26 +264,43 @@ function ClientBilling() {
                     <td>
                       <StatusBadge status={inv.status} />
                     </td>
-                    <td className={styles.alignRight}>
-                      <div className={styles.actionButtonGroup}>
-                        <button
-                          type="button"
-                          className={styles.viewBtn}
-                          onClick={() => setSelectedInvoice(inv)}
-                          title="View Invoice"
-                        >
-                          <Eye size={14} />
-                          <span>View</span>
-                        </button>
-                        <button
-                          type="button"
-                          className={styles.downloadIconBtn}
-                          onClick={() => handleDownloadInvoice(inv.invoiceNo)}
-                          title="Download PDF"
-                        >
-                          <Download size={14} />
-                        </button>
-                      </div>
+                    <td style={{ textAlign: 'center' }}>
+                      <Dropdown
+                        align="right"
+                        trigger={
+                          <button
+                            type="button"
+                            className={styles.optionsBtn}
+                            aria-label="Invoice options"
+                          >
+                            <span>Options</span>
+                            <ChevronDown size={13} />
+                          </button>
+                        }
+                      >
+                        <ul className={styles.actionMenu}>
+                          <li>
+                            <button
+                              type="button"
+                              className={styles.actionLink}
+                              onClick={() => setSelectedInvoice(inv)}
+                            >
+                              <Eye size={14} />
+                              <span>View Invoice</span>
+                            </button>
+                          </li>
+                          <li>
+                            <button
+                              type="button"
+                              className={styles.actionLink}
+                              onClick={() => handleDownloadInvoice(inv.invoiceNo)}
+                            >
+                              <Download size={14} />
+                              <span>Download PDF</span>
+                            </button>
+                          </li>
+                        </ul>
+                      </Dropdown>
                     </td>
                   </tr>
                 ))

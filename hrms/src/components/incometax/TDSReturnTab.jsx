@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   FileText,
   Download,
@@ -20,10 +20,17 @@ const formatINR = (val) => `₹${Number(val || 0).toLocaleString('en-IN')}`;
 
 export default function TDSReturnTab({
   returns = [],
-  onNotify
+  onNotify,
+  exportTrigger = 0
 }) {
   const [selectedQuarter, setSelectedQuarter] = useState('Q2 (Jul - Sep)');
   const [activeAnnexure, setActiveAnnexure] = useState('annexure1'); // 'annexure1' | 'annexure2'
+
+  useEffect(() => {
+    if (exportTrigger > 0) {
+      if (onNotify) onNotify(`Exporting Form 24Q e-TDS text/FVU file for ${selectedQuarter}...`, 'info');
+    }
+  }, [exportTrigger]);
 
   const currentReturn = returns.find((r) => r.quarter === selectedQuarter) || returns[0] || {};
 
@@ -61,139 +68,36 @@ export default function TDSReturnTab({
 
   return (
     <div className={styles.container}>
-      {/* Quarter Selector Cards */}
-      <div className={styles.quarterGrid}>
-        {returns.map((ret) => {
-          const isSelected = ret.quarter === selectedQuarter;
-          const isFiled = ret.status === 'Filed';
-
-          return (
-            <div
-              key={ret.id}
-              className={isSelected ? styles.quarterCardActive : styles.quarterCard}
-              onClick={() => setSelectedQuarter(ret.quarter)}
-            >
-              <div className={styles.quarterHeader}>
-                <span className={styles.quarterTitle}>{ret.quarter}</span>
-                <span style={{
-                  fontSize: '11px',
-                  fontWeight: 700,
-                  padding: '2px 8px',
-                  borderRadius: 10,
-                  background: isFiled ? '#ecfdf5' : '#fffbeb',
-                  color: isFiled ? '#059669' : '#b45309',
-                  border: `1px solid ${isFiled ? '#a7f3d0' : '#fde68a'}`
-                }}>
-                  {ret.status}
-                </span>
-              </div>
-              <div className={styles.quarterPeriod}>{ret.period}</div>
-              <div className={styles.quarterAmount}>
-                {formatINR(ret.totalTdsRemitted)}
-              </div>
-              <div style={{ fontSize: '11px', color: '#64748b', marginTop: 4 }}>
-                {ret.deducteesCount} Staff • {ret.challansCount} Challans
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Return Status Overview Banner */}
-      <div className={styles.statusBanner}>
-        <div className={styles.statusHeader}>
-          <div className={styles.statusHeaderLeft}>
-            <div style={{
-              width: 38,
-              height: 38,
-              borderRadius: 8,
-              background: '#eff6ff',
-              color: '#2563eb',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center'
-            }}>
-              <Layers size={20} />
-            </div>
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 800, color: '#0f172a' }}>
-                  Form 24Q Dashboard — {selectedQuarter} ({currentReturn.financialYear})
-                </h3>
-                <span style={{
-                  fontSize: '11px',
-                  fontWeight: 700,
-                  padding: '2px 8px',
-                  borderRadius: 12,
-                  background: currentReturn.status === 'Filed' ? '#ecfdf5' : '#fffbeb',
-                  color: currentReturn.status === 'Filed' ? '#059669' : '#b45309',
-                  border: '1px solid #cbd5e1'
-                }}>
-                  {currentReturn.status}
-                </span>
-              </div>
-              <div style={{ fontSize: '12px', color: '#64748b', marginTop: 2 }}>
-                TAN: <strong>DELR19284F</strong> • Deductor: <strong>RR Security &amp; Facilities Pvt Ltd</strong>
-              </div>
-            </div>
-          </div>
+      {/* Annexure Sub-Nav Switcher & Quarter Selector */}
+      <div className={styles.annexureNav}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className={`${styles.annexureTabBtn} ${activeAnnexure === 'annexure1' ? styles.annexureTabBtnActive : ''}`}
+            onClick={() => setActiveAnnexure('annexure1')}
+          >
+            Annexure I — Deductee-wise Challan Mapping ({mockAnnexureI.length} Records)
+          </button>
 
           <button
             type="button"
-            className={styles.btnExportTds}
-            onClick={handleExportTextFVU}
+            className={`${styles.annexureTabBtn} ${activeAnnexure === 'annexure2' ? styles.annexureTabBtnActive : ''}`}
+            onClick={() => setActiveAnnexure('annexure2')}
           >
-            <Download size={14} /> Export e-TDS File (.txt / FVU)
+            Annexure II — Salary &amp; Chapter VI-A Summary (Q4 / Annual View)
           </button>
         </div>
 
-        {/* Status Metrics Strip */}
-        <div className={styles.statusMetricsGrid}>
-          <div className={styles.metricItem}>
-            <span className={styles.metricLabel}>Filing Due Date</span>
-            <strong className={styles.metricValue}>{currentReturn.dueDate}</strong>
-          </div>
-
-          <div className={styles.metricItem}>
-            <span className={styles.metricLabel}>Actual Filing / Filing Date</span>
-            <strong className={styles.metricValue} style={{ color: currentReturn.filingDate ? '#16a34a' : '#d97706' }}>
-              {currentReturn.filingDate || 'Under Preparation'}
-            </strong>
-          </div>
-
-          <div className={styles.metricItem}>
-            <span className={styles.metricLabel}>Provisional Receipt No. (PRN Token)</span>
-            <strong className={styles.metricValue} style={{ fontFamily: 'monospace' }}>
-              {currentReturn.tokenNumber || 'Pending Filing'}
-            </strong>
-          </div>
-
-          <div className={styles.metricItem}>
-            <span className={styles.metricLabel}>Quarterly Remitted Tax</span>
-            <strong className={styles.metricValue} style={{ color: '#1d4ed8' }}>
-              {formatINR(currentReturn.totalTdsRemitted)}
-            </strong>
-          </div>
-        </div>
-      </div>
-
-      {/* Annexure Sub-Nav Switcher */}
-      <div className={styles.annexureNav}>
-        <button
-          type="button"
-          className={`${styles.annexureTabBtn} ${activeAnnexure === 'annexure1' ? styles.annexureTabBtnActive : ''}`}
-          onClick={() => setActiveAnnexure('annexure1')}
+        <select
+          className={styles.quarterSelect}
+          value={selectedQuarter}
+          onChange={(e) => setSelectedQuarter(e.target.value)}
+          aria-label="Select Quarter"
         >
-          Annexure I — Deductee-wise Challan Mapping ({mockAnnexureI.length} Records)
-        </button>
-
-        <button
-          type="button"
-          className={`${styles.annexureTabBtn} ${activeAnnexure === 'annexure2' ? styles.annexureTabBtnActive : ''}`}
-          onClick={() => setActiveAnnexure('annexure2')}
-        >
-          Annexure II — Salary &amp; Chapter VI-A Summary (Q4 / Annual View)
-        </button>
+          {(returns.length > 0 ? returns.map((r) => r.quarter) : QUARTERS).map((q) => (
+            <option key={q} value={q}>{q}</option>
+          ))}
+        </select>
       </div>
 
       {/* Annexure I Content */}

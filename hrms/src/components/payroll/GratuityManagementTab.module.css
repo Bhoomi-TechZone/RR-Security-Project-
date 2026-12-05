@@ -312,20 +312,20 @@
 }
 
 .btnGenerate {
-  height: 38px;
-  padding: 0 18px;
+  height: 28px;
+  padding: 0 11px;
   background-color: #2563eb;
   color: #ffffff;
   border: none;
-  border-radius: 6px;
-  font-size: 13px;
+  border-radius: 5px;
+  font-size: 12px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
   cursor: pointer;
-  transition: background-color 0.15s ease, transform 0.1s ease;
+  transition: background-color 0.15s ease;
   white-space: nowrap;
 }
 
@@ -333,25 +333,21 @@
   background-color: #0e3894;
 }
 
-.btnGenerate:active {
-  transform: scale(0.98);
-}
-
 .btnDelete {
-  height: 38px;
-  padding: 0 18px;
+  height: 28px;
+  padding: 0 11px;
   background-color: #f43f5e;
   color: #ffffff;
   border: none;
-  border-radius: 6px;
-  font-size: 13px;
+  border-radius: 5px;
+  font-size: 12px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
   cursor: pointer;
-  transition: background-color 0.15s ease, transform 0.1s ease;
+  transition: background-color 0.15s ease;
   white-space: nowrap;
 }
 
@@ -507,18 +503,18 @@
 }
 
 .btnProcess {
-  height: 36px;
-  padding: 0 16px;
+  height: 28px;
+  padding: 0 11px;
   background-color: #b91c1c;
   color: #ffffff;
   border: none;
-  border-radius: 6px;
-  font-size: 13px;
+  border-radius: 5px;
+  font-size: 12px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
   cursor: pointer;
   transition: background-color 0.15s ease;
   white-space: nowrap;
@@ -529,18 +525,18 @@
 }
 
 .btnDownload {
-  height: 36px;
-  padding: 0 16px;
+  height: 28px;
+  padding: 0 11px;
   background-color: #64748b;
   color: #ffffff;
   border: none;
-  border-radius: 6px;
-  font-size: 13px;
+  border-radius: 5px;
+  font-size: 12px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
   cursor: pointer;
   transition: background-color 0.15s ease;
   white-space: nowrap;

@@ -11,7 +11,9 @@ import {
   Wallet,
   Loader2,
   RefreshCw,
+  ChevronDown,
 } from 'lucide-react';
+import Dropdown from '../../components/common/Dropdown';
 import SalarySlipPreview from '../../components/payroll/SalarySlipPreview';
 import { formatRupee, formatDate } from '../../utils/payrollUtils';
 import { generateSalarySlipPdf } from '../../utils/salarySlipPdfUtil';
@@ -496,47 +498,62 @@ function MySalarySlips() {
                                 : '—'}
                             </td>
                             <td className={styles.tdActions}>
-                              <div className={styles.actionBtns}>
-                                {isGenerated ? (
-                                  <>
+                              {isGenerated ? (
+                                <Dropdown
+                                  align="right"
+                                  trigger={
                                     <button
                                       type="button"
-                                      className={styles.viewBtn}
-                                      onClick={() => handleViewSlip(slip)}
-                                      title="View Salary Slip"
+                                      className={styles.optionsBtn}
+                                      aria-label="Salary slip options"
                                       id={`view-slip-${slip.id}`}
                                     >
-                                      <Eye size={14} />
-                                      <span>View</span>
+                                      <span>Options</span>
+                                      <ChevronDown size={13} />
                                     </button>
-                                    <button
-                                      type="button"
-                                      className={styles.iconBtn}
-                                      onClick={() => handleDownloadSlip(slip)}
-                                      title="Download PDF"
-                                      aria-label="Download salary slip"
-                                    >
-                                      <Download size={14} />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      className={styles.iconBtn}
-                                      onClick={() => handlePrintSlip(slip)}
-                                      title="Print Slip"
-                                      aria-label="Print salary slip"
-                                    >
-                                      <Printer size={14} />
-                                    </button>
-                                  </>
-                                ) : (
-                                  <span
-                                    className={styles.viewUnavailable}
-                                    title="Salary slip not yet processed"
-                                  >
-                                    View unavailable
-                                  </span>
-                                )}
-                              </div>
+                                  }
+                                >
+                                  <ul className={styles.actionMenu}>
+                                    <li>
+                                      <button
+                                        type="button"
+                                        className={styles.actionLink}
+                                        onClick={() => handleViewSlip(slip)}
+                                      >
+                                        <Eye size={14} />
+                                        <span>View Slip</span>
+                                      </button>
+                                    </li>
+                                    <li>
+                                      <button
+                                        type="button"
+                                        className={styles.actionLink}
+                                        onClick={() => handleDownloadSlip(slip)}
+                                      >
+                                        <Download size={14} />
+                                        <span>Download PDF</span>
+                                      </button>
+                                    </li>
+                                    <li>
+                                      <button
+                                        type="button"
+                                        className={styles.actionLink}
+                                        onClick={() => handlePrintSlip(slip)}
+                                      >
+                                        <Printer size={14} />
+                                        <span>Print Slip</span>
+                                      </button>
+                                    </li>
+                                  </ul>
+                                </Dropdown>
+                              ) : (
+                                <span
+                                  className={styles.viewUnavailable}
+                                  title="Salary slip not yet processed"
+                                >
+                                  View unavailable
+                                </span>
+                              )}
                             </td>
                           </tr>
                         );

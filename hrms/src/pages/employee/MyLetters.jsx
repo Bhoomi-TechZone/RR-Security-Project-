@@ -16,6 +16,7 @@ import {
   Loader2
 } from 'lucide-react';
 import StatusBadge from '../../components/common/StatusBadge';
+import Dropdown from '../../components/common/Dropdown';
 import Toast from '../../components/common/Toast';
 import RequestBackButton from '../../components/common/RequestBackButton';
 import authService from '../../services/authService';
@@ -690,7 +691,7 @@ export default function MyLetters() {
                   <th>Delivery Mode</th>
                   <th>Requested On</th>
                   <th>Status</th>
-                  <th style={{ textAlign: 'right' }}>Actions</th>
+                  <th style={{ textAlign: 'center' }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -716,35 +717,57 @@ export default function MyLetters() {
                           {item.status === 'Approved' ? 'Issued' : item.status}
                         </StatusBadge>
                       </td>
-                      <td style={{ textAlign: 'right' }}>
-                        <div className={styles.actionRow}>
-                          <button
-                            type="button"
-                            className={styles.iconActionBtn}
-                            onClick={() => setSelectedLetter(item)}
-                          >
-                            <Eye size={14} /> View
-                          </button>
-                          {item.status === 'Approved' && (
+                      <td style={{ textAlign: 'center' }}>
+                        <Dropdown
+                          align="right"
+                          trigger={
                             <button
                               type="button"
-                              className={styles.iconActionBtn}
-                              onClick={() => showToast(`Preparing PDF download for ${item.id}...`, 'info')}
+                              className={styles.optionsBtn}
+                              aria-label="Letter request options"
                             >
-                              <Download size={14} /> PDF
+                              <span>Options</span>
+                              <ChevronDown size={13} />
                             </button>
-                          )}
-                          {item.status === 'Pending' && (
-                            <button
-                              type="button"
-                              className={styles.cancelActionBtn}
-                              onClick={() => handleWithdraw(item)}
-                              title="Withdraw Request"
-                            >
-                              <Ban size={13} />
-                            </button>
-                          )}
-                        </div>
+                          }
+                        >
+                          <ul className={styles.actionMenu}>
+                            <li>
+                              <button
+                                type="button"
+                                className={styles.actionLink}
+                                onClick={() => setSelectedLetter(item)}
+                              >
+                                <Eye size={14} />
+                                <span>View Details</span>
+                              </button>
+                            </li>
+                            {item.status === 'Approved' && (
+                              <li>
+                                <button
+                                  type="button"
+                                  className={styles.actionLink}
+                                  onClick={() => showToast(`Preparing PDF download for ${item.id}...`, 'info')}
+                                >
+                                  <Download size={14} />
+                                  <span>Download PDF</span>
+                                </button>
+                              </li>
+                            )}
+                            {item.status === 'Pending' && (
+                              <li>
+                                <button
+                                  type="button"
+                                  className={`${styles.actionLink} ${styles.dangerAction}`}
+                                  onClick={() => handleWithdraw(item)}
+                                >
+                                  <Ban size={14} />
+                                  <span>Withdraw Request</span>
+                                </button>
+                              </li>
+                            )}
+                          </ul>
+                        </Dropdown>
                       </td>
                     </tr>
                   ))

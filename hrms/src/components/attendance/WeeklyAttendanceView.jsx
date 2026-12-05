@@ -400,7 +400,7 @@ export default function WeeklyAttendanceView() {
             onClick={() => setOptionsOpen((o) => !o)}
           >
             <span>Options</span>
-            <ChevronDown size={14} />
+            <ChevronDown size={13} />
           </button>
           {optionsOpen && (
             <div className={styles.optionsMenu}>
