@@ -1,6 +1,7 @@
 import React from 'react';
-import { Eye, Edit3 } from 'lucide-react';
+import { Eye, Edit3, ChevronDown } from 'lucide-react';
 import Avatar from '../common/Avatar';
+import Dropdown from '../common/Dropdown';
 import { formatRupee } from '../../utils/payrollUtils';
 import styles from './SalaryStructureTable.module.css';
 
@@ -76,25 +77,42 @@ export default function SalaryStructureTable({
                     <strong className={styles.netText}>{formatRupee(fixedNet)}</strong>
                   </td>
                   <td className={styles.tdActions}>
-                    <div className={styles.actionBtns}>
-                      <button
-                        type="button"
-                        className={styles.viewBtn}
-                        onClick={() => onViewStructure(row)}
-                        title="View Structure"
-                      >
-                        <Eye size={15} />
-                      </button>
-                      <button
-                        type="button"
-                        className={styles.editBtn}
-                        onClick={() => onEditStructure(row)}
-                        title="Edit Salary Structure"
-                      >
-                        <Edit3 size={15} />
-                        <span>Edit</span>
-                      </button>
-                    </div>
+                    <Dropdown
+                      align="right"
+                      trigger={
+                        <button
+                          type="button"
+                          className={styles.optionsBtn}
+                          aria-label="Salary structure options"
+                        >
+                          <span>Options</span>
+                          <ChevronDown size={13} />
+                        </button>
+                      }
+                    >
+                      <ul className={styles.actionMenu}>
+                        <li>
+                          <button
+                            type="button"
+                            className={styles.actionLink}
+                            onClick={() => onViewStructure(row)}
+                          >
+                            <Eye size={14} />
+                            <span>View Structure</span>
+                          </button>
+                        </li>
+                        <li>
+                          <button
+                            type="button"
+                            className={styles.actionLink}
+                            onClick={() => onEditStructure(row)}
+                          >
+                            <Edit3 size={14} />
+                            <span>Edit Structure</span>
+                          </button>
+                        </li>
+                      </ul>
+                    </Dropdown>
                   </td>
                 </tr>
               );

@@ -760,7 +760,7 @@ function Attendance() {
               title="Refresh"
               aria-label="Refresh"
             >
-              <RefreshCw size={16} className={isRefreshing ? styles.spinIcon : ''} />
+              <RefreshCw size={13} className={isRefreshing ? styles.spinIcon : ''} />
             </button>
 
             <div className={styles.optionsWrap} ref={optionsRef}>
@@ -770,7 +770,7 @@ function Attendance() {
                 onClick={() => setOptionsOpen((prev) => !prev)}
               >
                 <span>Options</span>
-                <ChevronDown size={15} />
+                <ChevronDown size={13} />
               </button>
 
               {optionsOpen && (

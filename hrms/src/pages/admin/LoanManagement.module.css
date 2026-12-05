@@ -60,14 +60,14 @@
 .addNewBtn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 36px;
-  padding: 0 14px;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
   border: none;
-  border-radius: 6px;
+  border-radius: 5px;
   background: #b84a39;
   color: #ffffff;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -79,14 +79,14 @@
 .readHelpBtn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 36px;
-  padding: 0 14px;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
   border: none;
-  border-radius: 6px;
+  border-radius: 5px;
   background: #00c48c;
   color: #ffffff;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -98,33 +98,33 @@
 .greyActionBtn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 36px;
-  padding: 0 14px;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
   border: none;
-  border-radius: 6px;
-  background: #7c8192;
-  color: #ffffff;
-  font-size: 12.5px;
+  border-radius: 5px;
+  background: #f3c995;
+  color: #1e293b;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
 }
 
 .greyActionBtn:hover {
-  background: #676c7c;
+  background: #e8b87d;
 }
 
 .prepayBtn,
 .installmentBtn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 36px;
-  padding: 0 14px;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
   border: none;
-  border-radius: 6px;
+  border-radius: 5px;
   color: #ffffff;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   transition: background-color 0.15s ease;
@@ -149,20 +149,21 @@
 .backBtn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 36px;
-  padding: 0 14px;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  background: #ffffff;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid #f3c995;
+  border-radius: 5px;
+  background: #f3c995;
   color: #1e293b;
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 12px;
+  font-weight: 600;
   cursor: pointer;
 }
 
 .backBtn:hover {
-  background: #f8fafc;
+  background: #e8b87d;
+  border-color: #e8b87d;
 }
 
 /* Filter Bar */
@@ -232,21 +233,22 @@
 
 .viewFilterBtn {
   height: 100%;
-  padding: 0 16px;
-  border: 1px solid #7c8192;
-  border-radius: 0 6px 6px 0;
-  background: #7c8192;
+  padding: 0 12px;
+  border: 1px solid #2563eb;
+  border-radius: 0 5px 5px 0;
+  background: #2563eb;
   color: #ffffff;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   cursor: pointer;
 }
 
 .viewFilterBtn:hover {
-  background: #676c7c;
+  background: #1d4ed8;
+  border-color: #1d4ed8;
 }
 
 /* Table Card */
@@ -563,32 +565,32 @@
 }
 
 .previewBtn {
-  height: 36px;
-  padding: 0 16px;
+  height: 28px;
+  padding: 0 12px;
   border: none;
-  border-radius: 6px;
-  background: #7c8192;
+  border-radius: 5px;
+  background: #2563eb;
   color: #ffffff;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   cursor: pointer;
 }
 
 .saveLoanBtn {
-  height: 36px;
-  padding: 0 18px;
+  height: 28px;
+  padding: 0 12px;
   border: none;
-  border-radius: 6px;
+  border-radius: 5px;
   background: #b84a39;
   color: #ffffff;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   cursor: pointer;
 }
 

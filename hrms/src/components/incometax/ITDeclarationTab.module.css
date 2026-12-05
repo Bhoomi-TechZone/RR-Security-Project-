@@ -173,20 +173,21 @@
 }
 
 .btnReset {
-  height: 38px;
-  padding: 0 14px;
-  border-radius: 6px;
-  border: 1px solid #cbd5e1;
-  background: #ffffff;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 5px;
+  border: 1px solid #f3c995;
+  background: #f3c995;
   cursor: pointer;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
-  color: #64748b;
+  color: #1e293b;
   transition: all 0.15s ease;
 }
 
 .btnReset:hover {
-  background: #f1f5f9;
+  background: #e8b87d;
+  border-color: #e8b87d;
   color: #0f172a;
 }
 
@@ -207,34 +208,34 @@
 
 .table {
   width: 100%;
-  min-width: 960px;
+  min-width: 760px;
   font-size: 12.5px;
   border-collapse: collapse;
   text-align: left;
 }
 
 .tableHead {
-  background: #f8fafc;
-  border-bottom: 1px solid #e2e8f0;
-  color: #475569;
-  font-size: 11.5px;
+  background: #f1f5f9;
+  border-bottom: 2px solid #cbd5e1;
+  color: #1e293b;
+  font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
 
 .th {
-  padding: 12px 16px;
+  padding: 10px 10px;
   font-weight: 700;
 }
 
 .thRight {
-  padding: 12px 16px;
+  padding: 10px 10px;
   font-weight: 700;
   text-align: right;
 }
 
 .tr {
-  border-bottom: 1px solid #f1f5f9;
+  border-bottom: 1px solid #e2e8f0;
   transition: background 0.1s ease;
 }
 
@@ -243,12 +244,12 @@
 }
 
 .td {
-  padding: 12px 16px;
+  padding: 9px 10px;
   white-space: nowrap;
 }
 
 .tdRight {
-  padding: 12px 16px;
+  padding: 9px 10px;
   text-align: right;
   white-space: nowrap;
 }
@@ -267,13 +268,15 @@
 }
 
 .empName {
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 700;
   color: #0f172a;
 }
 
 .empCode {
-  font-size: 11px;
-  color: #64748b;
+  font-size: 12px;
+  font-weight: 600;
+  color: #334155;
   font-family: monospace;
 }
 
@@ -339,27 +342,80 @@
   border: 1px solid #fde68a;
 }
 
-.btnReview {
-  padding: 5px 9px;
+.optionsActionBtn {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid #2563eb;
   border-radius: 5px;
-  border: 1px solid #cbd5e1;
-  background: #f8fafc;
+  background: #2563eb;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease;
+}
+
+.optionsActionBtn:hover {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+}
+
+.actionMenuList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.menuItemBtn {
+  display: block;
+  width: 100%;
+  padding: 7px 12px;
+  border: 0;
+  background: transparent;
+  color: #1e293b;
+  text-align: left;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: 4px;
+  transition: background 0.12s ease;
+}
+
+.menuItemBtn:hover {
+  background: #f1f5f9;
+  color: #2563eb;
+}
+
+.btnReview {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 5px;
+  border: 1px solid #2563eb;
+  background: #2563eb;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 600;
-  color: #334155;
+  color: #ffffff;
   transition: all 0.15s ease;
 }
 
 .btnReview:hover {
-  background: #e2e8f0;
+  background: #1d4ed8;
+  border-color: #1d4ed8;
 }
 
 .btnApproveSm {
-  padding: 5px 9px;
+  height: 26px;
+  padding: 0 9px;
   border-radius: 5px;
   border: none;
   background: #16a34a;
@@ -368,7 +424,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 600;
   transition: background 0.15s ease;
 }

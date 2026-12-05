@@ -4,12 +4,13 @@ import {
   FileText, DollarSign, Award, HeartHandshake, FileCheck, 
   Mail, Save, RotateCcw, Eye, Plus, Search, Edit2, Copy, 
   Trash2, ArrowRight, ArrowLeft, Check, X, Shield, Sparkles, SlidersHorizontal,
-  Printer, Download, Building2, UserCheck, Layers, Info, User, UserPlus
+  Printer, Download, Building2, UserCheck, Layers, Info, User, UserPlus, ChevronDown
 } from 'lucide-react';
 import styles from './Templates.module.css';
 
 import AdminLayout from '../../components/layout/AdminLayout';
 import StatusBadge from '../../components/common/StatusBadge';
+import Dropdown from '../../components/common/Dropdown';
 import Toast from '../../components/common/Toast';
 import ConfirmModal from '../../components/common/ConfirmModal';
 import { useCompany } from '../../context/CompanyContext';
@@ -1349,7 +1350,7 @@ function Templates() {
               <div className={styles.titleArea}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                   <FileText size={24} color="#2563eb" />
-                  <h1 className={styles.title} style={{ fontSize: '22px' }}>Template Setup</h1>
+                  <h1 className={styles.title}>Template Setup</h1>
                 </div>
                 <p className={styles.description} style={{ marginTop: '6px' }}>
                   Manage salary slips, employee letters, exit settlements, and transactional email communication templates.
@@ -3490,7 +3491,7 @@ function Templates() {
                       <th>Status</th>
                       <th>Default</th>
                       <th>Last Updated</th>
-                      <th style={{ textAlign: 'right' }}>Actions</th>
+                      <th style={{ textAlign: 'center' }}>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -3498,14 +3499,14 @@ function Templates() {
                       filteredEmailTemplates.map((template) => (
                         <tr key={template.id}>
                           <td>
-                            <strong style={{ color: '#0f172a' }}>{template.name}</strong>
+                            <strong style={{ color: '#0f172a', fontSize: '13px' }}>{template.name}</strong>
                           </td>
                           <td>
-                            <span style={{ fontSize: '11.5px', background: '#f1f5f9', color: '#475569', padding: '3px 8px', borderRadius: '4px', fontWeight: 600 }}>
+                            <span style={{ fontSize: '12px', background: '#f1f5f9', color: '#1e293b', padding: '3px 8px', borderRadius: '4px', fontWeight: 600 }}>
                               {template.category}
                             </span>
                           </td>
-                          <td style={{ color: '#475569', maxWidth: '280px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          <td style={{ color: '#334155', fontWeight: 500, maxWidth: '280px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                             {template.subject}
                           </td>
                           <td>
@@ -3513,51 +3514,73 @@ function Templates() {
                           </td>
                           <td>
                             {template.isDefault ? (
-                              <span style={{ fontSize: '11px', background: '#e0e7ff', color: '#4338ca', padding: '2px 6px', borderRadius: '4px', fontWeight: 700 }}>
+                              <span style={{ fontSize: '11.5px', background: '#e0e7ff', color: '#4338ca', padding: '2px 8px', borderRadius: '4px', fontWeight: 700 }}>
                                 Default
                               </span>
                             ) : (
-                              <span style={{ fontSize: '11px', color: '#94a3b8' }}>-</span>
+                              <span style={{ fontSize: '12px', color: '#64748b', fontWeight: 600 }}>-</span>
                             )}
                           </td>
-                          <td style={{ fontSize: '12px', color: '#64748b' }}>
+                          <td style={{ fontSize: '12.5px', fontWeight: 600, color: '#334155', whiteSpace: 'nowrap' }}>
                             {template.lastUpdated}
                           </td>
-                          <td>
-                            <div className={styles.actionBtns} style={{ justifyContent: 'flex-end' }}>
-                              <button 
-                                type="button" 
-                                className={styles.iconBtn}
-                                onClick={() => setPreviewingEmailTemplate(template)}
-                                title="Live Preview"
-                              >
-                                <Eye size={14} />
-                              </button>
-                              <button 
-                                type="button" 
-                                className={styles.iconBtn}
-                                onClick={() => setEditingEmailTemplate(template)}
-                                title="Edit Template"
-                              >
-                                <Edit2 size={14} />
-                              </button>
-                              <button 
-                                type="button" 
-                                className={styles.iconBtn}
-                                onClick={() => handleDuplicateEmailTemplate(template)}
-                                title="Duplicate"
-                              >
-                                <Copy size={14} />
-                              </button>
-                              <button 
-                                type="button" 
-                                className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
-                                onClick={() => handleDeleteEmailTemplate(template)}
-                                title="Delete"
-                              >
-                                <Trash2 size={14} />
-                              </button>
-                            </div>
+                          <td style={{ textAlign: 'center' }}>
+                            <Dropdown
+                              align="right"
+                              trigger={
+                                <button
+                                  type="button"
+                                  className={styles.optionsBtn}
+                                  aria-label="Email template options"
+                                >
+                                  <span>Options</span>
+                                  <ChevronDown size={13} />
+                                </button>
+                              }
+                            >
+                              <ul className={styles.actionMenu}>
+                                <li>
+                                  <button
+                                    type="button"
+                                    className={styles.actionLink}
+                                    onClick={() => setPreviewingEmailTemplate(template)}
+                                  >
+                                    <Eye size={14} />
+                                    <span>Live Preview</span>
+                                  </button>
+                                </li>
+                                <li>
+                                  <button
+                                    type="button"
+                                    className={styles.actionLink}
+                                    onClick={() => setEditingEmailTemplate(template)}
+                                  >
+                                    <Edit2 size={14} />
+                                    <span>Edit Template</span>
+                                  </button>
+                                </li>
+                                <li>
+                                  <button
+                                    type="button"
+                                    className={styles.actionLink}
+                                    onClick={() => handleDuplicateEmailTemplate(template)}
+                                  >
+                                    <Copy size={14} />
+                                    <span>Duplicate</span>
+                                  </button>
+                                </li>
+                                <li>
+                                  <button
+                                    type="button"
+                                    className={`${styles.actionLink} ${styles.dangerAction}`}
+                                    onClick={() => handleDeleteEmailTemplate(template)}
+                                  >
+                                    <Trash2 size={14} />
+                                    <span>Delete</span>
+                                  </button>
+                                </li>
+                              </ul>
+                            </Dropdown>
                           </td>
                         </tr>
                       ))

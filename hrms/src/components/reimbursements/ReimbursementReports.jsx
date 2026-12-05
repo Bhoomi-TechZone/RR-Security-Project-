@@ -1,5 +1,4 @@
 import React, { useState, useMemo } from 'react';
-import { Download } from 'lucide-react';
 import styles from '../../pages/admin/Reimbursements.module.css';
 
 export default function ReimbursementReports({ claims, expenseTypes, onExport }) {
@@ -83,58 +82,23 @@ export default function ReimbursementReports({ claims, expenseTypes, onExport })
   return (
     <div className={styles.reportsContainer}>
       
-      {/* Sub-nav view selector & Export */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
-        <div className={styles.reportsSubnav}>
-          <button
-            type="button"
-            className={`${styles.reportNavBtn} ${reportView === 'expense-type' ? styles.reportNavBtnActive : ''}`}
-            onClick={() => setReportView('expense-type')}
-          >
-            By Expense Category
-          </button>
-          <button
-            type="button"
-            className={`${styles.reportNavBtn} ${reportView === 'department' ? styles.reportNavBtnActive : ''}`}
-            onClick={() => setReportView('department')}
-          >
-            By Department
-          </button>
-          <button
-            type="button"
-            className={`${styles.reportNavBtn} ${reportView === 'client-site' ? styles.reportNavBtnActive : ''}`}
-            onClick={() => setReportView('client-site')}
-          >
-            By Client / Site
-          </button>
-          <button
-            type="button"
-            className={`${styles.reportNavBtn} ${reportView === 'employee' ? styles.reportNavBtnActive : ''}`}
-            onClick={() => setReportView('employee')}
-          >
-            By Employee
-          </button>
-        </div>
-
-        <div style={{ display: 'flex', gap: '8px' }}>
-          <button
-            type="button"
-            className={styles.btnSecondary}
-            style={{ fontSize: '12px', padding: '6px 12px' }}
-            onClick={() => onExport('excel')}
-          >
-            <Download size={13} />
-            <span>Excel</span>
-          </button>
-          <button
-            type="button"
-            className={styles.btnSecondary}
-            style={{ fontSize: '12px', padding: '6px 12px' }}
-            onClick={() => onExport('pdf')}
-          >
-            <Download size={13} />
-            <span>PDF</span>
-          </button>
+      {/* Sub-nav view selector dropdown */}
+      <div className={styles.toolbarCard}>
+        <div className={styles.filtersGrid} style={{ paddingTop: 0, borderTop: 'none', maxWidth: '280px' }}>
+          <div className={styles.filterGroup}>
+            <label className={styles.filterLabel} htmlFor="reimbursement-report-view">Report View</label>
+            <select
+              id="reimbursement-report-view"
+              className={styles.filterSelect}
+              value={reportView}
+              onChange={(e) => setReportView(e.target.value)}
+            >
+              <option value="expense-type">By Expense Category</option>
+              <option value="department">By Department</option>
+              <option value="client-site">By Client / Site</option>
+              <option value="employee">By Employee</option>
+            </select>
+          </div>
         </div>
       </div>
 

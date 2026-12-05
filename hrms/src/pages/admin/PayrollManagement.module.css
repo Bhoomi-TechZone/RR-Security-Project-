@@ -25,13 +25,14 @@
 .backToReportsBtn {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 8px 16px;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
   background: rgb(215, 119, 5);
   color: #ffffff;
   border: none;
-  border-radius: 8px;
-  font-size: 12.5px;
+  border-radius: 5px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   transition: all 0.15s ease;
@@ -87,12 +88,13 @@
 .secondaryBtn {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 10px 18px;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  font-size: var(--text-sm);
+  border-radius: 5px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-primary);
   cursor: pointer;
@@ -105,37 +107,63 @@
   border-color: #cbd5e1;
 }
 
+.refreshBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 5px;
+  color: #475569;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.refreshBtn:hover:not(:disabled) {
+  background: #f8fafc;
+  border-color: #94a3b8;
+  color: #0f172a;
+}
+
+.refreshBtn:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
 .primaryBtn {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 10px 20px;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
   background: var(--primary);
   border: none;
-  border-radius: var(--radius-md);
-  font-size: var(--text-sm);
+  border-radius: 5px;
+  font-size: 12px;
   font-weight: 600;
   color: #ffffff;
   cursor: pointer;
-  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35);
   transition: all var(--transition);
 }
 
 .primaryBtn:hover {
   background: var(--primary-dark);
-  transform: translateY(-1px);
 }
 
 .backMastersBtn {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 8px 16px;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
   background: rgb(215 119 5);
   color: #ffffff;
   border: none;
-  border-radius: 8px;
-  font-size: 12.5px;
+  border-radius: 5px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   transition: all 0.15s ease;
@@ -149,22 +177,21 @@
 .addPeriodBtn {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 10px 18px;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
   background: #c84b31;
   color: #ffffff;
   border: none;
-  border-radius: var(--radius-md);
-  font-size: var(--text-sm);
+  border-radius: 5px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.15s ease, transform 0.15s ease;
-  box-shadow: 0 2px 6px rgba(200, 75, 49, 0.25);
+  transition: background 0.15s ease;
 }
 
 .addPeriodBtn:hover {
   background: #b13d25;
-  transform: translateY(-1px);
 }
 
 /* Tab Content Sections */

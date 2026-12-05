@@ -200,7 +200,7 @@ function CorrectionRequestsPage() {
             title="Refresh"
             aria-label="Refresh"
           >
-            <RefreshCw size={16} className={isRefreshing ? styles.spinIcon : ''} />
+            <RefreshCw size={13} className={isRefreshing ? styles.spinIcon : ''} />
           </button>
 
           <button
@@ -208,7 +208,7 @@ function CorrectionRequestsPage() {
             className={styles.optionsBtn}
             onClick={handleExport}
           >
-            <Download size={15} />
+            <Download size={13} />
             <span>Export Report</span>
           </button>
         </div>

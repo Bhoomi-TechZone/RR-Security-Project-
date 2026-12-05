@@ -389,22 +389,22 @@
 }
 
 .table th {
-  padding: 11px 14px;
-  background: var(--surface-alt);
-  color: var(--text-secondary);
-  font-size: 11px;
+  padding: 10px 12px;
+  background: #f1f5f9;
+  color: #1e293b;
+  font-size: 11.5px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  border-bottom: 1px solid var(--border-light);
+  border-bottom: 2px solid #cbd5e1;
   white-space: nowrap;
 }
 
 .table td {
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--border-light);
-  font-size: var(--text-xs);
-  color: var(--text-primary);
+  padding: 10px 12px;
+  border-bottom: 1px solid #e2e8f0;
+  font-size: 13px;
+  color: #0f172a;
   vertical-align: middle;
 }
 
@@ -426,8 +426,9 @@
 }
 
 .tableCode {
-  font-size: 11px;
-  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  color: #334155;
   font-family: monospace;
 }
 
@@ -438,8 +439,72 @@
 }
 
 .tableDt {
-  font-size: 10px;
-  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.optionsBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 5px;
+  background: #2563eb;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  border: none;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.optionsBtn:hover {
+  background: #1d4ed8;
+}
+
+.actionMenu {
+  list-style: none;
+  padding: 4px;
+  margin: 0;
+  min-width: 160px;
+}
+
+.actionMenu li {
+  padding: 0;
+}
+
+.actionLink {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 12px;
+  background: none;
+  border: none;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #334155;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.actionLink:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.dangerAction {
+  color: #dc2626;
+}
+
+.dangerAction:hover {
+  background: #fef2f2;
+  color: #b91c1c;
 }
 
 .tableDays {

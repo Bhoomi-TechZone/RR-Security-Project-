@@ -11,9 +11,11 @@ import {
   X,
   Ban,
   Calendar,
-  MapPin
+  MapPin,
+  ChevronDown
 } from 'lucide-react';
 import StatusBadge from '../../components/common/StatusBadge';
+import Dropdown from '../../components/common/Dropdown';
 import Toast from '../../components/common/Toast';
 import RequestBackButton from '../../components/common/RequestBackButton';
 import authService from '../../services/authService';
@@ -380,7 +382,7 @@ export default function MyOvertime() {
                   <th>Est. Amount</th>
                   <th>Reason</th>
                   <th>Status</th>
-                  <th style={{ textAlign: 'right' }}>Actions</th>
+                  <th style={{ textAlign: 'center' }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -409,26 +411,45 @@ export default function MyOvertime() {
                       <td>
                         <StatusBadge status={item.status.toLowerCase()} />
                       </td>
-                      <td style={{ textAlign: 'right' }}>
-                        <div className={styles.actionRow}>
-                          <button
-                            type="button"
-                            className={styles.iconActionBtn}
-                            onClick={() => setSelectedRecord(item)}
-                          >
-                            <Eye size={14} /> Details
-                          </button>
-                          {item.status === 'Pending' && (
+                      <td style={{ textAlign: 'center' }}>
+                        <Dropdown
+                          align="right"
+                          trigger={
                             <button
                               type="button"
-                              className={styles.cancelActionBtn}
-                              onClick={() => handleCancel(item)}
-                              title="Withdraw Request"
+                              className={styles.optionsBtn}
+                              aria-label="Overtime request options"
                             >
-                              <Ban size={13} />
+                              <span>Options</span>
+                              <ChevronDown size={13} />
                             </button>
-                          )}
-                        </div>
+                          }
+                        >
+                          <ul className={styles.actionMenu}>
+                            <li>
+                              <button
+                                type="button"
+                                className={styles.actionLink}
+                                onClick={() => setSelectedRecord(item)}
+                              >
+                                <Eye size={14} />
+                                <span>View Details</span>
+                              </button>
+                            </li>
+                            {item.status === 'Pending' && (
+                              <li>
+                                <button
+                                  type="button"
+                                  className={`${styles.actionLink} ${styles.dangerAction}`}
+                                  onClick={() => handleCancel(item)}
+                                >
+                                  <Ban size={14} />
+                                  <span>Withdraw Request</span>
+                                </button>
+                              </li>
+                            )}
+                          </ul>
+                        </Dropdown>
                       </td>
                     </tr>
                   ))

@@ -31,7 +31,7 @@ function CorrectionReviewDrawer({ request, onClose, onApprove, onReject }) {
             <p className={styles.subtitle}>ID: {targetId || '—'}</p>
           </div>
           <button type="button" className={styles.closeBtn} onClick={onClose} aria-label="Close">
-            <X size={18} />
+            <X size={15} />
           </button>
         </div>
 
@@ -129,10 +129,10 @@ function CorrectionReviewDrawer({ request, onClose, onApprove, onReject }) {
           {!showRejectInput ? (
             <>
               <button className={styles.rejectBtn} onClick={() => setShowRejectInput(true)}>
-                <XCircle size={16} /> Reject
+                <XCircle size={13} /> Reject
               </button>
               <button className={styles.approveBtn} onClick={() => onApprove(targetId)}>
-                <CheckCircle size={16} /> Approve
+                <CheckCircle size={13} /> Approve
               </button>
             </>
           ) : (

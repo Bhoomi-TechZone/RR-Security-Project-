@@ -36,22 +36,6 @@ export default function ReimbursementFilters({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-      
-      {/* Sub-status Quick Filter Pills */}
-      <div className={styles.statusPillsRow}>
-        {filterPills.map(pill => (
-          <button
-            key={pill.label}
-            type="button"
-            className={`${styles.statusPill} ${subStatusFilter === pill.label ? styles.statusPillActive : ''}`}
-            onClick={() => setSubStatusFilter(pill.label)}
-          >
-            <span>{pill.label}</span>
-            <span>({pill.count})</span>
-          </button>
-        ))}
-      </div>
-
       {/* Filter Toolbar */}
       <div className={styles.toolbarCard}>
         <div className={styles.toolbarTop}>
@@ -67,9 +51,8 @@ export default function ReimbursementFilters({
 
           <button
             type="button"
-            className={styles.btnSecondary}
+            className={styles.peachBtn}
             onClick={onReset}
-            style={{ fontSize: '12px', padding: '6px 12px' }}
           >
             <RotateCcw size={13} />
             <span>Reset Filters</span>
@@ -77,6 +60,20 @@ export default function ReimbursementFilters({
         </div>
 
         <div className={styles.filtersGrid}>
+          <div className={styles.filterGroup}>
+            <label className={styles.filterLabel}>Claim Status</label>
+            <select
+              className={styles.filterSelect}
+              value={subStatusFilter}
+              onChange={(e) => setSubStatusFilter(e.target.value)}
+            >
+              {filterPills.map(pill => (
+                <option key={pill.label} value={pill.label}>
+                  {pill.label} ({pill.count})
+                </option>
+              ))}
+            </select>
+          </div>
           <div className={styles.filterGroup}>
             <label className={styles.filterLabel}>Department</label>
             <select

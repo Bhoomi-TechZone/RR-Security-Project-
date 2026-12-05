@@ -11,9 +11,11 @@ import {
   X,
   Upload,
   Ban,
-  FileText
+  FileText,
+  ChevronDown
 } from 'lucide-react';
 import StatusBadge from '../../components/common/StatusBadge';
+import Dropdown from '../../components/common/Dropdown';
 import Toast from '../../components/common/Toast';
 import RequestBackButton from '../../components/common/RequestBackButton';
 import authService from '../../services/authService';
@@ -395,7 +397,7 @@ export default function MyReimbursements() {
                   <th>Receipt</th>
                   <th>Payment</th>
                   <th>Status</th>
-                  <th style={{ textAlign: 'right' }}>Actions</th>
+                  <th style={{ textAlign: 'center' }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -430,26 +432,45 @@ export default function MyReimbursements() {
                       <td>
                         <StatusBadge status={claim.status.toLowerCase()} />
                       </td>
-                      <td style={{ textAlign: 'right' }}>
-                        <div className={styles.actionRow}>
-                          <button
-                            type="button"
-                            className={styles.iconActionBtn}
-                            onClick={() => setSelectedClaim(claim)}
-                          >
-                            <Eye size={14} /> Details
-                          </button>
-                          {claim.status === 'Pending' && (
+                      <td style={{ textAlign: 'center' }}>
+                        <Dropdown
+                          align="right"
+                          trigger={
                             <button
                               type="button"
-                              className={styles.cancelActionBtn}
-                              onClick={() => handleWithdraw(claim)}
-                              title="Withdraw Claim"
+                              className={styles.optionsBtn}
+                              aria-label="Reimbursement claim options"
                             >
-                              <Ban size={13} />
+                              <span>Options</span>
+                              <ChevronDown size={13} />
                             </button>
-                          )}
-                        </div>
+                          }
+                        >
+                          <ul className={styles.actionMenu}>
+                            <li>
+                              <button
+                                type="button"
+                                className={styles.actionLink}
+                                onClick={() => setSelectedClaim(claim)}
+                              >
+                                <Eye size={14} />
+                                <span>View Details</span>
+                              </button>
+                            </li>
+                            {claim.status === 'Pending' && (
+                              <li>
+                                <button
+                                  type="button"
+                                  className={`${styles.actionLink} ${styles.dangerAction}`}
+                                  onClick={() => handleWithdraw(claim)}
+                                >
+                                  <Ban size={14} />
+                                  <span>Withdraw Claim</span>
+                                </button>
+                              </li>
+                            )}
+                          </ul>
+                        </Dropdown>
                       </td>
                     </tr>
                   ))

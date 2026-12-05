@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Plus,
   Search,
@@ -12,8 +12,10 @@ import {
   X,
   CreditCard,
   Building,
-  Check
+  Check,
+  ChevronDown
 } from 'lucide-react';
+import Dropdown from '../common/Dropdown';
 import styles from './ITChallanTab.module.css';
 import { CHALLAN_STATUSES, FINANCIAL_YEARS } from '../../data/incomeTaxData';
 
@@ -22,12 +24,19 @@ const formatINR = (val) => `₹${Number(val || 0).toLocaleString('en-IN')}`;
 export default function ITChallanTab({
   challans = [],
   onAddChallan,
-  onNotify
+  onNotify,
+  addTrigger = 0
 }) {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [viewingChallan, setViewingChallan] = useState(null);
+
+  useEffect(() => {
+    if (addTrigger > 0) {
+      setIsAddModalOpen(true);
+    }
+  }, [addTrigger]);
 
   // New Challan Form State
   const [formData, setFormData] = useState({
@@ -94,33 +103,6 @@ export default function ITChallanTab({
 
   return (
     <div className={styles.container}>
-      {/* KPI Cards */}
-      <div className={styles.kpiGrid}>
-        <div className={styles.kpiCard}>
-          <div className={styles.kpiLabel}>Total TDS Remitted (FY 2026-27)</div>
-          <div className={styles.kpiValue}>{formatINR(totalDeposited)}</div>
-          <div className={styles.kpiSubtext}>Deposited via Challan ITNS 281</div>
-        </div>
-
-        <div className={styles.kpiCard}>
-          <div className={styles.kpiLabelSuccess}>Verified Challans</div>
-          <div className={styles.kpiValueSuccess}>{paidCount} Remittances</div>
-          <div className={styles.kpiSubtextSuccess}>100% reconciled on OLTAS</div>
-        </div>
-
-        <div className={styles.kpiCard}>
-          <div className={styles.kpiLabelPrimary}>Workforce Deductees</div>
-          <div className={styles.kpiValuePrimary}>{totalEmployeesCovered} Staff</div>
-          <div className={styles.kpiSubtextPrimary}>PAN-wise mapped in Annexure I</div>
-        </div>
-
-        <div className={styles.kpiCard}>
-          <div className={styles.kpiLabelPurple}>Statutory Due Date</div>
-          <div className={styles.kpiValuePurple}>7th of Month</div>
-          <div className={styles.kpiSubtextPurple}>Interest / Late fee: ₹0 (Compliant)</div>
-        </div>
-      </div>
-
       {/* Header Actions & Filters */}
       <div className={styles.filterBar}>
         <div className={styles.filterLeft}>
@@ -145,14 +127,6 @@ export default function ITChallanTab({
             ))}
           </select>
         </div>
-
-        <button
-          type="button"
-          className={styles.btnAddChallan}
-          onClick={() => setIsAddModalOpen(true)}
-        >
-          <Plus size={15} /> Record IT Challan (281)
-        </button>
       </div>
 
       {/* Challans Ledger Table */}
@@ -201,19 +175,19 @@ export default function ITChallanTab({
                       >
                         {c.challanId}
                       </button>
-                      <div style={{ fontSize: '11px', color: '#64748b' }}>ITNS 281</div>
+                      <div style={{ fontSize: '12px', fontWeight: 600, color: '#334155' }}>ITNS 281</div>
                     </td>
 
                     <td className={styles.td}>
-                      <div style={{ fontWeight: 600, color: '#0f172a' }}>{c.salaryMonth}</div>
-                      <div style={{ fontSize: '11px', color: '#64748b' }}>{c.assessmentYear}</div>
+                      <div style={{ fontWeight: 700, color: '#0f172a' }}>{c.salaryMonth}</div>
+                      <div style={{ fontSize: '12px', fontWeight: 600, color: '#334155' }}>{c.assessmentYear}</div>
                     </td>
 
                     <td className={styles.td}>
                       <div style={{ fontFamily: 'monospace', fontWeight: 700, color: '#1e3a8a' }}>
                         {c.cinNumber}
                       </div>
-                      <div style={{ fontSize: '11px', color: '#64748b' }}>
+                      <div style={{ fontSize: '12px', fontWeight: 600, color: '#334155' }}>
                         BSR: {c.bsrCode} • Sr: {c.challanSerialNo}
                       </div>
                     </td>
@@ -271,27 +245,29 @@ export default function ITChallanTab({
                     </td>
 
                     <td className={styles.tdRight}>
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                        <button
-                          type="button"
-                          onClick={() => setViewingChallan(c)}
-                          title="View Challan 281 Receipt Counterfoil"
-                          style={{
-                            padding: '5px 8px',
-                            borderRadius: 5,
-                            border: '1px solid #cbd5e1',
-                            background: '#f8fafc',
-                            cursor: 'pointer',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 4,
-                            fontSize: '11px',
-                            fontWeight: 600
-                          }}
-                        >
-                          <FileText size={12} /> Receipt
-                        </button>
-                      </div>
+                      <Dropdown
+                        align="right"
+                        trigger={
+                          <button
+                            type="button"
+                            className={styles.optionsActionBtn}
+                            aria-label="Open challan actions"
+                          >
+                            <span>Options</span>
+                            <ChevronDown size={13} />
+                          </button>
+                        }
+                      >
+                        <div className={styles.actionMenuList}>
+                          <button
+                            type="button"
+                            className={styles.menuItemBtn}
+                            onClick={() => setViewingChallan(c)}
+                          >
+                            View Receipt
+                          </button>
+                        </div>
+                      </Dropdown>
                     </td>
                   </tr>
                 ))

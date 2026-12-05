@@ -18,13 +18,16 @@ import {
   AlertTriangle,
   Loader2,
   FileSpreadsheet,
-  CalendarOff
+  CalendarOff,
+  ChevronDown,
+  UserCheck
 } from 'lucide-react';
 import AdminLayout from '../../components/layout/AdminLayout';
 import Pagination from '../../components/common/Pagination';
 import StatusBadge from '../../components/common/StatusBadge';
 import Toast from '../../components/common/Toast';
 import EmptyState from '../../components/common/EmptyState';
+import Dropdown from '../../components/common/Dropdown';
 import RequestBackButton from '../../components/common/RequestBackButton';
 
 import LeaveMasterSection from '../../components/leave/LeaveMasterSection';
@@ -883,7 +886,7 @@ export default function Leave() {
                 className={styles.exportBtn}
                 onClick={() => setExportModalOpen(true)}
               >
-                <Download size={16} />
+                <Download size={13} />
                 <span>Export Report</span>
               </button>
             )}
@@ -893,29 +896,32 @@ export default function Leave() {
                 className={styles.primaryAddBtn}
                 onClick={() => setIsApplyModalOpen(true)}
               >
-                <Plus size={16} />
+                <Plus size={13} />
                 <span>Apply Leave</span>
+              </button>
+            )}
+            {activeTab === 'balances' && canAdd('leave') && (
+              <button
+                type="button"
+                className={styles.primaryAddBtn}
+                onClick={() => setPolicyAssignModalState({ isOpen: true, employee: null })}
+              >
+                <UserCheck size={13} />
+                <span>Assign Leave Policy</span>
+              </button>
+            )}
+            {activeTab === 'master' && canAdd('leave') && (
+              <button
+                type="button"
+                className={styles.primaryAddBtn}
+                onClick={() => setLeaveTypeModalState({ isOpen: true, mode: 'add', data: null })}
+              >
+                <Plus size={13} />
+                <span>Add Leave Type</span>
               </button>
             )}
           </div>
         </header>
-
-        {/* KPI Cards */}
-        {activeTab !== 'encashment' && (loading ? (
-          <div className={styles.summaryGrid5}>
-            {[1, 2, 3, 4, 5].map((item) => (
-              <div key={item} className={styles.summaryCard} style={{ opacity: 0.55 }}>
-                <div className={styles.summaryValue}>
-                  <span className={styles.summaryLabel}>Loading</span>
-                  <span className={styles.summaryNumber}>--</span>
-                </div>
-                <div className={`${styles.iconWrap} ${styles.blue}`}><CalendarDays size={20} /></div>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <LeaveSummaryCards requests={leaveRequests} />)
-        )}
 
         {/* TAB 1: Leave Requests & Approvals */}
         {activeTab === 'requests' && (
@@ -1094,36 +1100,45 @@ export default function Leave() {
                             <td>
                               <StatusBadge status={request.status.toLowerCase().includes('pending') ? 'pending' : request.status.toLowerCase()} />
                             </td>
-                            <td className={styles.actionCell}>
-                              <div className={styles.actionBtnsRow}>
-                                <button
-                                  type="button"
-                                  className={styles.viewBtn}
-                                  onClick={() => setSelectedLeave(request)}
-                                  title="Review Details & Timeline"
-                                >
-                                  <Eye size={13} />
-                                  <span>Review</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  className={styles.editBtn}
-                                  onClick={() => setEditModalState({ isOpen: true, request })}
-                                  title="Edit Leave Details"
-                                >
-                                  <Edit3 size={13} />
-                                  <span>Edit</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  className={styles.deleteBtn}
-                                  onClick={() => setDeleteModalState({ isOpen: true, request, isDeleting: false })}
-                                  title="Delete Leave Record"
-                                >
-                                  <Trash2 size={13} />
-                                  <span>Delete</span>
-                                </button>
-                              </div>
+                            <td className={styles.actionCell} style={{ textAlign: 'right' }}>
+                              <Dropdown
+                                align="right"
+                                trigger={
+                                  <button
+                                    type="button"
+                                    className={styles.optionsActionBtn}
+                                    aria-label="Open leave actions"
+                                  >
+                                    <span>Options</span>
+                                    <ChevronDown size={13} />
+                                  </button>
+                                }
+                              >
+                                <div className={styles.actionMenuList}>
+                                  <button
+                                    type="button"
+                                    className={styles.menuItemBtn}
+                                    onClick={() => setSelectedLeave(request)}
+                                  >
+                                    Review Details
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className={styles.menuItemBtn}
+                                    onClick={() => setEditModalState({ isOpen: true, request })}
+                                  >
+                                    Edit
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className={styles.menuItemBtn}
+                                    style={{ color: '#dc2626' }}
+                                    onClick={() => setDeleteModalState({ isOpen: true, request, isDeleting: false })}
+                                  >
+                                    Delete
+                                  </button>
+                                </div>
+                              </Dropdown>
                             </td>
                           </tr>
                         );

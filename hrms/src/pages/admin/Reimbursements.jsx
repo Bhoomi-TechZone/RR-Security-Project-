@@ -95,6 +95,7 @@ export default function Reimbursements() {
   // --- DRAWER & MODAL STATES ---
   const [selectedClaimForDrawer, setSelectedClaimForDrawer] = useState(null);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [addExpenseTypeTrigger, setAddExpenseTypeTrigger] = useState(0);
   const [editingClaim, setEditingClaim] = useState(null);
 
   // Action Modals
@@ -408,37 +409,73 @@ export default function Reimbursements() {
           <div className={styles.headerActions}>
             <button
               type="button"
-              className={styles.btnSecondary}
+              className={styles.refreshBtn}
               onClick={fetchReimbursementData}
               disabled={isLoading}
               title="Refresh Records"
+              aria-label="Refresh Records"
             >
-              <RefreshCw size={15} className={isLoading ? styles.spinning : ''} />
-              <span>Refresh</span>
+              <RefreshCw size={13} className={isLoading ? styles.spinning : ''} />
             </button>
-            {canExport('reimbursements') && (
-              <button
-                type="button"
-                className={styles.btnSecondary}
-                onClick={() => handleExport('excel')}
-                title="Export Reimbursement Register"
-              >
-                <Download size={15} />
-                <span>Export Report</span>
-              </button>
+            {activeTab === 'claims' && (
+              <>
+                {canExport('reimbursements') && (
+                  <button
+                    type="button"
+                    className={styles.peachBtn}
+                    onClick={() => handleExport('excel')}
+                    title="Export Reimbursement Register"
+                  >
+                    <Download size={13} />
+                    <span>Export Report</span>
+                  </button>
+                )}
+                {canAdd('reimbursements') && (
+                  <button
+                    type="button"
+                    className={styles.btnPrimary}
+                    onClick={() => {
+                      setEditingClaim(null);
+                      setIsCreateModalOpen(true);
+                    }}
+                  >
+                    <Plus size={13} />
+                    <span>Create Reimbursement</span>
+                  </button>
+                )}
+              </>
             )}
-            {canAdd('reimbursements') && (
+            {activeTab === 'expense-types' && canAdd('reimbursements') && (
               <button
                 type="button"
                 className={styles.btnPrimary}
-                onClick={() => {
-                  setEditingClaim(null);
-                  setIsCreateModalOpen(true);
-                }}
+                onClick={() => setAddExpenseTypeTrigger((c) => c + 1)}
               >
-                <Plus size={16} />
-                <span>Create Reimbursement</span>
+                <Plus size={13} />
+                <span>Add Expense Type</span>
               </button>
+            )}
+            {activeTab === 'reports' && canExport('reimbursements') && (
+              <>
+                <button
+                  type="button"
+                  className={styles.peachBtn}
+                  onClick={() => handleExport('excel')}
+                  title="Export Excel Report"
+                >
+                  <Download size={13} />
+                  <span>Excel</span>
+                </button>
+                <button
+                  type="button"
+                  className={styles.btnPrimary}
+                  onClick={() => handleExport('pdf')}
+                  title="Export PDF Report"
+                >
+                  <Download size={13} />
+                  <span>PDF</span>
+                </button>
+              </>
             )}
           </div>
         </header>
@@ -450,9 +487,6 @@ export default function Reimbursements() {
             <span>Loading live reimbursement data...</span>
           </div>
         )}
-
-        {/* Reusable Component 1: ReimbursementSummaryCards */}
-        <ReimbursementSummaryCards metrics={metrics} />
 
         {/* TAB 1: ALL CLAIMS VIEW */}
         {activeTab === 'claims' && (
@@ -500,6 +534,7 @@ export default function Reimbursements() {
             expenseTypes={expenseTypes}
             onSaveExpenseType={handleSaveExpenseType}
             onToggleStatus={handleToggleExpenseTypeStatus}
+            addTrigger={addExpenseTypeTrigger}
           />
         )}
 

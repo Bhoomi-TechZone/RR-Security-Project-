@@ -172,13 +172,14 @@
 .optionsBtn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 8px 15px;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
   background: #c84b31;
   color: #ffffff;
   border: none;
-  border-radius: 6px;
-  font-size: 13px;
+  border-radius: 5px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   transition: background 0.15s ease;
@@ -404,14 +405,15 @@
 .startBtn {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 5px;
   width: fit-content;
-  padding: 8px 18px;
+  height: 28px;
+  padding: 0 12px;
   border: none;
   border-radius: 5px;
   background: #c84b31;
   color: #ffffff;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   transition: background 0.15s ease, opacity 0.15s ease;
@@ -675,7 +677,8 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 6px 11px;
+  height: 26px;
+  padding: 0 9px;
   border: none;
   border-radius: 5px;
   background: #8792a2;
@@ -1019,8 +1022,9 @@
 .optionCancelBtn {
   background: transparent;
   border: none;
-  padding: 8px 10px;
-  font-size: 13.5px;
+  height: 28px;
+  padding: 0 11px;
+  font-size: 12px;
   font-weight: 600;
   color: #84909e;
   cursor: pointer;
@@ -1033,12 +1037,13 @@
 }
 
 .optionConfirmBtn {
-  padding: 9px 18px;
+  height: 28px;
+  padding: 0 12px;
   border: none;
   border-radius: 5px;
   background: #f4c88c;
   color: #1e293b;
-  font-size: 13.5px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   transition: background 0.15s ease;

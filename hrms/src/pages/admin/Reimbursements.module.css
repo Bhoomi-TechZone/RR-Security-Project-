@@ -211,13 +211,14 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 12px;
+  height: 28px;
+  padding: 0 11px;
   font-size: 12px;
   font-weight: 600;
   color: #475569;
   background: #f1f5f9;
   border: 1px solid #e2e8f0;
-  border-radius: 999px;
+  border-radius: 5px;
   cursor: pointer;
   white-space: nowrap;
   transition: all 0.15s ease;
@@ -229,8 +230,8 @@
 }
 
 .statusPillActive {
-  background: #4f46e5 !important;
-  border-color: #4338ca !important;
+  background: #2563eb !important;
+  border-color: #2563eb !important;
   color: white !important;
 }
 
@@ -258,50 +259,56 @@
   align-items: center;
   gap: 8px;
   background: #ffffff;
-  border: 1px solid var(--border, #cbd5e1);
-  border-radius: var(--radius-sm, 6px);
-  padding: 8px 12px;
-  width: 320px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  height: 34px;
+  padding: 0 12px;
+  width: 340px;
+  box-sizing: border-box;
 }
 
 .searchBox input {
   border: none;
   outline: none;
   background: transparent;
-  font-size: 13px;
+  font-size: 12px;
+  color: #0f172a;
   width: 100%;
 }
 
 .filtersGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 10px;
-  padding-top: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 10px 12px;
+  padding-top: 12px;
   border-top: 1px solid #f1f5f9;
 }
 
 .filterGroup {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
 }
 
 .filterLabel {
   font-size: 11px;
-  font-weight: 600;
-  color: var(--text-muted, #64748b);
+  font-weight: 700;
+  color: #334155;
   text-transform: uppercase;
+  letter-spacing: 0.03em;
 }
 
 .filterSelect,
 .filterInput {
   width: 100%;
-  padding: 7px 10px;
-  font-size: 12.5px;
-  color: var(--text-primary, #0f172a);
+  height: 34px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #0f172a;
   background: #ffffff;
-  border: 1px solid var(--border, #cbd5e1);
-  border-radius: var(--radius-sm, 6px);
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
   outline: none;
   box-sizing: border-box;
 }
@@ -328,22 +335,23 @@
 }
 
 .dataTable th {
-  padding: 13px 16px;
-  background: var(--surface-hover, #f8fafc);
-  color: var(--text-muted, #475569);
-  font-weight: 600;
-  border-bottom: 1px solid var(--border, #e2e8f0);
+  padding: 12px 14px;
+  background: #f1f5f9;
+  color: #1e293b;
+  font-weight: 700;
+  border-bottom: 2px solid #cbd5e1;
   white-space: nowrap;
   font-size: 12px;
   text-transform: uppercase;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.04em;
 }
 
 .dataTable td {
-  padding: 14px 16px;
-  border-bottom: 1px solid var(--border, #f1f5f9);
+  padding: 12px 14px;
+  border-bottom: 1px solid #e2e8f0;
   vertical-align: middle;
-  color: var(--text-primary, #1e293b);
+  font-size: 13.5px;
+  color: #0f172a;
 }
 
 .dataTable tr:last-child td {
@@ -351,7 +359,7 @@
 }
 
 .dataTable tr:hover td {
-  background: #fafafa;
+  background: #f8fafc;
 }
 
 .empCell {
@@ -361,11 +369,11 @@
 }
 
 .empAvatar {
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
-  background: #e0e7ff;
-  color: #4338ca;
+  background: #dbeafe;
+  color: #1d4ed8;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -377,29 +385,32 @@
 .empInfo {
   display: flex;
   flex-direction: column;
+  gap: 2px;
 }
 
 .empName {
-  font-weight: 600;
+  font-size: 13.5px;
+  font-weight: 700;
   color: #0f172a;
 }
 
 .empCode {
-  font-size: 11.5px;
-  color: #64748b;
+  font-size: 12px;
+  font-weight: 700;
+  color: #334155;
 }
 
 .amountVal {
   font-weight: 700;
   font-family: 'Consolas', monospace;
-  font-size: 13.5px;
+  font-size: 14px;
   color: #0f172a;
 }
 
 .approvedAmountVal {
   font-weight: 700;
   font-family: 'Consolas', monospace;
-  font-size: 13.5px;
+  font-size: 14px;
   color: #16a34a;
 }
 
@@ -408,9 +419,9 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 9px;
+  padding: 4px 10px;
   border-radius: 999px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -471,13 +482,63 @@
   justify-content: flex-end;
 }
 
+.optionsActionBtn {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid #2563eb;
+  border-radius: 5px;
+  background: #2563eb;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease;
+}
+
+.optionsActionBtn:hover {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+}
+
+.actionMenuList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.menuItemBtn {
+  display: block;
+  width: 100%;
+  padding: 7px 12px;
+  border: 0;
+  background: transparent;
+  color: #1e293b;
+  text-align: left;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: 4px;
+  transition: background 0.12s ease;
+}
+
+.menuItemBtn:hover {
+  background: #f1f5f9;
+  color: #2563eb;
+}
+
 .iconBtn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 6px;
+  width: 28px;
+  height: 28px;
+  border-radius: 5px;
   border: 1px solid var(--border, #cbd5e1);
   background: white;
   color: #64748b;
@@ -513,34 +574,78 @@
 .btnPrimary {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 8px 16px;
-  font-size: 13px;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  font-size: 12px;
   font-weight: 600;
   color: white;
-  background: #4f46e5;
-  border: 1px solid #4338ca;
-  border-radius: var(--radius-sm, 6px);
+  background: #2563eb;
+  border: 1px solid #2563eb;
+  border-radius: 5px;
   cursor: pointer;
   transition: all 0.15s ease;
-  box-shadow: 0 1px 2px rgba(79, 70, 229, 0.2);
 }
 
 .btnPrimary:hover {
-  background: #4338ca;
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+}
+
+.peachBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #1e293b;
+  background: #f3c995;
+  border: 1px solid #f3c995;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.peachBtn:hover {
+  background: #e8b87d;
+  border-color: #e8b87d;
+}
+
+.refreshBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: #475569;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.refreshBtn:hover:not(:disabled) {
+  background: #f8fafc;
+  border-color: #94a3b8;
+  color: #0f172a;
 }
 
 .btnSecondary {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 8px 14px;
-  font-size: 13px;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  font-size: 12px;
   font-weight: 600;
   color: #334155;
   background: white;
   border: 1px solid var(--border, #cbd5e1);
-  border-radius: var(--radius-sm, 6px);
+  border-radius: 5px;
   cursor: pointer;
   transition: all 0.15s ease;
 }
@@ -553,14 +658,15 @@
 .btnDanger {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 8px 16px;
-  font-size: 13px;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  font-size: 12px;
   font-weight: 600;
   color: white;
   background: #dc2626;
   border: 1px solid #b91c1c;
-  border-radius: var(--radius-sm, 6px);
+  border-radius: 5px;
   cursor: pointer;
   transition: all 0.15s ease;
 }
@@ -572,14 +678,15 @@
 .btnSuccess {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 8px 16px;
-  font-size: 13px;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  font-size: 12px;
   font-weight: 600;
   color: white;
   background: #16a34a;
   border: 1px solid #15803d;
-  border-radius: var(--radius-sm, 6px);
+  border-radius: 5px;
   cursor: pointer;
   transition: all 0.15s ease;
 }
@@ -591,14 +698,15 @@
 .btnOutlinePrimary {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  font-size: 12.5px;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
   font-weight: 600;
   color: #4f46e5;
   background: #eef2ff;
   border: 1px solid #c7d2fe;
-  border-radius: var(--radius-sm, 6px);
+  border-radius: 5px;
   cursor: pointer;
   transition: all 0.15s ease;
 }
@@ -1106,13 +1214,14 @@
 }
 
 .reportNavBtn {
-  padding: 6px 14px;
-  font-size: 12.5px;
+  height: 28px;
+  padding: 0 11px;
+  font-size: 12px;
   font-weight: 600;
   color: #64748b;
   background: transparent;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: 5px;
   cursor: pointer;
   transition: all 0.15s ease;
 }

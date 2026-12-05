@@ -4,12 +4,13 @@ import {
   DollarSign, Calendar, Clock, CalendarDays, Calculator, Plus, Landmark, 
   Search, Filter, CheckCircle2, AlertCircle, Layers, ArrowUpRight,
   MoreVertical, Edit2, Eye, ToggleLeft, ToggleRight, Sparkles,
-  Loader2, RefreshCw, ArrowLeft, ArrowRight, X, SlidersHorizontal
+  Loader2, RefreshCw, ArrowLeft, ArrowRight, X, SlidersHorizontal, ChevronDown
 } from 'lucide-react';
 import styles from './PayrollSetup.module.css';
 
 import AdminLayout from '../../components/layout/AdminLayout';
 import StatusBadge from '../../components/common/StatusBadge';
+import Dropdown from '../../components/common/Dropdown';
 import Pagination from '../../components/common/Pagination';
 import Toast from '../../components/common/Toast';
 import ConfirmModal from '../../components/common/ConfirmModal';
@@ -752,69 +753,6 @@ function PayrollSetup() {
           </div>
         ) : (
           <>
-            {/* Overview Summary Cards */}
-            <div className={styles.summaryGrid}>
-              <div className={styles.statCard}>
-                <div className={styles.statContent}>
-                  <span className={styles.statLabel}>Configured Pay Groups</span>
-                  <div className={styles.statNumbers}>
-                    <span className={styles.statValue}>{payGroups.length}</span>
-                    <span className={styles.statSub}>
-                      ({payGroups.filter(g => g.status === 'active').length} Active)
-                    </span>
-                  </div>
-                </div>
-                <div className={`${styles.iconBox} ${styles.blue}`}>
-                  <DollarSign size={20} />
-                </div>
-              </div>
-
-              <div className={styles.statCard}>
-                <div className={styles.statContent}>
-                  <span className={styles.statLabel}>Active Pay Schedules</span>
-                  <div className={styles.statNumbers}>
-                    <span className={styles.statValue}>
-                      {schedules.filter(s => s.status === 'active').length}
-                    </span>
-                    <span className={styles.statSub}>Schedules</span>
-                  </div>
-                </div>
-                <div className={`${styles.iconBox} ${styles.green}`}>
-                  <Calendar size={20} />
-                </div>
-              </div>
-
-              <div className={styles.statCard}>
-                <div className={styles.statContent}>
-                  <span className={styles.statLabel}>Configured Pay Cycles</span>
-                  <div className={styles.statNumbers}>
-                    <span className={styles.statValue}>
-                      {cycles.filter(c => c.status === 'active').length}
-                    </span>
-                    <span className={styles.statSub}>Cycles Active</span>
-                  </div>
-                </div>
-                <div className={`${styles.iconBox} ${styles.purple}`}>
-                  <Clock size={20} />
-                </div>
-              </div>
-
-              <div className={styles.statCard}>
-                <div className={styles.statContent}>
-                  <span className={styles.statLabel}>Salary Calculation</span>
-                  <div className={styles.statNumbers}>
-                    <span className={styles.statValueText}>
-                      {calculationMethods.find(m => m.isDefault)?.name || 'Calendar Days Basis'}
-                    </span>
-                    <span className={styles.statSub}>Default Basis</span>
-                  </div>
-                </div>
-                <div className={`${styles.iconBox} ${styles.orange}`}>
-                  <Calculator size={20} />
-                </div>
-              </div>
-            </div>
-
             {/* TAB 1: PAY GROUPS */}
             {activeTab === 'pay-groups' && (
               <div className={styles.tabContent}>
@@ -924,50 +862,56 @@ function PayrollSetup() {
                                 <StatusBadge status={pg.status} />
                               </td>
                               <td className={styles.textCenter}>
-                                <div className={styles.actionMenuWrapper} onClick={(e) => e.stopPropagation()}>
-                                  <button
-                                    type="button"
-                                    className={styles.actionIconBtn}
-                                    onClick={() => setActiveMenuId(activeMenuId === (pg._id || pg.id) ? null : (pg._id || pg.id))}
-                                    aria-label="Pay group actions"
-                                  >
-                                    <MoreVertical size={16} />
-                                  </button>
-
-                                  {activeMenuId === (pg._id || pg.id) && (
-                                    <div className={styles.actionDropdown}>
+                                <Dropdown
+                                  align="right"
+                                  trigger={
+                                    <button
+                                      type="button"
+                                      className={styles.optionsBtn}
+                                      aria-label="Pay group actions"
+                                    >
+                                      <span>Options</span>
+                                      <ChevronDown size={13} />
+                                    </button>
+                                  }
+                                >
+                                  <ul className={styles.actionMenu}>
+                                    <li>
                                       <button
                                         type="button"
+                                        className={styles.actionLink}
                                         onClick={() => {
                                           setSelectedGroup(pg);
                                           setIsDetailsModalOpen(true);
-                                          setActiveMenuId(null);
                                         }}
                                       >
                                         <Eye size={14} />
                                         <span>View Details</span>
                                       </button>
+                                    </li>
+                                    <li>
                                       <button
                                         type="button"
+                                        className={styles.actionLink}
                                         onClick={() => {
                                           setEditingGroup(pg);
                                           setIsGroupModalOpen(true);
-                                          setActiveMenuId(null);
                                         }}
                                       >
                                         <Edit2 size={14} />
                                         <span>Edit Pay Group</span>
                                       </button>
+                                    </li>
+                                    <li>
                                       <button
                                         type="button"
-                                        className={pg.status === 'active' ? styles.dangerItem : styles.successItem}
+                                        className={`${styles.actionLink} ${pg.status === 'active' ? styles.dangerAction : styles.successAction}`}
                                         onClick={() => {
                                           triggerStatusChange(
                                             pg,
                                             'payGroup',
                                             pg.status === 'active' ? 'inactive' : 'active'
                                           );
-                                          setActiveMenuId(null);
                                         }}
                                       >
                                         {pg.status === 'active' ? (
@@ -982,9 +926,9 @@ function PayrollSetup() {
                                           </>
                                         )}
                                       </button>
-                                    </div>
-                                  )}
-                                </div>
+                                    </li>
+                                  </ul>
+                                </Dropdown>
                               </td>
                             </tr>
                           ))}
@@ -1036,24 +980,38 @@ function PayrollSetup() {
                             <td><span className={styles.descText}>{s.description || '—'}</span></td>
                             <td><StatusBadge status={s.status} /></td>
                             <td className={styles.textCenter}>
-                              <div style={{ display: 'inline-flex', gap: '8px' }}>
-                                <button
-                                  type="button"
-                                  className={styles.editIconBtn}
-                                  title="Edit Schedule"
-                                  onClick={() => { setEditingSchedule(s); setIsScheduleModalOpen(true); }}
-                                >
-                                  <Edit2 size={15} />
-                                </button>
-                                <button
-                                  type="button"
-                                  className={styles.editIconBtn}
-                                  title={s.status === 'active' ? 'Deactivate' : 'Activate'}
-                                  onClick={() => triggerStatusChange(s, 'schedule', s.status === 'active' ? 'inactive' : 'active')}
-                                >
-                                  {s.status === 'active' ? <ToggleRight size={17} color="#ef4444" /> : <ToggleLeft size={17} color="#10b981" />}
-                                </button>
-                              </div>
+                              <Dropdown
+                                align="right"
+                                trigger={
+                                  <button type="button" className={styles.optionsBtn} aria-label="Schedule options">
+                                    <span>Options</span>
+                                    <ChevronDown size={13} />
+                                  </button>
+                                }
+                              >
+                                <ul className={styles.actionMenu}>
+                                  <li>
+                                    <button
+                                      type="button"
+                                      className={styles.actionLink}
+                                      onClick={() => { setEditingSchedule(s); setIsScheduleModalOpen(true); }}
+                                    >
+                                      <Edit2 size={14} />
+                                      <span>Edit Schedule</span>
+                                    </button>
+                                  </li>
+                                  <li>
+                                    <button
+                                      type="button"
+                                      className={`${styles.actionLink} ${s.status === 'active' ? styles.dangerAction : styles.successAction}`}
+                                      onClick={() => triggerStatusChange(s, 'schedule', s.status === 'active' ? 'inactive' : 'active')}
+                                    >
+                                      {s.status === 'active' ? <ToggleRight size={14} /> : <ToggleLeft size={14} />}
+                                      <span>{s.status === 'active' ? 'Deactivate' : 'Activate'}</span>
+                                    </button>
+                                  </li>
+                                </ul>
+                              </Dropdown>
                             </td>
                           </tr>
                         ))}
@@ -1102,24 +1060,38 @@ function PayrollSetup() {
                             <td><span className={styles.descText}>{c.description || '—'}</span></td>
                             <td><StatusBadge status={c.status} /></td>
                             <td className={styles.textCenter}>
-                              <div style={{ display: 'inline-flex', gap: '8px' }}>
-                                <button
-                                  type="button"
-                                  className={styles.editIconBtn}
-                                  title="Edit Cycle"
-                                  onClick={() => { setEditingCycle(c); setIsCycleModalOpen(true); }}
-                                >
-                                  <Edit2 size={15} />
-                                </button>
-                                <button
-                                  type="button"
-                                  className={styles.editIconBtn}
-                                  title={c.status === 'active' ? 'Deactivate' : 'Activate'}
-                                  onClick={() => triggerStatusChange(c, 'cycle', c.status === 'active' ? 'inactive' : 'active')}
-                                >
-                                  {c.status === 'active' ? <ToggleRight size={17} color="#ef4444" /> : <ToggleLeft size={17} color="#10b981" />}
-                                </button>
-                              </div>
+                              <Dropdown
+                                align="right"
+                                trigger={
+                                  <button type="button" className={styles.optionsBtn} aria-label="Cycle options">
+                                    <span>Options</span>
+                                    <ChevronDown size={13} />
+                                  </button>
+                                }
+                              >
+                                <ul className={styles.actionMenu}>
+                                  <li>
+                                    <button
+                                      type="button"
+                                      className={styles.actionLink}
+                                      onClick={() => { setEditingCycle(c); setIsCycleModalOpen(true); }}
+                                    >
+                                      <Edit2 size={14} />
+                                      <span>Edit Cycle</span>
+                                    </button>
+                                  </li>
+                                  <li>
+                                    <button
+                                      type="button"
+                                      className={`${styles.actionLink} ${c.status === 'active' ? styles.dangerAction : styles.successAction}`}
+                                      onClick={() => triggerStatusChange(c, 'cycle', c.status === 'active' ? 'inactive' : 'active')}
+                                    >
+                                      {c.status === 'active' ? <ToggleRight size={14} /> : <ToggleLeft size={14} />}
+                                      <span>{c.status === 'active' ? 'Deactivate' : 'Activate'}</span>
+                                    </button>
+                                  </li>
+                                </ul>
+                              </Dropdown>
                             </td>
                           </tr>
                         ))}
@@ -1168,24 +1140,38 @@ function PayrollSetup() {
                             <td><span className={styles.descText}>{pd.description || '—'}</span></td>
                             <td><StatusBadge status={pd.status} /></td>
                             <td className={styles.textCenter}>
-                              <div style={{ display: 'inline-flex', gap: '8px' }}>
-                                <button
-                                  type="button"
-                                  className={styles.editIconBtn}
-                                  title="Edit Pay Day"
-                                  onClick={() => { setEditingPayDay(pd); setIsPayDayModalOpen(true); }}
-                                >
-                                  <Edit2 size={15} />
-                                </button>
-                                <button
-                                  type="button"
-                                  className={styles.editIconBtn}
-                                  title={pd.status === 'active' ? 'Deactivate' : 'Activate'}
-                                  onClick={() => triggerStatusChange(pd, 'payDay', pd.status === 'active' ? 'inactive' : 'active')}
-                                >
-                                  {pd.status === 'active' ? <ToggleRight size={17} color="#ef4444" /> : <ToggleLeft size={17} color="#10b981" />}
-                                </button>
-                              </div>
+                              <Dropdown
+                                align="right"
+                                trigger={
+                                  <button type="button" className={styles.optionsBtn} aria-label="Pay day options">
+                                    <span>Options</span>
+                                    <ChevronDown size={13} />
+                                  </button>
+                                }
+                              >
+                                <ul className={styles.actionMenu}>
+                                  <li>
+                                    <button
+                                      type="button"
+                                      className={styles.actionLink}
+                                      onClick={() => { setEditingPayDay(pd); setIsPayDayModalOpen(true); }}
+                                    >
+                                      <Edit2 size={14} />
+                                      <span>Edit Pay Day</span>
+                                    </button>
+                                  </li>
+                                  <li>
+                                    <button
+                                      type="button"
+                                      className={`${styles.actionLink} ${pd.status === 'active' ? styles.dangerAction : styles.successAction}`}
+                                      onClick={() => triggerStatusChange(pd, 'payDay', pd.status === 'active' ? 'inactive' : 'active')}
+                                    >
+                                      {pd.status === 'active' ? <ToggleRight size={14} /> : <ToggleLeft size={14} />}
+                                      <span>{pd.status === 'active' ? 'Deactivate' : 'Activate'}</span>
+                                    </button>
+                                  </li>
+                                </ul>
+                              </Dropdown>
                             </td>
                           </tr>
                         ))}

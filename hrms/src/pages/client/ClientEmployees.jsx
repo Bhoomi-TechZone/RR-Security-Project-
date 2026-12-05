@@ -14,13 +14,15 @@ import {
   UserX,
   CalendarOff,
   RefreshCw,
-  AlertCircle
+  AlertCircle,
+  ChevronDown
 } from 'lucide-react';
 import styles from './ClientEmployees.module.css';
 import { useClientAuth } from '../../context/ClientAuthContext';
 import clientPortalService from '../../services/clientPortalService';
 import Avatar from '../../components/common/Avatar';
 import StatusBadge from '../../components/common/StatusBadge';
+import Dropdown from '../../components/common/Dropdown';
 import Toast from '../../components/common/Toast';
 
 function ClientEmployees() {
@@ -305,7 +307,7 @@ function ClientEmployees() {
                 <th>Site / Location</th>
                 <th>Shift</th>
                 <th>Status</th>
-                <th className={styles.alignRight}>Action</th>
+                <th style={{ textAlign: 'center' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -350,16 +352,33 @@ function ClientEmployees() {
                     <td>
                       <StatusBadge status={emp.status} />
                     </td>
-                    <td className={styles.alignRight}>
-                      <button
-                        type="button"
-                        className={styles.viewBtn}
-                        onClick={() => setSelectedEmployee(emp)}
-                        title="View Full Profile"
+                    <td style={{ textAlign: 'center' }}>
+                      <Dropdown
+                        align="right"
+                        trigger={
+                          <button
+                            type="button"
+                            className={styles.optionsBtn}
+                            aria-label="Employee options"
+                          >
+                            <span>Options</span>
+                            <ChevronDown size={13} />
+                          </button>
+                        }
                       >
-                        <Eye size={14} />
-                        <span>View</span>
-                      </button>
+                        <ul className={styles.actionMenu}>
+                          <li>
+                            <button
+                              type="button"
+                              className={styles.actionLink}
+                              onClick={() => setSelectedEmployee(emp)}
+                            >
+                              <Eye size={14} />
+                              <span>View Profile</span>
+                            </button>
+                          </li>
+                        </ul>
+                      </Dropdown>
                     </td>
                   </tr>
                 ))

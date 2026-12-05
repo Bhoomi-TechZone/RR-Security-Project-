@@ -1,5 +1,5 @@
 import React from 'react';
-import { Eye, Edit2, MoreVertical } from 'lucide-react';
+import { Eye, Edit2, ChevronDown } from 'lucide-react';
 import StatusBadge from '../common/StatusBadge';
 import EmptyState from '../common/EmptyState';
 import Dropdown from '../common/Dropdown';
@@ -113,7 +113,8 @@ function LocationTable({ locations = [], loading = false, onAction, onResetSearc
                     align="right"
                     trigger={
                       <button className={styles.actionBtn} aria-label="More actions">
-                        <MoreVertical size={16} />
+                        <span>Options</span>
+                        <ChevronDown size={13} />
                       </button>
                     }
                   >

@@ -119,7 +119,7 @@ export default function ArrearsTable({
                           title="View Arrear Breakdown"
                           onClick={() => onView && onView(arr)}
                         >
-                          <Eye size={14} />
+                          <Eye size={13} />
                         </button>
 
                         {/* Recalculate */}
@@ -130,7 +130,7 @@ export default function ArrearsTable({
                             title="Recalculate Days & Arrear"
                             onClick={() => onRecalculate(arr)}
                           >
-                            <RefreshCw size={14} />
+                            <RefreshCw size={13} />
                           </button>
                         )}
 
@@ -143,7 +143,7 @@ export default function ArrearsTable({
                             title="Include in Payroll Batch"
                             onClick={() => onIncludeInPayroll(arr)}
                           >
-                            <Plus size={14} />
+                            <Plus size={13} />
                           </button>
                         )}
 

@@ -8,12 +8,14 @@ import {
   HandCoins,
   PlusCircle,
   Save,
-  XCircle
+  XCircle,
+  ChevronDown
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { useCompany } from '../../context/CompanyContext';
 import authService from '../../services/authService';
 import { advanceLoanService } from '../../services/advanceLoanService';
+import Dropdown from '../../components/common/Dropdown';
 import Toast from '../../components/common/Toast';
 import RequestBackButton from '../../components/common/RequestBackButton';
 import styles from './MyAdvancesLoans.module.css';
@@ -457,7 +459,7 @@ export default function MyAdvancesLoans() {
                     <th>INTEREST METHOD</th>
                     <th>INSTALLMENTS</th>
                     <th>STATUS</th>
-                    <th>ACTIONS</th>
+                    <th style={{ textAlign: 'center' }}>ACTIONS</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -490,18 +492,33 @@ export default function MyAdvancesLoans() {
                         </td>
                         <td>{loan.installmentsCount} Months</td>
                         <td>{renderStatusBadge(loan.status)}</td>
-                        <td>
-                          <div className={styles.circleActions}>
-                            <button
-                              type="button"
-                              className={styles.viewCircleBtn}
-                              onClick={() => handleOpenView(loan)}
-                              title="View Loan Schedule"
-                              aria-label="View Loan Schedule"
-                            >
-                              <Eye size={13} />
-                            </button>
-                          </div>
+                        <td style={{ textAlign: 'center' }}>
+                          <Dropdown
+                            align="right"
+                            trigger={
+                              <button
+                                type="button"
+                                className={styles.optionsBtn}
+                                aria-label="Loan options"
+                              >
+                                <span>Options</span>
+                                <ChevronDown size={13} />
+                              </button>
+                            }
+                          >
+                            <ul className={styles.actionMenu}>
+                              <li>
+                                <button
+                                  type="button"
+                                  className={styles.actionLink}
+                                  onClick={() => handleOpenView(loan)}
+                                >
+                                  <Eye size={14} />
+                                  <span>View Schedule</span>
+                                </button>
+                              </li>
+                            </ul>
+                          </Dropdown>
                         </td>
                       </tr>
                     ))

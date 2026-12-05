@@ -777,7 +777,7 @@ export default function PayrollManagement() {
                 className={styles.addPeriodBtn}
                 onClick={() => setAddPeriodTrigger((c) => c + 1)}
               >
-                <PlusCircle size={16} />
+                <PlusCircle size={13} />
                 <span>Add Period</span>
               </button>
             )}
@@ -788,7 +788,7 @@ export default function PayrollManagement() {
                 className={styles.addPeriodBtn}
                 onClick={() => setHoldSalaryTrigger((c) => c + 1)}
               >
-                <PlusCircle size={16} />
+                <PlusCircle size={13} />
                 <span>Add New</span>
               </button>
             )}
@@ -796,13 +796,13 @@ export default function PayrollManagement() {
             {activeTab === 'run-payroll' && (
               <button
                 type="button"
-                className={styles.secondaryBtn}
+                className={styles.refreshBtn}
                 onClick={fetchAllPayrollData}
                 disabled={isLoading}
                 title="Refresh Data"
+                aria-label="Refresh Data"
               >
-                <RefreshCw size={16} className={isLoading ? styles.spinning : ''} />
-                <span>Refresh</span>
+                <RefreshCw size={13} className={isLoading ? styles.spinning : ''} />
               </button>
             )}
 
@@ -813,18 +813,18 @@ export default function PayrollManagement() {
                   className={styles.backMastersBtn}
                   onClick={() => navigate(isUserPanel ? '/user/company-setup?category=all-masters-setup' : '/admin/company-setup?category=all-masters-setup')}
                 >
-                  <ArrowLeft size={15} color="#fff" />
+                  <ArrowLeft size={13} color="#fff" />
                   <span>{isUserPanel ? 'Back to Masters' : 'Back to All Masters Setup'}</span>
                 </button>
                 <button
                   type="button"
-                  className={styles.secondaryBtn}
+                  className={styles.refreshBtn}
                   onClick={fetchAllPayrollData}
                   disabled={isLoading}
                   title="Refresh Salary Structures"
+                  aria-label="Refresh Salary Structures"
                 >
-                  <RefreshCw size={16} className={isLoading ? styles.spinning : ''} />
-                  <span>Refresh</span>
+                  <RefreshCw size={13} className={isLoading ? styles.spinning : ''} />
                 </button>
               </>
             )}
@@ -833,13 +833,13 @@ export default function PayrollManagement() {
               <>
                 <button
                   type="button"
-                  className={styles.secondaryBtn}
+                  className={styles.refreshBtn}
                   onClick={fetchAllPayrollData}
                   disabled={isLoading}
                   title="Refresh Rate Revisions"
+                  aria-label="Refresh Rate Revisions"
                 >
-                  <RefreshCw size={16} className={isLoading ? styles.spinning : ''} />
-                  <span>Refresh</span>
+                  <RefreshCw size={13} className={isLoading ? styles.spinning : ''} />
                 </button>
                 {canAdd('payroll') && (
                   <button
@@ -850,7 +850,7 @@ export default function PayrollManagement() {
                       setIsRevisionFormOpen(true);
                     }}
                   >
-                    <Plus size={16} />
+                    <Plus size={13} />
                     <span>New Rate Revision</span>
                   </button>
                 )}
@@ -860,13 +860,13 @@ export default function PayrollManagement() {
             {activeTab === 'arrears' && (
               <button
                 type="button"
-                className={styles.secondaryBtn}
+                className={styles.refreshBtn}
                 onClick={fetchAllPayrollData}
                 disabled={isLoading}
                 title="Refresh Arrears"
+                aria-label="Refresh Arrears"
               >
-                <RefreshCw size={16} className={isLoading ? styles.spinning : ''} />
-                <span>Refresh</span>
+                <RefreshCw size={13} className={isLoading ? styles.spinning : ''} />
               </button>
             )}
 
@@ -921,7 +921,7 @@ export default function PayrollManagement() {
                 disabled={isLoading}
                 title="Refresh Reports"
               >
-                <RefreshCw size={16} className={isLoading ? styles.spinning : ''} />
+                <RefreshCw size={13} className={isLoading ? styles.spinning : ''} />
                 <span>Refresh</span>
               </button>
             )}

@@ -128,17 +128,11 @@ const USER_NAV_GROUPS = [
           { path: '/user/correction-requests', name: 'Correction Requests' },
         ]
       },
-      { 
-        path: '/user/shifts', 
-        name: 'Shift Management', 
-        icon: CalendarDays, 
-        moduleKey: 'shifts',
-        hasDropdown: true,
-        subItems: [
-          { path: '/user/shifts', name: 'Shift Roster' },
-          { path: '/user/shifts?tab=patterns', name: 'Shift Patterns' },
-          { path: '/user/shifts?tab=calendar', name: 'Calendar View' },
-        ]
+      {
+        path: '/user/shifts',
+        name: 'Shift Management',
+        icon: CalendarDays,
+        moduleKey: 'shifts'
       }
     ]
   },
@@ -216,14 +210,7 @@ const USER_NAV_GROUPS = [
         path: '/user/overtime', 
         name: 'Overtime', 
         icon: Timer, 
-        moduleKey: 'overtime',
-        hasDropdown: true,
-        subItems: [
-          { path: '/user/overtime', name: 'All Overtime' },
-          { path: '/user/overtime?tab=requests', name: 'Pending Approvals' },
-          { path: '/user/overtime?tab=history', name: 'Overtime History' },
-          { path: '/user/overtime?tab=analytics', name: 'Client & Dept Analytics' },
-        ]
+        moduleKey: 'overtime'
       },
       {
         path: '/user/income-tax',

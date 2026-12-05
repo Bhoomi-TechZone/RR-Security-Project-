@@ -110,7 +110,7 @@ export default function RateRevisionTable({
                           title="View Revision Details"
                           onClick={() => onView && onView(rev)}
                         >
-                          <Eye size={14} />
+                          <Eye size={13} />
                         </button>
 
                         {/* Edit Button (Draft / Pending) */}
@@ -121,7 +121,7 @@ export default function RateRevisionTable({
                             title="Edit Revision"
                             onClick={() => onEdit(rev)}
                           >
-                            <Edit2 size={14} />
+                            <Edit2 size={13} />
                           </button>
                         )}
 
@@ -134,7 +134,7 @@ export default function RateRevisionTable({
                             title="Approve Rate Revision"
                             onClick={() => onApprove(rev)}
                           >
-                            <Check size={14} />
+                            <Check size={13} />
                           </button>
                         )}
 
@@ -147,7 +147,7 @@ export default function RateRevisionTable({
                             title="Reject Rate Revision"
                             onClick={() => onReject(rev)}
                           >
-                            <X size={14} />
+                            <X size={13} />
                           </button>
                         )}
                       </div>
