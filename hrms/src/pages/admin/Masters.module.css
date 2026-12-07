@@ -157,6 +157,7 @@
     flex-direction: column;
     align-items: stretch;
   }
+
   .container {
     padding: 0;
   }
@@ -315,9 +316,11 @@
   .mastersExplorerLayout {
     grid-template-columns: 1fr;
   }
+
   .explorerSidebar {
     position: static;
   }
+
   .explorerCardsGrid {
     grid-template-columns: 1fr;
   }
@@ -485,3 +488,508 @@
   color: #2563eb;
 }
 
+.leavePolicyInfoBox {
+  margin-top: 16px;
+  padding: 14px 18px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+}
+
+.leavePolicyInfoTitle {
+  margin: 0 0 8px 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.leavePolicyInfoList {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 0px;
+  font-size: 12.5px;
+  color: #334155;
+  line-height: 1.5;
+}
+
+.leaveRedBtn,
+.leaveLogsBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 5px;
+  border: none;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease;
+}
+
+.leaveRedBtn {
+  background: #c0392b;
+}
+
+.leaveRedBtn:hover {
+  background: #a93226;
+}
+
+.leaveLogsBtn {
+  background: #64748b;
+}
+
+.leaveLogsBtn:hover {
+  background: #475569;
+}
+
+/* Recalculate Leaves Modal */
+.recalcOverlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 16px;
+}
+
+.recalcModal {
+  background: #ffffff;
+  border-radius: 10px;
+  width: 100%;
+  max-width: 520px;
+  box-shadow: 0 20px 45px rgba(15, 23, 42, 0.22);
+  overflow: visible;
+}
+
+.recalcHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 22px 10px;
+}
+
+.recalcTitle {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.recalcCloseIcon {
+  background: transparent;
+  border: none;
+  color: #64748b;
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.recalcCloseIcon:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.recalcBody {
+  padding: 8px 22px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.recalcIntroHeading {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #0f172a;
+  margin-bottom: 4px;
+}
+
+.recalcIntroText {
+  margin: 0;
+  font-size: 13px;
+  color: #334155;
+  line-height: 1.45;
+}
+
+.recalcRow {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  align-items: center;
+  gap: 12px;
+}
+
+.recalcLabel {
+  font-size: 13px;
+  font-weight: 500;
+  color: #1e293b;
+}
+
+.recalcPeriodControl {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  overflow: hidden;
+  width: fit-content;
+  background: #ffffff;
+}
+
+.recalcStepBtn {
+  width: 36px;
+  height: 36px;
+  border: none;
+  background: #64748b;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.recalcStepBtn:hover {
+  background: #475569;
+}
+
+.recalcPeriodValue {
+  min-width: 140px;
+  text-align: center;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #0f172a;
+  padding: 0 12px;
+}
+
+.recalcInput {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 13px;
+  color: #0f172a;
+  background: #ffffff;
+}
+
+.recalcReadyRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #1e293b;
+  margin-top: 2px;
+}
+
+.recalcFooter {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 14px;
+  padding: 14px 22px;
+  border-top: 1px solid #e2e8f0;
+  background: #ffffff;
+}
+
+.recalcCloseTextBtn {
+  background: transparent;
+  border: none;
+  color: #c0392b;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 7px 12px;
+  border-radius: 6px;
+}
+
+.recalcCloseTextBtn:hover {
+  background: #fef2f2;
+}
+
+.recalcRunBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 16px;
+  border-radius: 6px;
+  border: none;
+  background: #c0392b;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.recalcRunBtn:hover:not(:disabled) {
+  background: #a93226;
+}
+
+.recalcEmployeeWrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.recalcInputBoxWrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.recalcInputClearBtn {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: transparent;
+  border: none;
+  color: #64748b;
+  cursor: pointer;
+  padding: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+}
+
+.recalcInputClearBtn:hover {
+  color: #0f172a;
+  background: #f1f5f9;
+}
+
+.recalcEmpDropdown {
+  position: absolute;
+  top: 40px;
+  left: 0;
+  right: 0;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  box-shadow: 0 10px 25px rgba(15, 23, 42, 0.14);
+  max-height: 190px;
+  overflow-y: auto;
+  z-index: 30;
+  padding: 4px;
+}
+
+.recalcEmpOption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  background: transparent;
+  border-radius: 5px;
+  text-align: left;
+  cursor: pointer;
+  font-size: 13px;
+  color: #0f172a;
+}
+
+.recalcEmpOption:hover {
+  background: #f1f5f9;
+}
+
+.recalcEmpName {
+  font-weight: 500;
+}
+
+.recalcEmpCode {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #475569;
+  background: #f1f5f9;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.recalcEmpEmpty {
+  padding: 10px 12px;
+  font-size: 12.5px;
+  color: #64748b;
+  text-align: center;
+}
+
+.recalcSelectedChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.recalcEmpChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1d4ed8;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.recalcChipRemove {
+  display: inline-flex;
+  align-items: center;
+  background: transparent;
+  border: none;
+  color: #1d4ed8;
+  cursor: pointer;
+  padding: 0;
+}
+
+/* Recalculation Logs Modal */
+.recalcLogsModal {
+  background: #ffffff;
+  border-radius: 10px;
+  width: 100%;
+  max-width: 720px;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 20px 45px rgba(15, 23, 42, 0.22);
+  overflow: hidden;
+}
+
+.recalcLogsBody {
+  padding: 10px 22px 18px;
+  overflow-y: auto;
+}
+
+.recalcLogsTableWrap {
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+
+.recalcLogsTable {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 13px;
+}
+
+.recalcLogsTable th {
+  background: #f8fafc;
+  color: #334155;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 10px 14px;
+  border-bottom: 1px solid #e2e8f0;
+  border-right: 1px solid #e2e8f0;
+}
+
+.recalcLogsTable th:last-child {
+  border-right: none;
+}
+
+.recalcLogsTable td {
+  padding: 12px 14px;
+  border-bottom: 1px solid #e2e8f0;
+  border-right: 1px solid #e2e8f0;
+  vertical-align: middle;
+  color: #0f172a;
+}
+
+.recalcLogsTable td:last-child {
+  border-right: none;
+}
+
+.recalcLogsTable tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.recalcLogPeriod {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #0f172a;
+  margin-bottom: 3px;
+}
+
+.recalcLogDesc {
+  font-size: 12.5px;
+  color: #334155;
+  line-height: 1.45;
+}
+
+.recalcLogStatusRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #0f172a;
+}
+
+.recalcLogTook {
+  font-size: 12.5px;
+  color: #334155;
+  margin-top: 4px;
+}
+
+.recalcLogDownloadBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 5px;
+  border: none;
+  background: #64748b;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.recalcLogDownloadBtn:hover {
+  background: #475569;
+}
+
+@media (max-width: 640px) {
+  .recalcRow {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  .recalcPeriodValue {
+    min-width: 110px;
+  }
+
+  .recalcHeader,
+  .recalcBody,
+  .recalcLogsBody,
+  .recalcFooter {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .recalcLogsTable th,
+  .recalcLogsTable td {
+    padding: 10px;
+    white-space: nowrap;
+  }
+
+  .recalcLogDesc {
+    white-space: normal;
+    min-width: 200px;
+  }
+}

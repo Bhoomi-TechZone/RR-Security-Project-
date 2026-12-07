@@ -1,8 +1,22 @@
 import React from 'react';
+import { GripVertical, CheckCircle2, XCircle, Edit2, FileText, Trash2 } from 'lucide-react';
 import StatusBadge from '../common/StatusBadge';
 import MasterActionMenu from './MasterActionMenu';
 import EmptyState from '../common/EmptyState';
 import styles from './MasterTable.module.css';
+
+const getLeaveDefaultColor = (code) => {
+  const map = {
+    CO: '#f59e0b',
+    CL: '#d9a74a',
+    EL: '#2dd4bf',
+    SL: '#facc15',
+    UL: '#f43f5e',
+    LWP: '#f43f5e',
+    ML: '#a855f7',
+  };
+  return map[(code || '').toUpperCase()] || '#3b82f6';
+};
 
 /**
  * MasterTable Component
@@ -100,7 +114,10 @@ function MasterTable({
   }
 
   return (
-    <div className={styles.container}>
+    <div
+      className={styles.container}
+      style={activeTab === 'leave-types' ? { borderTop: '1px solid var(--border, #e2e8f0)', borderRadius: '8px', overflow: 'hidden' } : undefined}
+    >
       <div className={styles.tableWrapper}>
         <table className={styles.table}>
           <thead>
@@ -110,7 +127,6 @@ function MasterTable({
                 <>
                   <th>Bank Name</th>
                   <th>Short Code</th>
-                  <th>Branches</th>
                 </>
               )}
 
@@ -186,12 +202,12 @@ function MasterTable({
 
               {activeTab === 'leave-types' && (
                 <>
-                  <th>Leave Type</th>
-                  <th>Code</th>
-                  <th>Type</th>
-                  <th>Annual Quota</th>
-                  <th>Carry Forward</th>
-                  <th>Encashment</th>
+                  <th>Leave Name</th>
+                  <th>Alias</th>
+                  <th style={{ textAlign: 'center' }}>Color</th>
+                  <th style={{ textAlign: 'center' }}>Paid Leave</th>
+                  <th style={{ textAlign: 'center' }}>Track Balance</th>
+                  <th style={{ textAlign: 'center' }}>Probation</th>
                 </>
               )}
 
@@ -221,19 +237,21 @@ function MasterTable({
                 </>
               )}
 
-              <th>Status</th>
+              {activeTab !== 'leave-types' && <th>Status</th>}
               <th className={styles.textCenter}>Actions</th>
             </tr>
           </thead>
           <tbody>
             {items.map((item, idx) => (
-              <tr key={item.id || idx}>
+              <tr
+                key={item.id || idx}
+                className={activeTab === 'leave-types' && item.status === 'inactive' ? styles.inactiveRow : undefined}
+              >
                 {/* 1. BANKS */}
                 {activeTab === 'banks' && (
                   <>
                     <td><span className={styles.primaryText}>{item.name}</span></td>
                     <td><span className={styles.codeBadge}>{item.code}</span></td>
-                    <td><span className={styles.countText}>{item.branches ?? (item.branchList?.length || 0)} Branches</span></td>
                   </>
                 )}
 
@@ -341,16 +359,39 @@ function MasterTable({
                 {/* 9. LEAVE TYPES */}
                 {activeTab === 'leave-types' && (
                   <>
-                    <td><span className={styles.primaryText}>{item.name}</span></td>
-                    <td><span className={styles.codeBadge}>{item.code}</span></td>
                     <td>
-                      <span className={`${styles.typeBadge} ${item.paidType === 'paid' ? styles.typePaid : styles.typeUnpaid}`}>
-                        {item.paidType === 'paid' ? 'Paid' : 'Unpaid'}
+                      <div className={styles.leaveNameCell}>
+                        <GripVertical size={15} className={styles.dragHandle} />
+                        <span className={styles.primaryText}>{item.name}</span>
+                      </div>
+                    </td>
+                    <td><span className={styles.aliasText}>{item.code || '—'}</span></td>
+                    <td style={{ textAlign: 'center' }}>
+                      <span
+                        className={styles.colorDot}
+                        style={{ backgroundColor: item.color || getLeaveDefaultColor(item.code) }}
+                        title={item.color || getLeaveDefaultColor(item.code)}
+                      />
+                    </td>
+                    <td style={{ textAlign: 'center' }}>
+                      {item.paidType !== 'unpaid' ? (
+                        <CheckCircle2 size={18} color="#10b981" style={{ verticalAlign: 'middle' }} />
+                      ) : (
+                        <XCircle size={18} color="#f43f5e" style={{ verticalAlign: 'middle' }} />
+                      )}
+                    </td>
+                    <td style={{ textAlign: 'center' }}>
+                      {(item.trackBalance !== undefined ? item.trackBalance : item.paidType !== 'unpaid') ? (
+                        <CheckCircle2 size={18} color="#10b981" style={{ verticalAlign: 'middle' }} />
+                      ) : (
+                        <XCircle size={18} color="#f43f5e" style={{ verticalAlign: 'middle' }} />
+                      )}
+                    </td>
+                    <td style={{ textAlign: 'center' }}>
+                      <span className={item.probation === 'disallow' ? styles.probationDisallow : styles.probationAllow}>
+                        {item.probation === 'disallow' ? 'Disallow' : 'Allow'}
                       </span>
                     </td>
-                    <td><span className={styles.countText}>{item.annualQuota || 0} Days/yr</span></td>
-                    <td><span className={styles.flagText}>{item.carryForward ? '✓ Yes' : '✕ No'}</span></td>
-                    <td><span className={styles.flagText}>{item.encashment ? '✓ Yes' : '✕ No'}</span></td>
                   </>
                 )}
 
@@ -413,15 +454,52 @@ function MasterTable({
                 )}
 
                 {/* STATUS & ACTIONS */}
-                <td>
-                  <StatusBadge status={item.status} />
-                </td>
+                {activeTab !== 'leave-types' && (
+                  <td>
+                    <StatusBadge status={item.status} />
+                  </td>
+                )}
                 <td className={styles.textCenter}>
-                  <MasterActionMenu
-                    item={item}
-                    activeTab={activeTab}
-                    onAction={(actionType) => onAction(actionType, item)}
-                  />
+                  {activeTab === 'leave-types' ? (
+                    <div className={styles.leaveActionPills}>
+                      <button
+                        type="button"
+                        className={styles.leaveEditPill}
+                        onClick={() => onAction('edit', item)}
+                      >
+                        <Edit2 size={12} />
+                        <span>Edit</span>
+                      </button>
+                      {(() => {
+                        const isTrackBalance = item.trackBalance !== undefined ? item.trackBalance : item.paidType !== 'unpaid';
+                        return (
+                          <button
+                            type="button"
+                            className={`${styles.leavePolicyPill} ${!isTrackBalance ? styles.leavePolicyDisabled : ''}`}
+                            disabled={!isTrackBalance}
+                            onClick={() => onAction('view', item)}
+                          >
+                            <FileText size={12} />
+                            <span>Policy</span>
+                          </button>
+                        );
+                      })()}
+                      <button
+                        type="button"
+                        className={styles.leaveDeletePill}
+                        onClick={() => onAction('delete', item)}
+                      >
+                        <Trash2 size={12} />
+                        <span>Delete</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <MasterActionMenu
+                      item={item}
+                      activeTab={activeTab}
+                      onAction={(actionType) => onAction(actionType, item)}
+                    />
+                  )}
                 </td>
               </tr>
             ))}

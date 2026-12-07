@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Save, Loader2 } from 'lucide-react';
+import { X, Save, Loader2, Info } from 'lucide-react';
 import { MANPOWER_SERVICE_OPTIONS } from '../../data/masters/clientData';
 import styles from './MasterFormModal.module.css';
 
@@ -48,7 +48,15 @@ function MasterFormModal({
           excludeHolidays: Boolean(editingItem.excludeHolidays),
           excludeWeekoffs: Boolean(editingItem.excludeWeekoffs),
           excludeFromCtc: Boolean(editingItem.excludeFromCtc),
-          paybackOnExit: Boolean(editingItem.paybackOnExit)
+          paybackOnExit: Boolean(editingItem.paybackOnExit),
+          ...(activeTab === 'leave-types' ? {
+            trackBalance: editingItem.trackBalance !== undefined
+              ? Boolean(editingItem.trackBalance)
+              : editingItem.paidType !== 'unpaid',
+            probation: editingItem.probation || 'allow',
+            allowLeaveRequests: editingItem.allowLeaveRequests !== false,
+            allowFutureRequests: Boolean(editingItem.allowFutureRequests),
+          } : {})
         });
       } else {
         // Defaults for Add per activeTab
@@ -78,6 +86,14 @@ function MasterFormModal({
           defaultState.gracePeriod = 15;
         } else if (activeTab === 'leave-types') {
           defaultState.paidType = 'paid';
+          defaultState.trackBalance = true;
+          defaultState.probation = 'allow';
+          defaultState.color = '#3b82f6';
+          defaultState.allowLeaveRequests = true;
+          defaultState.allowFutureRequests = false;
+          defaultState.advanceLeaves = 0;
+          defaultState.pastDaysAllowed = 0;
+          defaultState.monthlyLimit = 0;
           defaultState.annualQuota = 12;
           defaultState.carryForward = false;
           defaultState.encashment = false;
@@ -285,7 +301,7 @@ function MasterFormModal({
         <form onSubmit={handleSubmit} className={styles.form}>
           {/* 1. BANKS */}
           {activeTab === 'banks' && (
-            <>
+            <div className={styles.row}>
               <div className={styles.field}>
                 <label className={styles.label}>Bank Name <span className={styles.required}>*</span></label>
                 <input
@@ -301,125 +317,21 @@ function MasterFormModal({
                 {errors.name && <span className={styles.errorText}>{errors.name}</span>}
               </div>
 
-              <div className={styles.row}>
-                <div className={styles.field}>
-                  <label className={styles.label}>Short Code <span className={styles.required}>*</span></label>
-                  <input
-                    type="text"
-                    className={`${styles.input} ${errors.code ? styles.inputError : ''}`}
-                    placeholder="e.g. SBI, HDFC"
-                    value={formData.code || ''}
-                    onChange={(e) => {
-                      setFormData({ ...formData, code: e.target.value.toUpperCase() });
-                      if (errors.code) setErrors({ ...errors, code: null });
-                    }}
-                  />
-                  {errors.code && <span className={styles.errorText}>{errors.code}</span>}
-                </div>
-
-                <div className={styles.field}>
-                  <label className={styles.label}>Total Branches Count</label>
-                  <input
-                    type="number"
-                    className={styles.input}
-                    readOnly
-                    tabIndex={-1}
-                    style={{
-                      background: 'var(--surface, #f8fafc)',
-                      color: 'var(--text-secondary, #64748b)',
-                      cursor: 'not-allowed',
-                      fontWeight: 600
-                    }}
-                    value={Array.isArray(formData.branchList) ? formData.branchList.length : (formData.branches || 0)}
-                  />
-                </div>
-              </div>
-
-              {/* Multiple Branches Field */}
               <div className={styles.field}>
-                <label className={styles.label}>
-                  Branch Names (Add multiple branches)
-                </label>
-                <div style={{ display: 'flex', gap: '8px', marginBottom: '8px' }}>
-                  <input
-                    type="text"
-                    className={styles.input}
-                    placeholder="e.g. Connaught Place, Cyber City, MG Road"
-                    value={branchInput}
-                    onChange={(e) => setBranchInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleAddBranch();
-                      }
-                    }}
-                  />
-                  <button
-                    type="button"
-                    className={styles.addMemberBtn || styles.cancelBtn}
-                    style={{
-                      whiteSpace: 'nowrap',
-                      padding: '0 16px',
-                      height: '42px',
-                      background: 'var(--primary, #2563eb)',
-                      color: '#ffffff',
-                      border: 'none',
-                      borderRadius: '6px',
-                      fontWeight: 500,
-                      cursor: 'pointer'
-                    }}
-                    onClick={handleAddBranch}
-                  >
-                    + Add Branch
-                  </button>
-                </div>
-
-                {/* Branches Chips */}
-                {Array.isArray(formData.branchList) && formData.branchList.length > 0 ? (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '6px' }}>
-                    {formData.branchList.map((branch, idx) => (
-                      <span
-                        key={idx}
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '6px',
-                          padding: '4px 10px',
-                          background: 'rgba(59, 130, 246, 0.1)',
-                          color: '#2563eb',
-                          borderRadius: '16px',
-                          fontSize: '12.5px',
-                          fontWeight: 500,
-                          border: '1px solid rgba(59, 130, 246, 0.25)'
-                        }}
-                      >
-                        {branch}
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveBranch(idx)}
-                          style={{
-                            border: 'none',
-                            background: 'transparent',
-                            color: '#ef4444',
-                            cursor: 'pointer',
-                            padding: 0,
-                            display: 'flex',
-                            alignItems: 'center'
-                          }}
-                          title="Remove branch"
-                        >
-                          <X size={13} />
-                        </button>
-                      </span>
-                    ))}
-                  </div>
-                ) : (
-                  <span style={{ fontSize: '12px', color: '#94a3b8' }}>
-                    No branch names added yet. Type a branch name and click "+ Add Branch" or press Enter.
-                  </span>
-                )}
+                <label className={styles.label}>Short Code <span className={styles.required}>*</span></label>
+                <input
+                  type="text"
+                  className={`${styles.input} ${errors.code ? styles.inputError : ''}`}
+                  placeholder="e.g. SBI, HDFC"
+                  value={formData.code || ''}
+                  onChange={(e) => {
+                    setFormData({ ...formData, code: e.target.value.toUpperCase() });
+                    if (errors.code) setErrors({ ...errors, code: null });
+                  }}
+                />
+                {errors.code && <span className={styles.errorText}>{errors.code}</span>}
               </div>
-            </>
+            </div>
           )}
 
           {/* JOB CATEGORIES */}
@@ -981,10 +893,12 @@ function MasterFormModal({
 
           {/* 9. LEAVE TYPES */}
           {activeTab === 'leave-types' && (
-            <>
-              <div className={styles.row}>
-                <div className={styles.field}>
-                  <label className={styles.label}>Leave Type Name <span className={styles.required}>*</span></label>
+            <div className={styles.leaveFormWrap}>
+              <div className={styles.leaveHRow}>
+                <label className={styles.leaveHLabel}>
+                  Leave Name <span className={styles.required}>*</span>
+                </label>
+                <div className={styles.leaveHControl}>
                   <input
                     type="text"
                     className={`${styles.input} ${errors.name ? styles.inputError : ''}`}
@@ -997,9 +911,13 @@ function MasterFormModal({
                   />
                   {errors.name && <span className={styles.errorText}>{errors.name}</span>}
                 </div>
+              </div>
 
-                <div className={styles.field}>
-                  <label className={styles.label}>Leave Code <span className={styles.required}>*</span></label>
+              <div className={styles.leaveHRow}>
+                <label className={styles.leaveHLabel}>
+                  Short Name <span className={styles.required}>*</span>
+                </label>
+                <div className={styles.leaveHControl}>
                   <input
                     type="text"
                     className={`${styles.input} ${errors.code ? styles.inputError : ''}`}
@@ -1014,79 +932,169 @@ function MasterFormModal({
                 </div>
               </div>
 
-              <div className={styles.rowThree}>
-                <div className={styles.field}>
-                  <label className={styles.label}>Paid / Unpaid <span className={styles.required}>*</span></label>
-                  <select
-                    className={styles.select}
-                    value={formData.paidType || 'paid'}
-                    onChange={(e) => setFormData({ ...formData, paidType: e.target.value })}
-                  >
-                    <option value="paid">Paid Leave</option>
-                    <option value="unpaid">Unpaid (LWP)</option>
-                  </select>
-                </div>
-
-                <div className={styles.field}>
-                  <label className={styles.label}>Annual Quota (Days)</label>
+              <div className={styles.leaveHRow}>
+                <label className={styles.leaveHLabel}>
+                  Color <span className={styles.required}>*</span>
+                </label>
+                <div className={styles.leaveHControl} style={{ flexDirection: 'row', alignItems: 'center', gap: '12px' }}>
                   <input
-                    type="number"
-                    min="0"
+                    type="color"
                     className={styles.input}
-                    value={formData.annualQuota ?? 12}
-                    onChange={(e) => setFormData({ ...formData, annualQuota: parseInt(e.target.value, 10) || 0 })}
+                    style={{ width: '180px', height: '38px', padding: '4px', cursor: 'pointer' }}
+                    value={formData.color || '#3b82f6'}
+                    onChange={(e) => setFormData({ ...formData, color: e.target.value })}
                   />
-                </div>
-
-                <div className={styles.field}>
-                  <label className={styles.label}>Max Accumulation</label>
-                  <input
-                    type="number"
-                    min="0"
-                    className={styles.input}
-                    value={formData.maxAccumulation ?? 12}
-                    onChange={(e) => setFormData({ ...formData, maxAccumulation: parseInt(e.target.value, 10) || 0 })}
+                  <span
+                    className={styles.leaveColorPreview}
+                    style={{ backgroundColor: formData.color || '#3b82f6' }}
+                    title={formData.color || '#3b82f6'}
                   />
                 </div>
               </div>
 
-              <div className={styles.row}>
-                <div className={styles.field}>
-                  <label className={styles.label}>Carry Forward to Next Year</label>
+              <div className={styles.leaveHRow}>
+                <label className={styles.leaveHLabel}>
+                  Probation Rule <span className={styles.required}>*</span>
+                  <span className={styles.leaveTooltipWrap} data-tooltip="Control whether employees on probation can avail this leave">
+                    <Info size={14} className={styles.leaveInfoIcon} />
+                  </span>
+                </label>
+                <div className={styles.leaveHControl}>
                   <select
                     className={styles.select}
-                    value={formData.carryForward ? 'true' : 'false'}
-                    onChange={(e) => setFormData({ ...formData, carryForward: e.target.value === 'true' })}
+                    style={{ width: '160px' }}
+                    value={formData.probation || 'allow'}
+                    onChange={(e) => setFormData({ ...formData, probation: e.target.value })}
                   >
-                    <option value="false">No (Lapses at year-end)</option>
-                    <option value="true">Yes (Carry forward)</option>
-                  </select>
-                </div>
-
-                <div className={styles.field}>
-                  <label className={styles.label}>Encashment Allowed</label>
-                  <select
-                    className={styles.select}
-                    value={formData.encashment ? 'true' : 'false'}
-                    onChange={(e) => setFormData({ ...formData, encashment: e.target.value === 'true' })}
-                  >
-                    <option value="false">No Encashment</option>
-                    <option value="true">Yes Encashable</option>
+                    <option value="allow">Allow</option>
+                    <option value="disallow">Disallow</option>
                   </select>
                 </div>
               </div>
 
-              <div className={styles.field}>
-                <label className={styles.label}>Description</label>
-                <textarea
-                  className={styles.textarea}
-                  rows="3"
-                  placeholder="Leave policy notes and application conditions..."
-                  value={formData.description || ''}
-                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                />
+              <div className={styles.leaveOptionsSection}>
+                <div className={styles.leaveOptionsTitle}>Options</div>
+                <div className={styles.leaveOptionsGrid}>
+                  <label className={styles.leaveCheckLabel}>
+                    <input
+                      type="checkbox"
+                      checked={formData.paidType !== 'unpaid'}
+                      onChange={(e) => setFormData({ ...formData, paidType: e.target.checked ? 'paid' : 'unpaid' })}
+                    />
+                    <span>This is a Paid Leave</span>
+                  </label>
+
+                  <label className={styles.leaveCheckLabel}>
+                    <input
+                      type="checkbox"
+                      checked={formData.allowLeaveRequests !== false}
+                      onChange={(e) => setFormData({
+                        ...formData,
+                        allowLeaveRequests: e.target.checked,
+                        allowFutureRequests: e.target.checked ? formData.allowFutureRequests : false,
+                      })}
+                    />
+                    <span>Allow Leave Requests</span>
+                    <span className={styles.leaveTooltipWrap} data-tooltip="Allow employees to apply for this leave from portal">
+                      <Info size={14} className={styles.leaveInfoIcon} />
+                    </span>
+                  </label>
+
+                  <label className={styles.leaveCheckLabel}>
+                    <input
+                      type="checkbox"
+                      checked={formData.trackBalance !== false}
+                      onChange={(e) => setFormData({ ...formData, trackBalance: e.target.checked })}
+                    />
+                    <span>Maintain Leave Balance</span>
+                  </label>
+
+                  <label className={`${styles.leaveCheckLabel} ${formData.allowLeaveRequests === false ? styles.leaveCheckDisabled : ''}`}>
+                    <input
+                      type="checkbox"
+                      disabled={formData.allowLeaveRequests === false}
+                      checked={Boolean(formData.allowFutureRequests)}
+                      onChange={(e) => setFormData({ ...formData, allowFutureRequests: e.target.checked })}
+                    />
+                    <span>Allow Future Requests</span>
+                    <span className={styles.leaveTooltipWrap} data-tooltip="Allow applying for future dates">
+                      <Info size={14} className={styles.leaveInfoIcon} />
+                    </span>
+                  </label>
+                </div>
               </div>
-            </>
+
+              <div className={styles.leaveRulesStack}>
+                <div className={styles.leaveRuleRow}>
+                  <span className={styles.leaveRulePrefix}>Allow</span>
+                  <input
+                    type="number"
+                    min="0"
+                    className={styles.leaveRuleNumInput}
+                    value={formData.advanceLeaves ?? 0}
+                    onChange={(e) => setFormData({
+                      ...formData,
+                      advanceLeaves: e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10) || 0)
+                    })}
+                    onBlur={() => {
+                      if (formData.advanceLeaves === '' || formData.advanceLeaves === undefined) {
+                        setFormData({ ...formData, advanceLeaves: 0 });
+                      }
+                    }}
+                  />
+                  <span className={styles.leaveRuleSuffix}>advance leave(s)</span>
+                  <span className={styles.leaveTooltipWrap} data-tooltip="Maximum advance leaves allowed beyond current balance">
+                    <Info size={14} className={styles.leaveInfoIcon} />
+                  </span>
+                </div>
+
+                <div className={styles.leaveRuleRow}>
+                  <span className={styles.leaveRulePrefix}>Requests allowed for</span>
+                  <input
+                    type="number"
+                    min="0"
+                    className={styles.leaveRuleNumInput}
+                    value={formData.pastDaysAllowed ?? 0}
+                    onChange={(e) => setFormData({
+                      ...formData,
+                      pastDaysAllowed: e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10) || 0)
+                    })}
+                    onBlur={() => {
+                      if (formData.pastDaysAllowed === '' || formData.pastDaysAllowed === undefined) {
+                        setFormData({ ...formData, pastDaysAllowed: 0 });
+                      }
+                    }}
+                  />
+                  <span className={styles.leaveRuleSuffix}>day(s) in past</span>
+                  <span className={styles.leaveTooltipWrap} data-tooltip="Number of past days allowed for backdated leave requests">
+                    <Info size={14} className={styles.leaveInfoIcon} />
+                  </span>
+                </div>
+
+                <div className={styles.leaveRuleRow}>
+                  <span className={styles.leaveRulePrefix}>Limit to</span>
+                  <input
+                    type="number"
+                    min="0"
+                    className={styles.leaveRuleNumInput}
+                    value={formData.monthlyLimit ?? 0}
+                    onChange={(e) => setFormData({
+                      ...formData,
+                      monthlyLimit: e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10) || 0)
+                    })}
+                    onBlur={() => {
+                      if (formData.monthlyLimit === '' || formData.monthlyLimit === undefined) {
+                        setFormData({ ...formData, monthlyLimit: 0 });
+                      }
+                    }}
+                  />
+                  <span className={styles.leaveRuleSuffix}>leave(s) every month</span>
+                  <span className={styles.leaveTooltipWrap} data-tooltip="Maximum leaves allowed per month (0 = no monthly cap)">
+                    <Info size={14} className={styles.leaveInfoIcon} />
+                  </span>
+                </div>
+              </div>
+            </div>
           )}
 
           {/* 10. HOLIDAYS */}
@@ -1517,7 +1525,7 @@ function MasterFormModal({
           )}
 
           {/* COMMON STATUS FIELD */}
-          {activeTab !== 'salary-components' && (
+          {activeTab !== 'salary-components' && activeTab !== 'leave-types' && (
             <div className={styles.field}>
               <label className={styles.label}>Status</label>
               <div className={styles.radioGroup}>
@@ -1546,7 +1554,7 @@ function MasterFormModal({
           )}
 
           <footer className={styles.footer}>
-            {activeTab === 'salary-components' ? (
+            {activeTab === 'salary-components' || activeTab === 'leave-types' ? (
               <div className={styles.salaryFooterActions}>
                 <button
                   type="button"

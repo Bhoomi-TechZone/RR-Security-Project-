@@ -19,28 +19,12 @@ import complianceService from '../../services/complianceService';
 
 const TABS = [
   {
-    id: 'verification-rules',
-    label: 'Verification Rules',
-    title: 'Policies',
-    subtitle: 'Configure mandatory document verification methods, verifier roles, and compliance checks.',
-    icon: ShieldCheck,
-    colorClass: 'tabRed'
-  },
-  {
     id: 'expiry-alert',
     label: 'Expiry Alert',
     title: 'Expiry Alert & License Tracker',
     subtitle: 'Monitor expiring guard licenses, IDs, and automated renewal alert thresholds.',
     icon: Bell,
     colorClass: 'tabSlate'
-  },
-  {
-    id: 'police-verification',
-    label: 'Police Verification',
-    title: 'Police Verification',
-    subtitle: 'Track PSARA police verification dispatches, clearances, and pending background checks.',
-    icon: ShieldAlert,
-    colorClass: 'tabPeach'
   }
 ];
 
@@ -87,27 +71,25 @@ function DocumentCompliance() {
   const { activeCompany } = useCompany();
   const companyId = activeCompany?._id || activeCompany?.companyId || 'RRS8392014SEC';
 
-  // Active Tab from query param or default 'verification-rules'
-  const initialTab = searchParams.get('tab') || 'verification-rules';
+  // Active Tab defaults to 'expiry-alert'
+  const initialTab = searchParams.get('tab') || 'expiry-alert';
   const [activeTab, setActiveTab] = useState(
-    TABS.some((t) => t.id === initialTab) ? initialTab : 'verification-rules'
+    TABS.some((t) => t.id === initialTab) ? initialTab : 'expiry-alert'
   );
 
   // Sync tab with URL
   useEffect(() => {
     const tabParam = searchParams.get('tab');
-    if (tabParam === 'document-master' || tabParam === 'overview') {
-      handleTabChange('verification-rules');
-    } else if (tabParam && TABS.some((t) => t.id === tabParam)) {
+    if (tabParam && TABS.some((t) => t.id === tabParam)) {
       setActiveTab(tabParam);
-    } else if (!tabParam) {
-      setActiveTab('verification-rules');
+    } else {
+      setActiveTab('expiry-alert');
     }
   }, [searchParams]);
 
   const handleTabChange = (newTab) => {
     setActiveTab(newTab);
-    setSearchParams(newTab === 'verification-rules' ? {} : { tab: newTab }, { state: location.state });
+    setSearchParams(newTab === 'expiry-alert' ? {} : { tab: newTab }, { state: location.state });
   };
 
   // --- LOADING & ERROR STATES ---
@@ -605,21 +587,12 @@ function DocumentCompliance() {
                 Dashboard
               </span>
               <span>/</span>
-              <span 
+              <span
                 className={styles.breadcrumbLink}
-                onClick={() => handleTabChange('verification-rules')}
-                style={{ cursor: activeTab !== 'verification-rules' ? 'pointer' : 'default', color: activeTab !== 'verification-rules' ? 'var(--primary-color, #2563eb)' : 'inherit', fontWeight: activeTab !== 'verification-rules' ? 500 : 600 }}
+                style={{ cursor: 'default', fontWeight: 600 }}
               >
-                Policies
+                Alerts
               </span>
-              {activeTab !== 'verification-rules' && (
-                <>
-                  <span>/</span>
-                  <span style={{ color: 'var(--text-primary, #0f172a)', fontWeight: 600 }}>
-                    {TABS.find(t => t.id === activeTab)?.label || activeTab}
-                  </span>
-                </>
-              )}
             </nav>
             {(() => {
               const currentTab = TABS.find((t) => t.id === activeTab) || TABS[0];
@@ -647,26 +620,16 @@ function DocumentCompliance() {
               <RefreshCw size={14} className={isRefreshingTracker ? 'animate-spin' : ''} />
               <span>{isRefreshingTracker ? 'Updating...' : 'Refresh Records'}</span>
             </button>
+            <button 
+              type="button" 
+              className={styles.btnPrimary}
+              onClick={handleOpenAddExpiryRule}
+            >
+              <Plus size={14} />
+              <span>Add Custom Expiry Rule</span>
+            </button>
           </div>
         </header>
-
-        {/* Section Tabs inside Policies */}
-        <div className={styles.subTabs}>
-          {TABS.map((t) => {
-            const TabIcon = t.icon;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                className={`${activeTab === t.id ? styles.subTabActive : styles.subTab} ${styles[t.colorClass]}`}
-                onClick={() => handleTabChange(t.id)}
-              >
-                <TabIcon size={16} />
-                <span>{t.label}</span>
-              </button>
-            );
-          })}
-        </div>
 
         {/* TAB CONTENTS */}
         <div className={styles.tabContent}>
@@ -993,69 +956,7 @@ function DocumentCompliance() {
               
               {/* SECTION A: LIVE WORKFORCE LICENSE & CREDENTIAL EXPIRY TRACKER */}
               <div className={styles.configCard}>
-                <div className={styles.cardHeader}>
-                  <div className={styles.cardTitleWrap}>
-                    <h2 className={styles.cardTitle}>Live Workforce License Expiry Tracker</h2>
-                    <p className={styles.cardSubtitle}>
-                      Automatically monitors Gun Licenses, Driving Licenses, and Police Clearances added in employee profiles and warns before expiration.
-                    </p>
-                  </div>
-
-                  <button 
-                    type="button" 
-                    className={styles.btnSecondary}
-                    onClick={refreshTracker}
-                    disabled={isRefreshingTracker}
-                  >
-                    <RefreshCw size={13} className={isRefreshingTracker ? 'animate-spin' : ''} />
-                    <span>Refresh Tracker</span>
-                  </button>
-                </div>
-
                 <div className={styles.cardBody} style={{ gap: '20px' }}>
-                  
-                  {/* KPI Summary Cards */}
-                  <div className={styles.kpiGrid}>
-                    <div className={styles.kpiCard}>
-                      <div className={styles.kpiIconWrap} style={{ background: '#eef2ff', color: '#4f46e5' }}>
-                        <Shield size={22} />
-                      </div>
-                      <div className={styles.kpiContent}>
-                        <span className={styles.kpiValue}>{trackerSummary.totalTracked}</span>
-                        <span className={styles.kpiLabel}>Total Tracked Licenses</span>
-                      </div>
-                    </div>
-
-                    <div className={styles.kpiCard} style={{ borderColor: trackerSummary.expiredCount > 0 ? '#fecaca' : '#e2e8f0' }}>
-                      <div className={styles.kpiIconWrap} style={{ background: '#fef2f2', color: '#dc2626' }}>
-                        <AlertCircle size={22} />
-                      </div>
-                      <div className={styles.kpiContent}>
-                        <span className={styles.kpiValue} style={{ color: '#dc2626' }}>{trackerSummary.expiredCount}</span>
-                        <span className={styles.kpiLabel}>Expired (Urgent Action)</span>
-                      </div>
-                    </div>
-
-                    <div className={styles.kpiCard} style={{ borderColor: trackerSummary.criticalCount + trackerSummary.expiringSoonCount > 0 ? '#fed7aa' : '#e2e8f0' }}>
-                      <div className={styles.kpiIconWrap} style={{ background: '#fff7ed', color: '#ea580c' }}>
-                        <Clock size={22} />
-                      </div>
-                      <div className={styles.kpiContent}>
-                        <span className={styles.kpiValue} style={{ color: '#ea580c' }}>{trackerSummary.criticalCount + trackerSummary.expiringSoonCount}</span>
-                        <span className={styles.kpiLabel}>Expiring Within Horizon</span>
-                      </div>
-                    </div>
-
-                    <div className={styles.kpiCard}>
-                      <div className={styles.kpiIconWrap} style={{ background: '#f0fdf4', color: '#16a34a' }}>
-                        <CheckCircle2 size={22} />
-                      </div>
-                      <div className={styles.kpiContent}>
-                        <span className={styles.kpiValue} style={{ color: '#16a34a' }}>{trackerSummary.validCount}</span>
-                        <span className={styles.kpiLabel}>Compliant &amp; Valid</span>
-                      </div>
-                    </div>
-                  </div>
 
                   {/* Filter & Search Bar */}
                   <div className={styles.tableToolbar} style={{ background: '#f8fafc' }}>
@@ -1448,14 +1349,6 @@ function DocumentCompliance() {
                     <h3 className={styles.cardTitle}>Document-Specific Expiry Rules</h3>
                     <p className={styles.cardSubtitle}>Override global alert thresholds for high-compliance credentials.</p>
                   </div>
-                  <button 
-                    type="button" 
-                    className={styles.btnPrimary}
-                    onClick={handleOpenAddExpiryRule}
-                  >
-                    <Plus size={14} />
-                    <span>Add Custom Expiry Rule</span>
-                  </button>
                 </div>
 
                 <div className={styles.tableContainer}>

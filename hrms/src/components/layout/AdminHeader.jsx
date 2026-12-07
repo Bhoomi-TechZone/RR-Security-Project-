@@ -325,10 +325,7 @@ function AdminHeader({ onToggleSidebar, onLogout }) {
       return 'Settings / Preferences / Employee Portal';
     }
     if (path.startsWith('/admin/document-compliance') || path.startsWith('/admin/settings/document-compliance')) {
-      if (location.search.includes('tab=verification-rules')) return 'Settings / Policies / Verification Rules';
-      if (location.search.includes('tab=expiry-alert')) return 'Settings / Policies / Expiry Alert';
-      if (location.search.includes('tab=police-verification')) return 'Settings / Policies / Police Verification';
-      return 'Settings / Policies';
+      return 'Settings / Alerts';
     }
     if (path.startsWith('/admin/reports')) return 'Management / Reports';
     if (path.startsWith('/admin/daily-punches')) return 'Workforce / Daily Punches';

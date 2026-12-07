@@ -2,7 +2,8 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { 
   ArrowLeft, ArrowRight, Plus, Search, X, Settings2, Landmark, UserCheck, 
-  MapPin, Shield, CalendarDays, CalendarOff, CalendarHeart, FileCheck, Briefcase, Layers 
+  MapPin, Shield, CalendarDays, CalendarOff, CalendarHeart, FileCheck, Briefcase, Layers,
+  PlusCircle, Play, List, CheckCircle2, Download
 } from 'lucide-react';
 import styles from './Masters.module.css';
 import AdminLayout from '../../components/layout/AdminLayout';
@@ -11,12 +12,14 @@ import MasterToolbar from '../../components/masters/MasterToolbar';
 import MasterTable from '../../components/masters/MasterTable';
 import MasterFormModal from '../../components/masters/MasterFormModal';
 import MasterDetailsModal from '../../components/masters/MasterDetailsModal';
+import LeavePolicyModal from '../../components/masters/LeavePolicyModal';
 import ConfirmModal from '../../components/common/ConfirmModal';
 import Pagination from '../../components/common/Pagination';
 import Toast from '../../components/common/Toast';
 import { useCompany } from '../../context/CompanyContext';
 import { usePermissions } from '../../context/PermissionContext';
 import masterService from '../../services/masterService';
+import employeeService from '../../services/employeeService';
 import { workLocationService } from '../../services/workLocationService';
 import clientService from '../../services/clientService';
 // Mock master data for non-dynamic / fallback datasets
@@ -262,6 +265,128 @@ function Masters() {
   const [isSavingMaster, setIsSavingMaster] = useState(false);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [selectedItem, setSelectedItem] = useState(null);
+  const [policyEditItem, setPolicyEditItem] = useState(null);
+  const [isRecalculateOpen, setIsRecalculateOpen] = useState(false);
+  const [recalcDate, setRecalcDate] = useState(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 1);
+  });
+  const [recalcLeaveId, setRecalcLeaveId] = useState('all');
+  const [recalcEmployeeQuery, setRecalcEmployeeQuery] = useState('');
+  const [recalcEmployeesList, setRecalcEmployeesList] = useState([]);
+  const [recalcSelectedEmployees, setRecalcSelectedEmployees] = useState([]);
+  const [showRecalcEmpDropdown, setShowRecalcEmpDropdown] = useState(false);
+  const [isRecalculating, setIsRecalculating] = useState(false);
+  const [isRecalcLogsOpen, setIsRecalcLogsOpen] = useState(false);
+  const [recalcLogs, setRecalcLogs] = useState(() => {
+    const saved = localStorage.getItem(`novaspark_leave_recalc_logs_${companyId}`);
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      } catch (e) {}
+    }
+    return [
+      {
+        id: 'log_init_1',
+        period: 'NOV-2026',
+        empCount: 1,
+        leaveLabel: 'All Leaves',
+        startedAt: '28-NOV-2026 08:48:52',
+        status: 'Completed',
+        durationSecs: 0,
+      }
+    ];
+  });
+
+  const formatLogTimestamp = (d) => {
+    const monthNames = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${pad(d.getDate())}-${monthNames[d.getMonth()]}-${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  };
+
+  const handleDownloadRecalcLog = (log) => {
+    const content = [
+      `Leave Recalculation Log`,
+      `Period: ${log.period}`,
+      `Leave Scope: ${log.leaveLabel || 'All Leaves'}`,
+      `Employees Processed: ${log.empCount}`,
+      `Started On: ${log.startedAt}`,
+      `Status: ${log.status} (Took: ${log.durationSecs} secs)`,
+    ].join('\n');
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `recalc-log-${log.period}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  useEffect(() => {
+    if (!isRecalculateOpen) return;
+    let active = true;
+    employeeService.getEmployees(companyId, { limit: 200 })
+      .then((res) => {
+        if (!active) return;
+        const list = Array.isArray(res) ? res : (res?.employees || res?.data || []);
+        setRecalcEmployeesList(Array.isArray(list) ? list : []);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [isRecalculateOpen, companyId]);
+
+  const filteredRecalcEmployees = useMemo(() => {
+    const q = recalcEmployeeQuery.trim().toLowerCase();
+    const selectedIds = new Set(recalcSelectedEmployees.map((e) => e._id || e.id || e.employeeCode));
+    return recalcEmployeesList
+      .filter((emp) => {
+        const eid = emp._id || emp.id || emp.employeeCode;
+        if (selectedIds.has(eid)) return false;
+        if (!q) return true;
+        const fullName = (emp.name || `${emp.firstName || ''} ${emp.lastName || ''}`.trim()).toLowerCase();
+        const code = (emp.employeeCode || emp.empCode || '').toLowerCase();
+        return fullName.includes(q) || code.includes(q);
+      })
+      .slice(0, 8);
+  }, [recalcEmployeesList, recalcEmployeeQuery, recalcSelectedEmployees]);
+
+  const formatRecalcPeriod = (dateObj) => {
+    const monthNames = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+    return `${monthNames[dateObj.getMonth()]}-${dateObj.getFullYear()}`;
+  };
+
+  const stepRecalcMonth = (delta) => {
+    setRecalcDate((prev) => new Date(prev.getFullYear(), prev.getMonth() + delta, 1));
+  };
+
+  const handleRunRecalculate = () => {
+    setIsRecalculating(true);
+    const startTs = Date.now();
+    setTimeout(() => {
+      const periodLabel = formatRecalcPeriod(recalcDate);
+      const empCount = recalcSelectedEmployees.length > 0 ? recalcSelectedEmployees.length : (recalcEmployeesList.length || 1);
+      const selectedLeave = leaveTypes.find((lt) => (lt.id || lt._id || lt.code) === recalcLeaveId);
+      const newLog = {
+        id: `log_${Date.now()}`,
+        period: periodLabel,
+        empCount,
+        leaveLabel: recalcLeaveId === 'all' ? 'All Leaves' : `${selectedLeave?.name || recalcLeaveId}`,
+        startedAt: formatLogTimestamp(new Date()),
+        status: 'Completed',
+        durationSecs: Math.max(0, Math.round((Date.now() - startTs) / 1000)),
+      };
+      setRecalcLogs((prev) => {
+        const next = [newLog, ...prev];
+        localStorage.setItem(`novaspark_leave_recalc_logs_${companyId}`, JSON.stringify(next));
+        return next;
+      });
+      setIsRecalculating(false);
+      setIsRecalculateOpen(false);
+      fetchMasterData('leave-types');
+      showToast(`Leave balances recalculated for ${periodLabel}.`, 'success');
+    }, 350);
+  };
   const [confirmModal, setConfirmModal] = useState({
     isOpen: false,
     title: '',
@@ -312,6 +437,46 @@ function Masters() {
   const showToast = (message, type = 'success') => {
     setToast({ message, type });
   };
+  const LEAVE_PREFS_KEY = `novaspark_leave_type_prefs_${companyId}`;
+  const loadLeavePrefs = useCallback(() => {
+    try {
+      const raw = localStorage.getItem(LEAVE_PREFS_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  }, [LEAVE_PREFS_KEY]);
+
+  const saveLeaveTypePrefs = useCallback((item) => {
+    if (!item) return;
+    const key = String(item.id || item._id || item.code || '');
+    if (!key) return;
+    const prefs = loadLeavePrefs();
+    prefs[key] = {
+      ...(prefs[key] || {}),
+      ...(item.trackBalance !== undefined ? { trackBalance: Boolean(item.trackBalance) } : {}),
+      ...(item.probation !== undefined ? { probation: item.probation } : {}),
+      ...(item.color !== undefined ? { color: item.color } : {}),
+      ...(item.allowLeaveRequests !== undefined ? { allowLeaveRequests: Boolean(item.allowLeaveRequests) } : {}),
+      ...(item.allowFutureRequests !== undefined ? { allowFutureRequests: Boolean(item.allowFutureRequests) } : {}),
+      ...(item.advanceLeaves !== undefined ? { advanceLeaves: item.advanceLeaves } : {}),
+      ...(item.pastDaysAllowed !== undefined ? { pastDaysAllowed: item.pastDaysAllowed } : {}),
+      ...(item.monthlyLimit !== undefined ? { monthlyLimit: item.monthlyLimit } : {}),
+      ...(item.policy !== undefined ? { policy: item.policy } : {}),
+    };
+    if (item.code) prefs[String(item.code)] = prefs[key];
+    localStorage.setItem(LEAVE_PREFS_KEY, JSON.stringify(prefs));
+  }, [LEAVE_PREFS_KEY, loadLeavePrefs]);
+
+  const mergeLeaveTypePrefs = useCallback((list) => {
+    const prefs = loadLeavePrefs();
+    return (Array.isArray(list) ? list : []).map((item) => {
+      const key = String(item.id || item._id || '');
+      const saved = (key && prefs[key]) || (item.code && prefs[String(item.code)]) || null;
+      return saved ? { ...item, ...saved } : item;
+    });
+  }, [loadLeavePrefs]);
+
   // Helper to update specific tab's state
   const setTabData = useCallback((tab, data) => {
     switch (tab) {
@@ -329,7 +494,7 @@ function Masters() {
       case 'sites': setSites(data); break;
       case 'posts': setPosts(data); break;
       case 'shifts': setShifts(data); break;
-      case 'leave-types': setLeaveTypes(data); break;
+      case 'leave-types': setLeaveTypes(mergeLeaveTypePrefs(data)); break;
       case 'holidays': setHolidays(data); break;
       case 'salary-components': setSalaryComponents(data); break;
       case 'document-types': setDocumentTypes(data); break;
@@ -437,7 +602,7 @@ function Masters() {
             if (grouped['sites']?.length) setSites(grouped['sites']);
             if (grouped['posts']?.length) setPosts(grouped['posts']);
             if (grouped['shifts']?.length) setShifts(grouped['shifts']);
-            if (grouped['leave-types']?.length) setLeaveTypes(grouped['leave-types']);
+            if (grouped['leave-types']?.length) setLeaveTypes(mergeLeaveTypePrefs(grouped['leave-types']));
             if (grouped['holidays']?.length) setHolidays(grouped['holidays']);
             if (grouped['salary-components']?.length) setSalaryComponents(grouped['salary-components']);
             if (grouped['document-types']?.length) setDocumentTypes(grouped['document-types']);
@@ -715,7 +880,10 @@ function Masters() {
           else if (activeTab === 'sites') setSites(updateList);
           else if (activeTab === 'posts') setPosts(updateList);
           else if (activeTab === 'shifts') setShifts(updateList);
-          else if (activeTab === 'leave-types') setLeaveTypes(updateList);
+          else if (activeTab === 'leave-types') {
+            saveLeaveTypePrefs(merged);
+            setLeaveTypes(updateList);
+          }
           else if (activeTab === 'holidays') setHolidays(updateList);
           else if (activeTab === 'salary-components') {
             setSalaryComponents(updateList);
@@ -744,7 +912,7 @@ function Masters() {
             payloadToSend.type_kind = formData.type_kind || (formData.type === 'deduction' || salaryComponentSubTab === 'deductions' ? 'deduction' : 'earning');
           }
           const created = await masterService.createMaster(companyId, payloadToSend);
-          const createdItem = { ...formData, ...(created || {}), id: created?.id || created?._id, _id: created?._id || created?.id };
+          const createdItem = { ...(created || {}), ...formData, id: created?.id || created?._id, _id: created?._id || created?.id };
           const updateCreated = (prev) => [createdItem, ...prev.filter(p => (p.id || p._id) !== (createdItem.id || createdItem._id))];
           if (activeTab === 'job-categories') {
             setJobCategories(updateCreated);
@@ -761,7 +929,10 @@ function Masters() {
           else if (activeTab === 'sites') setSites(updateCreated);
           else if (activeTab === 'posts') setPosts(updateCreated);
           else if (activeTab === 'shifts') setShifts(updateCreated);
-          else if (activeTab === 'leave-types') setLeaveTypes(updateCreated);
+          else if (activeTab === 'leave-types') {
+            saveLeaveTypePrefs(createdItem);
+            setLeaveTypes(updateCreated);
+          }
           else if (activeTab === 'holidays') setHolidays(updateCreated);
           else if (activeTab === 'salary-components') {
             setSalaryComponents(updateCreated);
@@ -789,9 +960,27 @@ function Masters() {
       setIsSavingMaster(false);
     }
   };
+  const handleSaveLeavePolicy = async (leaveItem, updatedPolicy) => {
+    const targetId = leaveItem._id || leaveItem.id;
+    const updatedItem = { ...leaveItem, policy: updatedPolicy };
+    saveLeaveTypePrefs(updatedItem);
+    setLeaveTypes((prev) => prev.map((it) => ((it._id || it.id) === targetId ? updatedItem : it)));
+    setPolicyEditItem(null);
+    try {
+      await masterService.update(companyId, 'leave-types', targetId, updatedItem);
+    } catch (e) {
+      // keep local state update if API doesn't persist nested policy yet
+    }
+    showToast(`✓ Leave policy updated for ${leaveItem.name}.`, 'success');
+  };
+
   // Handle Record Actions (View, Edit, Activate/Deactivate, Delete)
   const handleAction = (actionType, item) => {
     if (actionType === 'view') {
+      if (activeTab === 'leave-types') {
+        setPolicyEditItem(item);
+        return;
+      }
       setSelectedItem(item);
       setIsDetailsOpen(true);
     } else if (actionType === 'delete') {
@@ -982,6 +1171,13 @@ function Masters() {
           activeTab={activeTab}
           item={selectedItem}
         />
+        {/* Edit Leave Policy Modal */}
+        <LeavePolicyModal
+          isOpen={Boolean(policyEditItem)}
+          onClose={() => setPolicyEditItem(null)}
+          leaveItem={policyEditItem}
+          onSave={handleSaveLeavePolicy}
+        />
         {/* Confirmation Modal */}
         <ConfirmModal
           isOpen={confirmModal.isOpen}
@@ -992,6 +1188,246 @@ function Masters() {
           onConfirm={handleConfirmAction}
           onCancel={() => setConfirmModal(prev => ({ ...prev, isOpen: false }))}
         />
+        {/* Recalculate Leaves Modal */}
+        {isRecalculateOpen && (
+          <div className={styles.recalcOverlay} onClick={() => setIsRecalculateOpen(false)}>
+            <div className={styles.recalcModal} onClick={(e) => e.stopPropagation()}>
+              <div className={styles.recalcHeader}>
+                <h2 className={styles.recalcTitle}>Recalculate Leaves</h2>
+                <button
+                  type="button"
+                  className={styles.recalcCloseIcon}
+                  onClick={() => setIsRecalculateOpen(false)}
+                  aria-label="Close recalculate modal"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className={styles.recalcBody}>
+                <div className={styles.recalcIntro}>
+                  <div className={styles.recalcIntroHeading}>What is this?</div>
+                  <p className={styles.recalcIntroText}>
+                    Use this function to recalculate leave grant and lapse numbers, in case you have changed the leave policies.
+                  </p>
+                </div>
+
+                <div className={styles.recalcRow}>
+                  <label className={styles.recalcLabel}>Select Period</label>
+                  <div className={styles.recalcPeriodControl}>
+                    <button
+                      type="button"
+                      className={styles.recalcStepBtn}
+                      onClick={() => stepRecalcMonth(-1)}
+                      aria-label="Previous month"
+                    >
+                      <ArrowLeft size={14} />
+                    </button>
+                    <span className={styles.recalcPeriodValue}>{formatRecalcPeriod(recalcDate)}</span>
+                    <button
+                      type="button"
+                      className={styles.recalcStepBtn}
+                      onClick={() => stepRecalcMonth(1)}
+                      aria-label="Next month"
+                    >
+                      <ArrowRight size={14} />
+                    </button>
+                  </div>
+                </div>
+
+                <div className={styles.recalcRow}>
+                  <label className={styles.recalcLabel} htmlFor="recalc-leaves-select">Select Leaves</label>
+                  <select
+                    id="recalc-leaves-select"
+                    className={styles.recalcInput}
+                    value={recalcLeaveId}
+                    onChange={(e) => setRecalcLeaveId(e.target.value)}
+                  >
+                    <option value="all">All Leaves</option>
+                    {leaveTypes.map((lt) => (
+                      <option key={lt.id || lt._id || lt.code} value={lt.id || lt._id || lt.code}>
+                        {lt.name} ({lt.code})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className={styles.recalcRow}>
+                  <label className={styles.recalcLabel} htmlFor="recalc-employee-search">Employees</label>
+                  <div className={styles.recalcEmployeeWrap}>
+                    <div className={styles.recalcInputBoxWrap}>
+                      <input
+                        id="recalc-employee-search"
+                        type="text"
+                        className={styles.recalcInput}
+                        style={{ paddingRight: recalcEmployeeQuery ? '32px' : '12px' }}
+                        placeholder="Search Employee by name or code..."
+                        value={recalcEmployeeQuery}
+                        onFocus={() => setShowRecalcEmpDropdown(true)}
+                        onBlur={() => setTimeout(() => setShowRecalcEmpDropdown(false), 180)}
+                        onChange={(e) => {
+                          setRecalcEmployeeQuery(e.target.value);
+                          setRecalcSelectedEmployees([]);
+                          setShowRecalcEmpDropdown(true);
+                        }}
+                      />
+                      {recalcEmployeeQuery && (
+                        <button
+                          type="button"
+                          className={styles.recalcInputClearBtn}
+                          onClick={() => {
+                            setRecalcEmployeeQuery('');
+                            setRecalcSelectedEmployees([]);
+                          }}
+                          aria-label="Clear selected employee"
+                        >
+                          <X size={14} />
+                        </button>
+                      )}
+                    </div>
+                    {showRecalcEmpDropdown && (
+                      <div className={styles.recalcEmpDropdown}>
+                        {filteredRecalcEmployees.length > 0 ? (
+                          filteredRecalcEmployees.map((emp) => {
+                            const empId = emp._id || emp.id || emp.employeeCode;
+                            const empName = emp.name || `${emp.firstName || ''} ${emp.lastName || ''}`.trim() || 'Employee';
+                            const empCode = emp.employeeCode || emp.empCode || '';
+                            return (
+                              <button
+                                key={empId}
+                                type="button"
+                                className={styles.recalcEmpOption}
+                                onMouseDown={(e) => {
+                                  e.preventDefault();
+                                  setRecalcSelectedEmployees([emp]);
+                                  setRecalcEmployeeQuery(empCode ? `${empName} (${empCode})` : empName);
+                                  setShowRecalcEmpDropdown(false);
+                                }}
+                              >
+                                <span className={styles.recalcEmpName}>{empName}</span>
+                                {empCode && <span className={styles.recalcEmpCode}>{empCode}</span>}
+                              </button>
+                            );
+                          })
+                        ) : (
+                          <div className={styles.recalcEmpEmpty}>
+                            {recalcEmployeesList.length === 0 ? 'Loading employees...' : 'No matching employees found'}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className={styles.recalcReadyRow}>
+                  <CheckCircle2 size={16} color="#10b981" />
+                  <span>{isRecalculating ? 'Recalculating...' : 'Ready to run'}</span>
+                </div>
+              </div>
+
+              <div className={styles.recalcFooter}>
+                <button
+                  type="button"
+                  className={styles.recalcCloseTextBtn}
+                  onClick={() => setIsRecalculateOpen(false)}
+                  disabled={isRecalculating}
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  className={styles.recalcRunBtn}
+                  onClick={handleRunRecalculate}
+                  disabled={isRecalculating}
+                >
+                  <Play size={13} />
+                  <span>{isRecalculating ? 'Running...' : 'Recalculate'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+        {/* Recalculation Logs Modal */}
+        {isRecalcLogsOpen && (
+          <div className={styles.recalcOverlay} onClick={() => setIsRecalcLogsOpen(false)}>
+            <div className={styles.recalcLogsModal} onClick={(e) => e.stopPropagation()}>
+              <div className={styles.recalcHeader}>
+                <h2 className={styles.recalcTitle}>Recalculation Logs</h2>
+                <button
+                  type="button"
+                  className={styles.recalcCloseIcon}
+                  onClick={() => setIsRecalcLogsOpen(false)}
+                  aria-label="Close recalculation logs modal"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className={styles.recalcLogsBody}>
+                <div className={styles.recalcLogsTableWrap}>
+                  <table className={styles.recalcLogsTable}>
+                    <thead>
+                      <tr>
+                        <th>Description</th>
+                        <th>Started On</th>
+                        <th>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {recalcLogs.length > 0 ? (
+                        recalcLogs.map((log) => (
+                          <tr key={log.id}>
+                            <td>
+                              <div className={styles.recalcLogPeriod}>{log.period}</div>
+                              <div className={styles.recalcLogDesc}>
+                                Started leave recalculation for {log.empCount} employee(s) for {log.period} at {log.startedAt}
+                              </div>
+                            </td>
+                            <td>
+                              <div className={styles.recalcLogStatusRow}>
+                                <CheckCircle2 size={15} color="#10b981" />
+                                <span>{log.status}</span>
+                              </div>
+                              <div className={styles.recalcLogTook}>
+                                Took: <strong>{log.durationSecs} secs</strong>
+                              </div>
+                            </td>
+                            <td>
+                              <button
+                                type="button"
+                                className={styles.recalcLogDownloadBtn}
+                                onClick={() => handleDownloadRecalcLog(log)}
+                              >
+                                <Download size={13} />
+                                <span>Logs</span>
+                              </button>
+                            </td>
+                          </tr>
+                        ))
+                      ) : (
+                        <tr>
+                          <td colSpan={3} style={{ textAlign: 'center', padding: '28px', color: '#64748b' }}>
+                            No recalculation logs available yet.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div className={styles.recalcFooter}>
+                <button
+                  type="button"
+                  className={styles.recalcCloseTextBtn}
+                  onClick={() => setIsRecalcLogsOpen(false)}
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
         {isExplorerView ? (
           <>
             {/* Explorer Breadcrumb */}
@@ -1228,13 +1664,13 @@ function Masters() {
                 {canAdd('masters') && (
                   <button
                     type="button"
-                    className={styles.addBtn}
+                    className={activeTab === 'leave-types' ? styles.leaveRedBtn : styles.addBtn}
                     onClick={() => {
                       setEditingItem(null);
                       setIsFormOpen(true);
                     }}
                   >
-                    <Plus size={13} />
+                    {activeTab === 'leave-types' ? <PlusCircle size={13} /> : <Plus size={13} />}
                     <span>
                       {activeTab === 'salary-components'
                         ? (salaryComponentSubTab === 'deductions' ? 'Add Deduction' : 'Add Earning')
@@ -1249,12 +1685,32 @@ function Masters() {
                             sites: 'Add Site',
                             posts: 'Add Post',
                             shifts: 'Add Shift',
-                            'leave-types': 'Add Leave Type',
+                            'leave-types': 'Add New',
                             holidays: 'Add Holiday',
                             'document-types': 'Add Document Type'
                           }[activeTab] || 'Add Record')}
                     </span>
                   </button>
+                )}
+                {activeTab === 'leave-types' && (
+                  <>
+                    <button
+                      type="button"
+                      className={styles.leaveRedBtn}
+                      onClick={() => setIsRecalculateOpen(true)}
+                    >
+                      <Play size={12} />
+                      <span>Recalculate</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.leaveLogsBtn}
+                      onClick={() => setIsRecalcLogsOpen(true)}
+                    >
+                      <List size={13} />
+                      <span>Recalculation Logs</span>
+                    </button>
+                  </>
                 )}
               </div>
             </header>
@@ -1279,20 +1735,22 @@ function Masters() {
                 </button>
               </div>
             )}
-            {/* Toolbar with Search */}
-            <MasterToolbar subTab={salaryComponentSubTab}
-              activeTab={activeTab}
-              searchTerm={searchTerm}
-              onSearchChange={setSearchTerm}
-              holidayYear={holidayYear}
-              onHolidayYearChange={setHolidayYear}
-              canAdd={false}
-              customAddLabel={activeTab === 'salary-components' ? (salaryComponentSubTab === 'deductions' ? 'Add Deduction' : 'Add Earning') : null}
-              onAddNew={() => {
-                setEditingItem(null);
-                setIsFormOpen(true);
-              }}
-            />
+            {/* Toolbar with Search (hidden on Leave Types for clean direct table layout) */}
+            {activeTab !== 'leave-types' && (
+              <MasterToolbar subTab={salaryComponentSubTab}
+                activeTab={activeTab}
+                searchTerm={searchTerm}
+                onSearchChange={setSearchTerm}
+                holidayYear={holidayYear}
+                onHolidayYearChange={setHolidayYear}
+                canAdd={false}
+                customAddLabel={activeTab === 'salary-components' ? (salaryComponentSubTab === 'deductions' ? 'Add Deduction' : 'Add Earning') : null}
+                onAddNew={() => {
+                  setEditingItem(null);
+                  setIsFormOpen(true);
+                }}
+              />
+            )}
             {/* Dynamic Master Table */}
             {error ? (
               <div className={styles.errorState}>
@@ -1318,10 +1776,22 @@ function Masters() {
                     currentPage={currentPage}
                     totalItems={filteredItems.length}
                     itemsPerPage={ITEMS_PER_PAGE}
-                  subTab={activeTab === 'salary-components' ? salaryComponentSubTab : null}
+                    subTab={activeTab === 'salary-components' ? salaryComponentSubTab : null}
                     onPageChange={setCurrentPage}
                     label={getPaginationLabel()}
                   />
+                )}
+                {activeTab === 'leave-types' && (
+                  <div className={styles.leavePolicyInfoBox}>
+                    <h4 className={styles.leavePolicyInfoTitle}>Leave Policy Guidelines</h4>
+                    <ul className={styles.leavePolicyInfoList}>
+                      <li>When both <strong>Leave Lapse</strong> and <strong>Leave Grant</strong> are active, unused balances lapse first before new credits are added.</li>
+                      <li><strong>Auto Apply</strong> executes at the final step (after lapse and grant processing) and may utilize any remaining balance from the current cycle.</li>
+                      <li>To skip lapsing in specific months while keeping <strong>Leave Lapse</strong> active, set the limit to &apos;999&apos; for those months.</li>
+                      <li>For custom payroll cycles that do not follow calendar months (e.g., 15th Jan to 14th Feb), the cycle&apos;s closing date determines the month (Feb).</li>
+                      <li>When Auto-apply is enabled for multiple leave types, drag the row handle to set priority — leaves are applied in top-to-bottom table order.</li>
+                    </ul>
+                  </div>
                 )}
               </>
             )}

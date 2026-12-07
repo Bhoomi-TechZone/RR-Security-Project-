@@ -501,20 +501,6 @@ function ClientBillingAdmin() {
             </div>
             <div className={`${styles.kpiDecorCircle} ${styles.decorAmber}`} aria-hidden="true" />
           </div>
-
-          <div className={`${styles.kpiCard} ${styles.kpiCardPurple}`}>
-            <div className={styles.kpiTopRow}>
-              <span className={styles.kpiLabel}>Active Workforces</span>
-              <Building2 size={18} className={styles.kpiIconPurple} />
-            </div>
-            <div className={styles.kpiValue}>
-              {kpis.totalGuards} Guards
-            </div>
-            <div className={styles.kpiSubText}>
-              Deployed at {uniqueClients.length} client sites
-            </div>
-            <div className={`${styles.kpiDecorCircle} ${styles.decorPurple}`} aria-hidden="true" />
-          </div>
         </div>
 
         {/* Unified Filter + Table Container */}

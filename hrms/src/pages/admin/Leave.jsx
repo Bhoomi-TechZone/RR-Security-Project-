@@ -540,7 +540,18 @@ export default function Leave() {
       }
 
       setLeaveRequests(sanitizeLeaveRequests(fetchedLeaves));
-      setLeaveTypes(Array.isArray(fetchedTypes) ? fetchedTypes : []);
+      const rawTypes = Array.isArray(fetchedTypes) ? fetchedTypes : [];
+      let mergedTypes = rawTypes;
+      try {
+        const prefsRaw = localStorage.getItem(`novaspark_leave_type_prefs_${compId}`);
+        const prefs = prefsRaw ? JSON.parse(prefsRaw) : {};
+        mergedTypes = rawTypes.map((item) => {
+          const key = String(item.id || item._id || '');
+          const saved = (key && prefs[key]) || (item.code && prefs[String(item.code)]) || null;
+          return saved ? { ...item, ...saved } : item;
+        });
+      } catch {}
+      setLeaveTypes(mergedTypes);
       setEmployeeBalances(sanitizeBalances(fetchedBalances));
 
       if (dynamicEmps.length > 0) {
@@ -722,6 +733,26 @@ export default function Leave() {
   const handleSaveLeaveType = async (typeData) => {
     try {
       await leaveService.saveLeaveType(compId, typeData);
+      try {
+        const prefsKey = `novaspark_leave_type_prefs_${compId}`;
+        const existingPrefs = JSON.parse(localStorage.getItem(prefsKey) || '{}');
+        const key = String(typeData.id || typeData._id || typeData.code || '');
+        if (key) {
+          existingPrefs[key] = {
+            ...(existingPrefs[key] || {}),
+            trackBalance: Boolean(typeData.trackBalance),
+            probation: typeData.probation || 'allow',
+            color: typeData.color || '#3b82f6',
+            allowLeaveRequests: typeData.allowLeaveRequests !== false,
+            allowFutureRequests: Boolean(typeData.allowFutureRequests),
+            advanceLeaves: typeData.advanceLeaves ?? 0,
+            pastDaysAllowed: typeData.pastDaysAllowed ?? 0,
+            monthlyLimit: typeData.monthlyLimit ?? 0,
+          };
+          if (typeData.code) existingPrefs[String(typeData.code)] = existingPrefs[key];
+          localStorage.setItem(prefsKey, JSON.stringify(existingPrefs));
+        }
+      } catch {}
       await fetchAllLeaveData();
       setLeaveTypeModalState({ isOpen: false, mode: 'add', data: null });
       window.dispatchEvent(new CustomEvent('masters-updated', { detail: { tab: 'leave-types' } }));
@@ -917,7 +948,7 @@ export default function Leave() {
                 onClick={() => setLeaveTypeModalState({ isOpen: true, mode: 'add', data: null })}
               >
                 <Plus size={13} />
-                <span>Add Leave Type</span>
+                <span>Add New</span>
               </button>
             )}
           </div>

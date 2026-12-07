@@ -121,10 +121,7 @@ function UserHeader({ onToggleSidebar, onLogout }) {
     }
     if (path.startsWith('/user/templates')) return 'System / Templates';
     if (path.startsWith('/user/document-compliance')) {
-      if (location.search.includes('tab=verification-rules')) return 'System / Policies / Verification Rules';
-      if (location.search.includes('tab=expiry-alert')) return 'System / Policies / Expiry Alert';
-      if (location.search.includes('tab=police-verification')) return 'System / Policies / Police Verification';
-      return 'System / Policies';
+      return 'System / Alerts';
     }
     return 'User Portal';
   };
