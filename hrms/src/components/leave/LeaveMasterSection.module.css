@@ -273,49 +273,98 @@
   color: var(--text-primary);
 }
 
+.leaveNameCell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dragHandle {
+  color: #94a3b8;
+  cursor: grab;
+  flex-shrink: 0;
+}
+
+.aliasText {
+  font-weight: 600;
+  color: #1e293b;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+}
+
+.colorDot {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  vertical-align: middle;
+  border: 2px solid rgba(15, 23, 42, 0.08);
+}
+
+.probationAllow {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 9999px;
+  background: #10b981;
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.probationDisallow {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 9999px;
+  background: #fee2e2;
+  color: #b91c1c;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
 .typeDesc {
-  font-size: 11px;
-  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  color: #334155;
   max-width: 280px;
 }
 
 .paidBadge {
   display: inline-flex;
-  padding: 3px 8px;
+  padding: 3px 9px;
   border-radius: var(--radius-xs);
   background: var(--success-bg);
   color: var(--success);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
 }
 
 .unpaidBadge {
   display: inline-flex;
-  padding: 3px 8px;
+  padding: 3px 9px;
   border-radius: var(--radius-xs);
   background: var(--warning-bg);
   color: var(--warning);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
 }
 
 .yesBadge {
   display: inline-flex;
-  padding: 2px 7px;
+  padding: 2px 8px;
   border-radius: 999px;
-  background: rgba(34, 197, 94, 0.1);
-  color: #16a34a;
-  font-size: 11px;
+  background: rgba(34, 197, 94, 0.12);
+  color: #15803d;
+  font-size: 12px;
   font-weight: 600;
 }
 
 .noBadge {
   display: inline-flex;
-  padding: 2px 7px;
+  padding: 2px 8px;
   border-radius: 999px;
-  background: var(--surface-alt);
-  color: var(--text-muted);
-  font-size: 11px;
+  background: #f1f5f9;
+  color: #334155;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -323,11 +372,11 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 3px 8px;
+  padding: 3px 9px;
   border-radius: 999px;
   background: var(--success-bg);
   color: var(--success);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -335,12 +384,12 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 3px 8px;
+  padding: 3px 9px;
   border-radius: 999px;
-  background: var(--surface-alt);
-  color: var(--text-secondary);
-  font-size: 11px;
-  font-weight: 600;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 700;
 }
 
 .numberCell {

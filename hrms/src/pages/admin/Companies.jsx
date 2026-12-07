@@ -531,14 +531,15 @@ function Companies() {
                   fontWeight: '700',
                   color: '#1d4ed8',
                   background: '#eff6ff',
-                  border: '1px solid #bfdbfe',
                   padding: '3px 9px',
-                  borderRadius: '6px',
-                  letterSpacing: '0.04em'
+                  borderRadius: '6px'
                 }}
-                title={`Company Profile ID: ${currentCompanyId}`}
+                title={activeCompany?.address || [activeCompany?.city, activeCompany?.state].filter(Boolean).join(', ') || activeCompany?.name}
               >
-                {activeCompany?.name || 'RR Security'} ({currentCompanyId})
+                {activeCompany?.name || 'RR Security'}
+                {(activeCompany?.address || [activeCompany?.city, activeCompany?.state].filter(Boolean).join(', '))
+                  ? ` (${activeCompany?.address || [activeCompany?.city, activeCompany?.state].filter(Boolean).join(', ')})`
+                  : ''}
               </span>
             </div>
             <p className={styles.description}>

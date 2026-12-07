@@ -112,9 +112,6 @@ function ClientSidebar({ isCollapsed, isDrawerOpen, setIsDrawerOpen, onLogout })
         <nav className={styles.navContainer} aria-label="Client main navigation">
           {CLIENT_NAV_GROUPS.map((group) => (
             <div key={group.title} className={styles.group}>
-              {!isCollapsed && (
-                <div className={styles.groupTitle}>{group.title}</div>
-              )}
               <ul className={styles.groupList}>
                 {group.items.map((item) => {
                   const Icon = item.icon;

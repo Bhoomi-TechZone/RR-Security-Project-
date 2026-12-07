@@ -544,7 +544,7 @@ function DocumentsStep({ data, onChange, designation, documentTypes = [] }) {
                 {/* Row 1: Document Type */}
                 <div className={styles.formGroup}>
                   <label className={styles.formLabel}>
-                    <span>Document / License Type</span>
+                    <span>Document Type</span>
                     <span className={styles.requiredStar}>*</span>
                   </label>
                   <select
@@ -563,7 +563,7 @@ function DocumentsStep({ data, onChange, designation, documentTypes = [] }) {
                 <div className={styles.formGrid2}>
                   <div className={styles.formGroup}>
                     <label className={styles.formLabel}>
-                      <span>Document / License No.</span>
+                      <span>Document No.</span>
                     </label>
                     <input
                       type="text"
@@ -576,7 +576,7 @@ function DocumentsStep({ data, onChange, designation, documentTypes = [] }) {
 
                   <div className={styles.formGroup}>
                     <label className={styles.formLabel}>
-                      <span>Expiry / Issue Date</span>
+                      <span>Expiry Date</span>
                     </label>
                     <input
                       type="date"

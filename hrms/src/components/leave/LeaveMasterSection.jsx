@@ -1,7 +1,20 @@
 import React, { useState } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, GripVertical, CheckCircle2, XCircle } from 'lucide-react';
 import Dropdown from '../common/Dropdown';
 import styles from './LeaveMasterSection.module.css';
+
+const getLeaveDefaultColor = (code) => {
+  const map = {
+    CO: '#f59e0b',
+    CL: '#d9a74a',
+    EL: '#2dd4bf',
+    SL: '#facc15',
+    UL: '#f43f5e',
+    LWP: '#f43f5e',
+    ML: '#a855f7',
+  };
+  return map[(code || '').toUpperCase()] || '#3b82f6';
+};
 
 export default function LeaveMasterSection({
   leaveTypes,
@@ -13,14 +26,16 @@ export default function LeaveMasterSection({
 }) {
   const [filterType, setFilterType] = useState('ALL');
 
+  const isPaidType = (t) => (t.paidType ? t.paidType !== 'unpaid' : (t.category || 'Paid') !== 'Unpaid');
+
   const totalTypes = leaveTypes.length;
-  const paidTypes = leaveTypes.filter(t => (t.category || 'Paid') === 'Paid').length;
-  const unpaidTypes = leaveTypes.filter(t => t.category === 'Unpaid').length;
+  const paidTypes = leaveTypes.filter(isPaidType).length;
+  const unpaidTypes = leaveTypes.filter(t => !isPaidType(t)).length;
   const activeTypes = leaveTypes.filter(t => (t.status || 'Active') === 'Active').length;
 
   const filteredList = leaveTypes.filter(t => {
-    if (filterType === 'PAID') return (t.category || 'Paid') === 'Paid';
-    if (filterType === 'UNPAID') return t.category === 'Unpaid';
+    if (filterType === 'PAID') return isPaidType(t);
+    if (filterType === 'UNPAID') return !isPaidType(t);
     if (filterType === 'ACTIVE') return (t.status || 'Active') === 'Active';
     return true;
   });
@@ -53,57 +68,57 @@ export default function LeaveMasterSection({
           <table className={styles.table}>
             <thead>
               <tr>
-                <th>Leave Code</th>
                 <th>Leave Name</th>
-                <th>Paid / Unpaid</th>
-                <th>Annual Quota</th>
-                <th>Carry Forward</th>
-                <th>Max Accumulation</th>
-                <th>Encashment</th>
-                <th>Status</th>
+                <th>Alias</th>
+                <th style={{ textAlign: 'center' }}>Color</th>
+                <th style={{ textAlign: 'center' }}>Paid Leave</th>
+                <th style={{ textAlign: 'center' }}>Track Balance</th>
+                <th style={{ textAlign: 'center' }}>Probation</th>
                 <th style={{ textAlign: 'center' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
-              {filteredList.map((item) => (
-                <tr key={item.id}>
+              {filteredList.map((item) => {
+                const paid = isPaidType(item);
+                const trackBalance = item.trackBalance !== undefined ? Boolean(item.trackBalance) : paid;
+                return (
+                <tr key={item.id || item._id || item.code}>
                   <td>
-                    <span className={styles.codeBadge}>{item.code}</span>
+                    <div className={styles.leaveNameCell}>
+                      <GripVertical size={15} className={styles.dragHandle} />
+                      <span className={styles.typeName}>{item.name}</span>
+                    </div>
                   </td>
                   <td>
-                    <span className={styles.typeName}>{item.name}</span>
+                    <span className={styles.aliasText}>{item.code || '—'}</span>
                   </td>
-                  <td>
-                    <span className={item.category === 'Paid' ? styles.paidBadge : styles.unpaidBadge}>
-                      {item.category}
+                  <td style={{ textAlign: 'center' }}>
+                    <span
+                      className={styles.colorDot}
+                      style={{ backgroundColor: item.color || getLeaveDefaultColor(item.code) }}
+                      title={item.color || getLeaveDefaultColor(item.code)}
+                    />
+                  </td>
+                  <td style={{ textAlign: 'center' }}>
+                    {paid ? (
+                      <CheckCircle2 size={18} color="#10b981" style={{ verticalAlign: 'middle' }} />
+                    ) : (
+                      <XCircle size={18} color="#f43f5e" style={{ verticalAlign: 'middle' }} />
+                    )}
+                  </td>
+                  <td style={{ textAlign: 'center' }}>
+                    {trackBalance ? (
+                      <CheckCircle2 size={18} color="#10b981" style={{ verticalAlign: 'middle' }} />
+                    ) : (
+                      <XCircle size={18} color="#f43f5e" style={{ verticalAlign: 'middle' }} />
+                    )}
+                  </td>
+                  <td style={{ textAlign: 'center' }}>
+                    <span className={item.probation === 'disallow' ? styles.probationDisallow : styles.probationAllow}>
+                      {item.probation === 'disallow' ? 'Disallow' : 'Allow'}
                     </span>
                   </td>
-                  <td className={styles.numberCell}>
-                    <strong>
-                      {Number(item.annualQuota ?? item.quota) > 0
-                        ? `${item.annualQuota ?? item.quota} Days`
-                        : (item.category === 'Unpaid' ? 'No Limit' : 'No Quota')}
-                    </strong>
-                  </td>
-                  <td>
-                    <span className={(item.carryForward === 'Yes' || item.carryForward === true) ? styles.yesBadge : styles.noBadge}>
-                      {item.carryForward === true || item.carryForward === 'Yes' ? 'Yes' : 'No'}
-                    </span>
-                  </td>
-                  <td className={styles.numberCell}>
-                    {Number(item.maxAccumulation ?? item.maxCarryForward) > 0 ? `${item.maxAccumulation ?? item.maxCarryForward} Days` : '0'}
-                  </td>
-                  <td>
-                    <span className={(item.encashment === 'Yes' || item.encashment === true) ? styles.yesBadge : styles.noBadge}>
-                      {item.encashment === true || item.encashment === 'Yes' ? 'Yes' : 'No'}
-                    </span>
-                  </td>
-                  <td>
-                    <span className={(item.status || 'Active') === 'Active' ? styles.statusActive : styles.statusInactive}>
-                      {item.status || 'Active'}
-                    </span>
-                  </td>
-                  <td style={{ textAlign: 'right' }}>
+                  <td style={{ textAlign: 'center' }}>
                     <Dropdown
                       align="right"
                       trigger={
@@ -151,7 +166,8 @@ export default function LeaveMasterSection({
                     </Dropdown>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

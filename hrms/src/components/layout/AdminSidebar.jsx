@@ -241,7 +241,7 @@ const NAV_GROUPS = [
       },
       {
         path: '/admin/document-compliance',
-        name: 'Policies',
+        name: 'Alerts',
         icon: FileCheck,
         moduleKey: 'docs_compliance'
       },
@@ -519,7 +519,6 @@ function AdminSidebar({ isCollapsed, isDrawerOpen, setIsDrawerOpen, onLogout }) 
         <nav className={styles.navContainer}>
           {filteredNavGroups.map((group, groupIdx) => (
             <div key={groupIdx} className={styles.group}>
-              {!isCollapsed && <h2 className={styles.groupTitle}>{group.title}</h2>}
               <ul className={styles.groupList}>
                 {group.items.map((item, itemIdx) => {
                   const Icon = item.icon;

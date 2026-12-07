@@ -318,7 +318,7 @@ const USER_NAV_GROUPS = [
       { path: '/user/preferences', name: 'Preferences', icon: SlidersHorizontal, moduleKey: 'preferences' },
       { path: '/user/notifications?tab=notifications', name: 'Notifications', icon: Bell, moduleKey: 'notifications' },
       { path: '/user/templates', name: 'Templates', icon: FileText, moduleKey: 'templates' },
-      { path: '/user/document-compliance', name: 'Policies', icon: FileCheck, moduleKey: 'docs_compliance' }
+      { path: '/user/document-compliance', name: 'Alerts', icon: FileCheck, moduleKey: 'docs_compliance' }
     ]
   }
 ];
@@ -530,7 +530,6 @@ function UserSidebar({ isCollapsed, isDrawerOpen, setIsDrawerOpen, onLogout }) {
         <nav className={styles.navContainer}>
           {filteredGroups.map((group, groupIdx) => (
             <div key={groupIdx} className={styles.group}>
-              {!isCollapsed && <h2 className={styles.groupTitle}>{group.title}</h2>}
               <ul className={styles.groupList}>
                 {group.items.map((item, itemIdx) => {
                   const Icon = item.icon;

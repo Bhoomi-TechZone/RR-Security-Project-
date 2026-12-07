@@ -138,30 +138,6 @@ const SETUP_MODULES = [
     isExternal: true
   },
   {
-    id: 'sites',
-    title: 'Site Master',
-    desc: 'Configure operational branch sites, client deployment locations, and geofenced zones.',
-    category: 'all-masters-setup',
-    icon: MapPin,
-    badge: 'Locations',
-    iconBg: '#fdf2f8',
-    iconColor: '#db2777',
-    route: '/admin/masters?tab=sites',
-    isExternal: true
-  },
-  {
-    id: 'posts',
-    title: 'Post Master',
-    desc: 'Manage on-site guard posts, workstation assignments, and designated duty checkpoints.',
-    category: 'all-masters-setup',
-    icon: Shield,
-    badge: 'Security',
-    iconBg: '#f1f5f9',
-    iconColor: '#475569',
-    route: '/admin/masters?tab=posts',
-    isExternal: true
-  },
-  {
     id: 'shifts',
     title: 'Shift Master',
     desc: 'Define standard shifts, rotational schedules, start/end timings, and grace periods.',
@@ -248,18 +224,6 @@ const SETUP_MODULES = [
 
   // --- Payroll Setup Modules ---
   {
-    id: 'pay-groups',
-    title: 'Pay Groups',
-    desc: 'Configure salary structures, payment frequencies, and assign employee groups to pay brackets.',
-    category: 'payroll-setup',
-    icon: DollarSign,
-    badge: 'Structure',
-    iconBg: '#eff6ff',
-    iconColor: '#2563eb',
-    route: '/admin/payroll-setup?tab=pay-groups',
-    isExternal: true
-  },
-  {
     id: 'salary-earnings',
     title: 'Earnings Components',
     desc: 'Configure and manage earnings, basic wages, DA, HRA, allowances, reimbursements, and overtime pay.',
@@ -280,67 +244,7 @@ const SETUP_MODULES = [
     badge: 'Deductions',
     iconBg: '#fef2f2',
     iconColor: '#dc2626',
-    route: '/admin/masters?tab=salary-components&subTab=deductions', isExternal: true }, /*
-    isExternal: true
-  },
-  {
-    id: 'salary-components-old',
-
-
-    category: 'payroll-setup',
-    icon: Layers,
-
-    iconBg: '#ecfdf5',
-    iconColor: '#059669',
-
-    isExternal: true
-  },
-  {
-  */ { id: 'pay-schedules',
-    title: 'Pay Schedules',
-    desc: 'Set up recurring disbursement frequency timelines such as Monthly, Bi-Weekly, and Weekly.',
-    category: 'payroll-setup',
-    icon: Calendar,
-    badge: 'Timeline',
-    iconBg: '#f0f9ff',
-    iconColor: '#0284c7',
-    route: '/admin/payroll-setup?tab=pay-schedules',
-    isExternal: true
-  },
-  {
-    id: 'pay-cycles',
-    title: 'Pay Cycles',
-    desc: 'Define attendance cutoff bounds, calculation periods, and processing dates for payroll runs.',
-    category: 'payroll-setup',
-    icon: Clock,
-    badge: 'Cutoff',
-    iconBg: '#f5f3ff',
-    iconColor: '#7c3aed',
-    route: '/admin/payroll-setup?tab=pay-cycles',
-    isExternal: true
-  },
-  {
-    id: 'pay-days',
-    title: 'Pay Days',
-    desc: 'Configure fixed payout dates, last working day of month, or custom disbursement rules.',
-    category: 'payroll-setup',
-    icon: CalendarDays,
-    badge: 'Disbursement',
-    iconBg: '#fffbeb',
-    iconColor: '#d97706',
-    route: '/admin/payroll-setup?tab=pay-days',
-    isExternal: true
-  },
-  {
-    id: 'calculation-methods',
-    title: 'Salary Calculation Methods',
-    desc: 'Define daily salary rate formulas using Calendar Days, Fixed Days, or Working Days basis.',
-    category: 'payroll-setup',
-    icon: Calculator,
-    badge: 'Formula',
-    iconBg: '#fff1f2',
-    iconColor: '#e11d48',
-    route: '/admin/payroll-setup?tab=calculation-methods',
+    route: '/admin/masters?tab=salary-components&subTab=deductions',
     isExternal: true
   },
 
