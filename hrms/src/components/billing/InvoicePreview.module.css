@@ -1,0 +1,652 @@
+.splitWrapper {
+  display: grid;
+  grid-template-columns: 270px 1fr;
+  gap: 0;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  overflow: hidden;
+  min-height: 760px;
+}
+
+/* Left Sidebar */
+.leftSidebar {
+  border-right: 1px solid #e2e8f0;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+}
+
+.sidebarHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 14px;
+  border-bottom: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+
+.sidebarTitle {
+  font-size: 14px;
+  font-weight: 600;
+  color: #1e293b;
+}
+
+.sidebarAddBtn {
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #e2e8f0;
+  color: #334155;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.sidebarAddBtn:hover {
+  background: #22a047;
+  color: #ffffff;
+}
+
+.sidebarList {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  max-height: 760px;
+}
+
+.sidebarItem {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 14px;
+  background: #ffffff;
+  border: none;
+  border-bottom: 1px solid #f1f5f9;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.sidebarItem:hover {
+  background: #f8fafc;
+}
+
+.sidebarItemActive {
+  background: #eff6ff;
+  border-left: 3px solid #2563eb;
+}
+
+.sidebarItemTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.sidebarClient {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #1e293b;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebarAmount {
+  font-size: 12px;
+  font-weight: 600;
+  color: #2563eb;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.sidebarItemBottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+}
+
+.sidebarMeta {
+  color: #64748b;
+}
+
+.sidebarStatus {
+  font-weight: 600;
+}
+
+.statusPaid {
+  color: #15803d;
+}
+
+.statusOverdue {
+  color: #dc2626;
+}
+
+.statusDraft {
+  color: #2563eb;
+}
+
+.statusOpen {
+  color: #475569;
+}
+
+/* Right Detail Pane */
+.rightPane {
+  background: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 20px 28px;
+  gap: 14px;
+  overflow-x: auto;
+}
+
+.detailToolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.toolbarLeft {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.draftBadge {
+  padding: 3px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.toolbarActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.printSplitGroup {
+  display: inline-flex;
+  align-items: stretch;
+  border-radius: 4px;
+  border: none;
+  background: #2563eb;
+  box-shadow: 0 1px 2px rgba(37, 99, 235, 0.25);
+}
+
+.printMainBtn {
+  height: 28px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: transparent;
+  border: none;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.printMainBtn:hover {
+  background: #1d4ed8;
+}
+
+.printCaretBtn {
+  height: 28px;
+  padding: 0 7px;
+  background: transparent;
+  border: none;
+  border-left: 1px solid rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.printCaretBtn:hover {
+  background: #1d4ed8;
+}
+
+.editGreenBtn {
+  height: 28px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #22a047;
+  color: #ffffff;
+  border: none;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.editGreenBtn:hover {
+  background: #1c883c;
+}
+
+.actionGrayBtn {
+  height: 28px;
+  padding: 0 11px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #b84a39;
+  color: #ffffff;
+  border: none;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(184, 74, 57, 0.25);
+}
+
+.actionGrayBtn:hover {
+  background: #9e3d2e;
+}
+
+.closeBtn {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  color: #64748b;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.closeBtn:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+.menuList {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  min-width: 155px;
+}
+
+.menuItem {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: none;
+  background: transparent;
+  color: #334155;
+  font-size: 12.5px;
+  font-weight: 500;
+  border-radius: 4px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.menuItem:hover {
+  background: #f1f5f9;
+}
+
+.deleteItem {
+  color: #dc2626;
+}
+
+.deleteItem:hover {
+  background: #fef2f2;
+}
+
+/* Printable A4 Sheet */
+.a4Sheet {
+  position: relative;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+  padding: 18px 22px;
+  max-width: 820px;
+  width: 100%;
+  margin: 0 auto;
+  box-sizing: border-box;
+  color: #1e293b;
+  font-size: 11.5px;
+}
+
+.watermark {
+  position: absolute;
+  top: 44%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(-24deg);
+  font-size: 72px;
+  font-weight: 800;
+  color: rgba(148, 163, 184, 0.16);
+  letter-spacing: 0.18em;
+  pointer-events: none;
+  user-select: none;
+}
+
+.sheetHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #cbd5e1;
+}
+
+.companyBrand {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.brandLogoImg {
+  width: 64px;
+  height: 64px;
+  object-fit: contain;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.companyName {
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0 0 3px;
+}
+
+.companyLine {
+  margin: 1px 0;
+  color: #475569;
+  font-size: 11.5px;
+}
+
+.invoiceTitleBlock {
+  text-align: right;
+  min-width: 210px;
+}
+
+.taxInvoiceHeading {
+  font-size: 20px;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0 0 4px;
+}
+
+.copyTag {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #475569;
+  margin-bottom: 8px;
+}
+
+.metaMiniTable {
+  margin-left: auto;
+  border-collapse: collapse;
+  font-size: 11.5px;
+  text-align: left;
+}
+
+.metaMiniTable td {
+  padding: 2px 4px;
+  color: #334155;
+}
+
+.metaMiniTable td:last-child {
+  font-weight: 600;
+}
+
+.partiesGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  padding: 10px 0;
+}
+
+.partyHeading {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #64748b;
+  margin-bottom: 4px;
+}
+
+.partyName {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+  margin-bottom: 2px;
+}
+
+.partyLine {
+  font-size: 11.5px;
+  color: #475569;
+  line-height: 1.45;
+}
+
+.sheetTable {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 4px;
+  border: 1px solid #cbd5e1;
+}
+
+.sheetTable th {
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  padding: 6px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #334155;
+  text-align: left;
+}
+
+.sheetTable td {
+  border: 1px solid #e2e8f0;
+  padding: 6px 8px;
+  font-size: 11.5px;
+  color: #1e293b;
+  vertical-align: top;
+}
+
+.colSno {
+  width: 46px;
+  text-align: center !important;
+}
+
+.colHsn {
+  width: 85px;
+}
+
+.colRight {
+  text-align: right !important;
+  font-variant-numeric: tabular-nums;
+}
+
+.unitSub {
+  font-size: 10.5px;
+  color: #64748b;
+}
+
+/* Summary Split */
+.summarySplit {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  border: 1px solid #cbd5e1;
+  border-top: none;
+}
+
+.summaryLeft {
+  padding: 9px 12px;
+  border-right: 1px solid #cbd5e1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wordsLabel {
+  font-size: 11px;
+  color: #64748b;
+}
+
+.wordsText {
+  font-size: 12px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.bankHeading {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #334155;
+  margin-bottom: 4px;
+}
+
+.bankTable {
+  border-collapse: collapse;
+  font-size: 11.5px;
+}
+
+.bankTable td {
+  padding: 1.5px 6px 1.5px 0;
+  color: #334155;
+}
+
+.notesBlock {
+  font-size: 11.5px;
+  color: #475569;
+  padding-top: 4px;
+}
+
+.summaryRight {
+  display: flex;
+  flex-direction: column;
+}
+
+.taxRow {
+  display: flex;
+  justify-content: space-between;
+  padding: 5px 12px;
+  border-bottom: 1px solid #e2e8f0;
+  font-size: 11.5px;
+  color: #334155;
+  font-variant-numeric: tabular-nums;
+}
+
+.totalBox {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 12px;
+  background: #f8fafc;
+  font-size: 14px;
+  font-weight: 700;
+  color: #0f172a;
+  font-variant-numeric: tabular-nums;
+}
+
+.paidInfoBox {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 14px;
+  border-top: 1px solid #e2e8f0;
+  font-size: 11.5px;
+  color: #475569;
+}
+
+.termsSection {
+  border: 1px solid #cbd5e1;
+  border-top: none;
+  padding: 8px 12px;
+}
+
+.termsHeaderRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.termsLabel {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.eoe {
+  font-size: 10.5px;
+  color: #64748b;
+}
+
+.termsText {
+  margin: 0;
+  font-size: 11.5px;
+  color: #334155;
+}
+
+.signaturesRow {
+  display: flex;
+  justify-content: space-between;
+  padding: 40px 14px 12px;
+  border: 1px solid #cbd5e1;
+  border-top: none;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.sheetFooter {
+  display: flex;
+  justify-content: space-between;
+  padding-top: 10px;
+  font-size: 10.5px;
+  color: #64748b;
+}
+
+@media (max-width: 960px) {
+  .splitWrapper {
+    grid-template-columns: 1fr;
+  }
+
+  .leftSidebar {
+    max-height: 240px;
+    border-right: none;
+    border-bottom: 1px solid #e2e8f0;
+  }
+}
+
+@media print {
+  .leftSidebar,
+  .detailToolbar {
+    display: none !important;
+  }
+
+  .splitWrapper {
+    display: block;
+    border: none;
+  }
+
+  .rightPane {
+    padding: 0;
+    background: #ffffff;
+  }
+
+  .a4Sheet {
+    border: none;
+    box-shadow: none;
+    max-width: 100%;
+    padding: 0;
+  }
+}
