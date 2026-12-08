@@ -1,33 +1,22 @@
 .container {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
   width: 100%;
   box-sizing: border-box;
+  background: #ffffff;
+  padding: 4px 2px 24px;
 }
 
+/* ========================================================
+   Page Header (Title + Subtitle + Action Buttons)
+   ======================================================== */
 .pageHeader {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
   gap: 16px;
   flex-wrap: wrap;
-}
-
-.scopeBadge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
-  color: #1d4ed8;
-  padding: 3px 10px;
-  border-radius: 9999px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  margin-bottom: 6px;
-  text-transform: uppercase;
 }
 
 .pageTitle {
@@ -44,9 +33,10 @@
 .pageSubtitle {
   font-size: var(--text-sm, 12px);
   color: var(--text-secondary, #64748b);
-  margin-top: 4px;
+  margin: 4px 0 0;
 }
 
+/* Header Action Buttons (Refresh, Export Statement, New Invoice) */
 .headerActions {
   display: flex;
   align-items: center;
@@ -58,25 +48,23 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  height: 28px;
-  padding: 0 8px;
-  background-color: var(--surface, #ffffff);
-  border: 1px solid var(--border, #e2e8f0);
+  height: 30px;
+  padding: 0 9px;
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
   border-radius: 5px;
-  color: var(--text-secondary, #475569);
+  color: #475569;
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-  box-shadow: var(--shadow-xs);
   transition: all 0.15s ease;
   white-space: nowrap;
 }
 
 .refreshBtn:hover {
   background-color: #f8fafc;
-  border-color: var(--primary, #2563eb);
-  color: var(--primary, #2563eb);
+  border-color: #2563eb;
+  color: #2563eb;
 }
 
 .exportBtn {
@@ -84,8 +72,8 @@
   align-items: center;
   justify-content: center;
   gap: 5px;
-  height: 28px;
-  padding: 0 10px;
+  height: 30px;
+  padding: 0 11px;
   background: #f3c995;
   color: #1e293b;
   border: 1px solid #f3c995;
@@ -102,7 +90,543 @@
   border-color: #eab87b;
 }
 
-.primaryActionBtn {
+.newInvoiceBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 13px;
+  background: #22a047;
+  color: #ffffff;
+  border: none;
+  border-radius: 5px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+  box-shadow: 0 1px 2px rgba(16, 185, 129, 0.25);
+  white-space: nowrap;
+}
+
+.newInvoiceBtn:hover {
+  background: #1c883c;
+}
+
+.spinning {
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ========================================================
+   3-Column KPI Cards (Card style like before)
+   ======================================================== */
+.kpiRow {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+
+.kpiCard {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 16px 20px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.kpiCard:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+}
+
+.kpiCardActive {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
+}
+
+.kpiCardBlue {
+  border-top: 1px solid #e2e8f0;
+}
+
+.kpiCardGreen {
+  border-top: 1px solid #e2e8f0;
+}
+
+.kpiCardAmber {
+  border-top: 1px solid #e2e8f0;
+}
+
+.kpiTopRow {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  position: relative;
+  z-index: 1;
+}
+
+.kpiLabel {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #64748b;
+}
+
+.kpiIconBlue {
+  color: #2563eb;
+}
+
+.kpiIconGreen {
+  color: #16a34a;
+}
+
+.kpiIconAmber {
+  color: #d97706;
+}
+
+.kpiValue {
+  font-size: 24px;
+  font-weight: 700;
+  color: #0f172a;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  position: relative;
+  z-index: 1;
+}
+
+.kpiSubText {
+  font-size: 12px;
+  color: #64748b;
+  margin-top: 6px;
+  position: relative;
+  z-index: 1;
+}
+
+.kpiMetaMuted {
+  color: #059669;
+  font-weight: 600;
+}
+
+.kpiTrendAlert {
+  color: #dc2626;
+  font-weight: 600;
+}
+
+.kpiDecorCircle {
+  position: absolute;
+  right: -18px;
+  bottom: -24px;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.decorBlue {
+  background: #e0e7ff;
+}
+
+.decorGreen {
+  background: #dcfce7;
+}
+
+.decorAmber {
+  background: #fef3c7;
+}
+
+/* ========================================================
+   Section Toolbar ("All Invoices" + Filter Icon)
+   ======================================================== */
+.sectionToolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 0 0;
+}
+
+.sectionTitleGroup {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sectionTitle {
+  font-size: 15px;
+  font-weight: 600;
+  color: #1e293b;
+  margin: 0;
+}
+
+.resetFilterChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #2563eb;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.resetFilterChip:hover {
+  background: #dbeafe;
+}
+
+.toolbarRight {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.filterToggleBtn {
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #e2e8f0;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.filterToggleBtn:hover {
+  background: #cbd5e1;
+  color: #1e293b;
+}
+
+.filterToggleActive {
+  background: #dbeafe;
+  color: #1d4ed8;
+  border-color: #93c5fd;
+}
+
+/* ========================================================
+   Collapsible Filter Bar
+   ======================================================== */
+.filtersContainer {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 12px 14px;
+}
+
+.controlsRow {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.dropdownsGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(150px, 1fr));
+  gap: 12px;
+  flex: 1;
+}
+
+.fieldGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.searchFieldGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 220px;
+  flex: 1;
+}
+
+.fieldLabel {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.selectDropdown {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #1e293b;
+  font-size: 12.5px;
+  outline: none;
+}
+
+.selectDropdown:focus {
+  border-color: #2563eb;
+}
+
+.monthStepper {
+  display: flex;
+  align-items: stretch;
+  height: 32px;
+  border: 1px solid #cbd5e1;
+  border-radius: 5px;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.stepperArrowBtn {
+  width: 32px;
+  background: #848d9a;
+  color: #ffffff;
+  border: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+  flex-shrink: 0;
+}
+
+.stepperArrowBtn:hover {
+  background: #64748b;
+}
+
+.stepperValueBtn {
+  flex: 1;
+  min-width: 96px;
+  background: #ffffff;
+  border: none;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #475569;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.stepperValueBtn:hover {
+  background: #f8fafc;
+}
+
+.stepperValueActive {
+  color: #1e293b;
+}
+
+.searchBoxGroup {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.searchInput {
+  width: 100%;
+  height: 32px;
+  padding: 0 32px 0 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #1e293b;
+  font-size: 12.5px;
+  outline: none;
+}
+
+.searchInput:focus {
+  border-color: #2563eb;
+}
+
+.searchIconBtn {
+  position: absolute;
+  right: 10px;
+  color: #94a3b8;
+  display: inline-flex;
+  pointer-events: none;
+}
+
+/* ========================================================
+   Clean Accounting-Style Invoices Table
+   ======================================================== */
+.tableWrapper {
+  width: 100%;
+  background: #ffffff;
+  border-top: 1px solid #e2e8f0;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.tableResponsive {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.dataTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.dataTable thead th {
+  background: #f1f3f5;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  padding: 10px 14px;
+  border-bottom: 1px solid #e2e8f0;
+  white-space: nowrap;
+}
+
+.dataTable tbody td {
+  padding: 10px 14px;
+  border-bottom: 1px solid #eef2f6;
+  color: #334155;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.tableRow {
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.tableRow:hover {
+  background: #f8fafc;
+}
+
+.rowPaid {
+  background: #f4f9f3;
+}
+
+.rowPaid:hover {
+  background: #ebf5e9;
+}
+
+.dateCell {
+  color: #475569;
+  font-variant-numeric: tabular-nums;
+}
+
+.invoiceNoCell {
+  color: #1e293b;
+  font-weight: 500;
+}
+
+.clientCell {
+  color: #334155;
+  font-weight: 500;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.periodCell {
+  color: #475569;
+  font-size: 12.5px;
+}
+
+.mutedCell {
+  color: #64748b;
+  font-variant-numeric: tabular-nums;
+}
+
+.dueDaysOverdue {
+  color: #dc2626;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.alignCenter {
+  text-align: center !important;
+}
+
+.alignRight {
+  text-align: right !important;
+}
+
+.amountCell,
+.dueAmountCell {
+  font-variant-numeric: tabular-nums;
+  color: #1e293b;
+  font-weight: 500;
+}
+
+/* Inline Status Styles (Matching Reference) */
+.statusDraftBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: transparent;
+  border: none;
+  padding: 2px 6px;
+  color: #2563eb;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.statusDraftBtn:hover {
+  background: #eff6ff;
+}
+
+.statusTextOpen {
+  color: #475569;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.statusTextPaid {
+  color: #15803d;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.statusTextOverdue {
+  color: #dc2626;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.statusTextPartial {
+  color: #b45309;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.statusTextCancelled {
+  color: #64748b;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: line-through;
+}
+
+/* Blue Options Button (Matching All Clients Table) */
+.optionsBtn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -116,701 +640,103 @@
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.15s ease;
-  box-shadow: 0 2px 4px rgba(37, 99, 235, 0.25);
-  white-space: nowrap;
-}
-
-.primaryActionBtn:hover {
-  background: #1d4ed8;
-}
-
-.spinning {
-  animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-  from {
-    transform: rotate(0deg);
-  }
-
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-/* KPI Cards Row */
-.kpiRow {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 16px;
-}
-
-@media (max-width: 1024px) {
-  .kpiRow {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-
-@media (max-width: 600px) {
-  .kpiRow {
-    grid-template-columns: 1fr;
-  }
-}
-
-.kpiCard {
-  position: relative;
-  overflow: hidden;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  padding: 18px 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
-  transition: box-shadow 0.2s ease, border-color 0.2s ease;
-}
-
-.kpiCard:hover {
-  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.07);
-  border-color: #cbd5e1;
-}
-
-.kpiTopRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  position: relative;
-  z-index: 1;
-}
-
-.kpiLabel {
-  font-size: 13px;
-  font-weight: 500;
-  color: #64748b;
-  margin: 0;
-}
-
-.kpiIconBlue {
-  color: #2563eb;
-  flex-shrink: 0;
-}
-
-.kpiIconGreen {
-  color: #10b981;
-  flex-shrink: 0;
-}
-
-.kpiIconAmber {
-  color: #f59e0b;
-  flex-shrink: 0;
-}
-
-.kpiIconPurple {
-  color: #7c3aed;
-  flex-shrink: 0;
-}
-
-.kpiValue {
-  font-size: 20px;
-  font-weight: 400;
-  color: #0f172a;
-  line-height: 1.2;
-  position: relative;
-  z-index: 1;
-}
-
-.kpiSubText {
-  font-size: 12.5px;
-  color: #64748b;
-  position: relative;
-  z-index: 1;
-}
-
-.kpiDecorCircle {
-  position: absolute;
-  right: -18px;
-  bottom: -24px;
-  width: 96px;
-  height: 96px;
-  border-radius: 50%;
-  pointer-events: none;
-  z-index: 0;
-}
-
-.decorBlue {
-  background: rgba(37, 99, 235, 0.08);
-}
-
-.decorGreen {
-  background: rgba(16, 185, 129, 0.1);
-}
-
-.decorAmber {
-  background: rgba(245, 158, 11, 0.1);
-}
-
-.decorPurple {
-  background: rgba(124, 58, 237, 0.08);
-}
-
-.kpiIconWrap {
-  width: 46px;
-  height: 46px;
-  border-radius: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.iconBlue {
-  background: #eff6ff;
-  color: #2563eb;
-}
-
-.iconGreen {
-  background: #ecfdf5;
-  color: #059669;
-}
-
-.iconAmber {
-  background: #fffbeb;
-  color: #d97706;
-}
-
-.iconPurple {
-  background: #f5f3ff;
-  color: #7c3aed;
-}
-
-.kpiContent {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.kpiLabel {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-secondary, #64748b);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.kpiValue {
-  font-size: 20px;
-  font-weight: 400;
-  color: var(--text-primary, #0f172a);
-}
-
-.kpiSubText {
-  font-size: 11.5px;
-  color: #64748b;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.kpiTrendPos {
-  color: #059669;
-  font-weight: 600;
-}
-
-.kpiTrendAlert {
-  color: #dc2626;
-  font-weight: 600;
-}
-
-/* Filter Card (Unified with Table) */
-.filtersContainer {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 16px 16px 0 0;
-  padding: 20px 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  border-bottom: 1px solid #e2e8f0;
-}
-
-.controlsRow {
-  display: flex;
-  flex-direction: row;
-  align-items: flex-end;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.dropdownsGrid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(150px, 1fr));
-  gap: 12px;
-  flex: 1;
-  min-width: 460px;
-}
-
-.fieldGroup {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.fieldLabel {
-  font-size: 0.82rem;
-  font-weight: 700;
-  color: #334155;
-  text-transform: capitalize;
-  margin: 0;
-}
-
-.selectDropdown {
-  width: 100%;
-  height: 38px;
-  padding: 0 32px 0 12px;
-  border: 1px solid #cbd5e1;
-  background-color: #ffffff;
-  border-radius: 6px;
-  font-size: 0.82rem;
-  font-weight: 500;
-  color: #1e293b;
-  outline: none;
-  cursor: pointer;
-  appearance: none;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%2364748b' stroke-width='2'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M19 9l-7 7-7-7'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 10px center;
-  background-size: 13px;
-}
-
-.selectDropdown:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
-}
-
-.searchFieldGroup {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  flex: 0 1 260px;
-  min-width: 200px;
-  max-width: 260px;
-}
-
-.searchBoxGroup {
-  display: flex;
-  align-items: center;
-  width: 100%;
-}
-
-.searchInput {
-  flex: 1;
-  height: 38px;
-  padding: 0 12px;
-  border: 1px solid #cbd5e1;
-  border-right: none;
-  border-radius: 6px 0 0 6px;
-  background: #ffffff;
-  color: #1e293b;
-  font-size: 0.82rem;
-  outline: none;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-
-.searchInput:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
-}
-
-.searchIconBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 38px;
-  height: 38px;
-  background-color: #2563eb;
-  color: #ffffff;
-  border-radius: 0 6px 6px 0;
-  flex-shrink: 0;
-}
-
-.clearFiltersBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 28px;
-  padding: 0 10px;
-  background: #f3c995;
-  border: 1px solid #f3c995;
-  border-radius: 5px;
-  color: #1e293b;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: all 0.15s ease;
-}
-
-.clearFiltersBtn:hover {
-  background: #eab87b;
-  border-color: #eab87b;
-}
-
-/* Invoices Data Table */
-.tableCard {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-top: none;
-  border-radius: 0 0 16px 16px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-  overflow: hidden;
-}
-
-.tableHeaderBar {
-  padding: 14px 20px;
-  border-bottom: 1px solid #e2e8f0;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  background: #fafafa;
-}
-
-.tableTitle {
-  font-size: 14px;
-  font-weight: 700;
-  color: #0f172a;
-  margin: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.rowCountBadge {
-  background: #e2e8f0;
-  color: #334155;
-  font-size: 11.5px;
-  font-weight: 700;
-  padding: 2px 8px;
-  border-radius: 9999px;
-}
-
-.tableResponsive {
-  overflow-x: auto;
-  width: 100%;
-}
-
-.dataTable {
-  width: 100%;
-  border-collapse: separate;
-  border-spacing: 0;
-  text-align: left;
-  font-family: var(--font-sans);
-}
-
-.dataTable th {
-  background-color: #f8fafc;
-  padding: 14px 16px;
-  font-weight: 700;
-  color: #475569;
-  text-transform: uppercase;
-  font-size: 12px;
-  letter-spacing: 0.05em;
-  border-bottom: 1px solid #e2e8f0;
-  white-space: nowrap;
-}
-
-.thIndex {
-  width: 45px;
-  text-align: center;
-}
-
-.thActions {
-  text-align: right;
-  padding-right: 20px;
-}
-
-.tdIndex {
-  text-align: center;
-}
-
-.indexNumber {
-  font-size: 13px;
-  font-weight: 600;
-  color: #64748b;
-}
-
-.dataTable td {
-  padding: 14px 16px;
-  border-bottom: 1px solid #f1f5f9;
-  color: #1e293b;
-  font-size: 13.5px;
-  vertical-align: middle;
-  background-color: #ffffff;
   transition: background-color 0.15s ease;
-}
-
-.tableRow {
-  cursor: pointer;
-}
-
-.tableRow:hover td {
-  background-color: #f1f5f9;
-}
-
-.primaryCellText {
-  font-weight: 700;
-  color: #0f172a;
-  font-size: 13.5px;
-}
-
-.quickViewBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 29px;
-  height: 29px;
-  border-radius: 50%;
-  border: 1px solid #2563eb;
-  background-color: #2563eb;
-  color: #ffffff;
-  cursor: pointer;
-  transition: all 0.15s ease;
-  flex-shrink: 0;
-}
-
-.quickViewBtn:hover {
-  background-color: #1d4ed8;
-  border-color: #1d4ed8;
-}
-
-.optionsBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  height: 29px;
-  padding: 0 12px;
-  border-radius: 6px;
-  border: 1px solid #2563eb;
-  background-color: #2563eb;
-  color: #ffffff;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.15s ease;
   white-space: nowrap;
 }
 
 .optionsBtn:hover {
-  background-color: #1d4ed8;
-  border-color: #1d4ed8;
+  background: #1d4ed8;
 }
 
-.chevronIcon {
-  color: #f1f5f9;
+/* Inline Action ("Edit v", "Receipt v", "Print v") */
+.inlineActionGroup {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
 }
 
+.actionTextLink {
+  background: transparent;
+  border: none;
+  padding: 2px 4px;
+  color: #2563eb;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.actionTextLink:hover {
+  text-decoration: underline;
+}
+
+.actionCaretBtn {
+  background: transparent;
+  border: none;
+  padding: 3px 4px;
+  color: #475569;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+}
+
+.actionCaretBtn:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+/* Dropdown Menu Items */
 .menuList {
   list-style: none;
   margin: 0;
-  padding: 0;
+  padding: 4px;
+  min-width: 165px;
 }
 
 .menuItem {
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 16px;
-  background: none;
+  gap: 8px;
+  padding: 7px 10px;
   border: none;
-  font-size: 13px;
-  color: #475569;
-  text-align: left;
+  background: transparent;
+  color: #334155;
+  font-size: 12.5px;
+  font-weight: 500;
+  border-radius: 5px;
   cursor: pointer;
-  transition: all 0.15s ease;
+  text-align: left;
+  transition: background-color 0.12s ease;
 }
 
 .menuItem:hover {
-  background-color: #f8fafc;
+  background: #f1f5f9;
   color: #0f172a;
 }
 
 .deleteItem {
-  color: #ef4444;
+  color: #dc2626;
 }
 
 .deleteItem:hover {
-  color: #dc2626 !important;
-  background-color: #fef2f2 !important;
-}
-
-.invBadge {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-weight: 700;
-  font-family: monospace;
-  font-size: 12.5px;
-  color: #2563eb;
-  background: #eff6ff;
-  border: 1px solid #dbeafe;
-  padding: 3px 8px;
-  border-radius: 6px;
-}
-
-.clientCol {
-  display: flex;
-  flex-direction: column;
-}
-
-.clientName {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text-primary, #0f172a);
-}
-
-.clientMeta {
-  font-size: 12.5px;
-  font-weight: 500;
-  color: #64748b;
-}
-
-.workforceCol {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.workforceBadge {
-  background: #f1f5f9;
-  color: #334155;
-  padding: 2px 8px;
-  border-radius: 6px;
-  font-size: 11.5px;
-  font-weight: 600;
-}
-
-.amountText {
-  font-weight: 700;
-  color: var(--text-primary, #0f172a);
-  font-size: 13.5px;
-}
-
-.statusPill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 10px;
-  border-radius: 9999px;
-  font-size: 11.5px;
-  font-weight: 700;
-}
-
-.statusPaid {
-  background: #ecfdf5;
-  color: #059669;
-  border: 1px solid #a7f3d0;
-}
-
-.statusPending {
-  background: #fffbeb;
-  color: #d97706;
-  border: 1px solid #fde68a;
-}
-
-.statusOverdue {
   background: #fef2f2;
-  color: #dc2626;
-  border: 1px solid #fecaca;
-}
-
-.statusPartiallyPaid {
-  background: #eff6ff;
-  color: #2563eb;
-  border: 1px solid #bfdbfe;
-}
-
-.alignRight {
-  text-align: right;
-}
-
-.actionButtonGroup {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-}
-
-.iconActionBtn {
-  width: 32px;
-  height: 32px;
-  border-radius: 6px;
-  border: 1px solid #e2e8f0;
-  background: #ffffff;
-  color: #475569;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.iconActionBtn:hover {
-  background: #f1f5f9;
-  color: #0f172a;
-  border-color: #cbd5e1;
-}
-
-.viewActionBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 10px;
-  border-radius: 6px;
-  border: 1px solid #bfdbfe;
-  background: #eff6ff;
-  color: #1d4ed8;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.viewActionBtn:hover {
-  background: #dbeafe;
-}
-
-.payActionBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 10px;
-  border-radius: 6px;
-  border: 1px solid #bbf7d0;
-  background: #f0fdf4;
-  color: #15803d;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.payActionBtn:hover {
-  background: #dcfce7;
+  color: #b91c1c;
 }
 
 .emptyCell {
-  text-align: center;
+  text-align: center !important;
   padding: 40px 20px !important;
   color: #64748b;
-  font-size: 14px;
+  font-size: 13.5px;
 }
 
-/* Modals */
+/* ========================================================
+   Modals (Preserved & Polished)
+   ======================================================== */
 .modalOverlay {
   position: fixed;
   inset: 0;
@@ -846,7 +772,6 @@
     opacity: 0;
     transform: scale(0.97);
   }
-
   to {
     opacity: 1;
     transform: scale(1);
@@ -1020,43 +945,62 @@
   align-items: center;
   justify-content: center;
   gap: 5px;
-  height: 28px;
-  padding: 0 10px;
-  background: #f3c995;
-  border: 1px solid #f3c995;
-  color: #1e293b;
+  height: 30px;
+  padding: 0 12px;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  color: #334155;
   border-radius: 5px;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
 }
 
 .cancelBtn:hover {
-  background: #eab87b;
-  border-color: #eab87b;
+  background: #e2e8f0;
+}
+
+.draftBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 12px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1d4ed8;
+  border-radius: 5px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.draftBtn:hover {
+  background: #dbeafe;
 }
 
 .submitBtn {
-  height: 28px;
-  padding: 0 11px;
-  background: #2563eb;
+  height: 30px;
+  padding: 0 14px;
+  background: #22a047;
   border: none;
   color: #ffffff;
   border-radius: 5px;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
-  box-shadow: 0 2px 4px rgba(37, 99, 235, 0.2);
   white-space: nowrap;
 }
 
 .submitBtn:hover {
-  background: #1d4ed8;
+  background: #1c883c;
 }
 
 /* Tax Invoice Specific Styling */
@@ -1156,115 +1100,40 @@
   margin: 0;
 }
 
-
 /* ========================================================
-   Responsive Breakpoints for Client Billing Module
+   Responsive Breakpoints
    ======================================================== */
 @media (max-width: 992px) {
-  .tableResponsive {
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
+  .dataTable {
+    min-width: 880px;
   }
 
-  .dataTable {
-    min-width: 940px;
+  .dropdownsGrid {
+    grid-template-columns: repeat(2, 1fr);
   }
 }
 
 @media (max-width: 768px) {
-  .pageHeader {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 14px;
-    margin-bottom: 18px;
-  }
-
-  .pageTitle {
-    font-size: 22px;
-  }
-
-  .headerActions {
-    width: 100%;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .actionBtn,
-  .primaryActionBtn {
-    width: 100%;
-    justify-content: center;
-  }
-
   .kpiRow {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: 1fr;
     gap: 12px;
-  }
-
-  .kpiCard {
-    padding: 14px 16px;
   }
 
   .kpiValue {
     font-size: 20px;
   }
 
-  .filterCard {
-    flex-direction: column;
-    align-items: stretch;
-    padding: 14px 16px;
-    gap: 12px;
+  .dropdownsGrid {
+    grid-template-columns: 1fr;
   }
 
-  .searchBox {
-    max-width: 100%;
-    width: 100%;
-    min-width: 0;
+  .invoiceBilledGrid {
+    grid-template-columns: 1fr;
   }
 
-  .filterControls {
-    flex-direction: column;
-    width: 100%;
-    gap: 10px;
-  }
-
-  .selectDropdown,
-  .clearFiltersBtn {
-    width: 100%;
-    height: 38px;
-    justify-content: center;
-    text-align: center;
-  }
-
-  .tableResponsive {
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .dataTable {
-    min-width: 940px;
-  }
-
-  .dataTable th,
-  .dataTable td {
-    padding: 10px 14px;
-    font-size: 13px;
-  }
-
-  .modalDialog,
   .taxModalContent {
     max-width: 95%;
     max-height: 92vh;
     margin: 10px auto;
-  }
-}
-
-@media (max-width: 480px) {
-  .kpiRow {
-    grid-template-columns: 1fr;
-    gap: 10px;
-  }
-
-  .pageTitle {
-    font-size: 20px;
   }
 }
