@@ -78,7 +78,25 @@ export const TAX_OPTIONS = [
   { label: 'GST 28%', rate: 28 }
 ];
 
-export const UNIT_OPTIONS = ['Guards', 'Nos', 'Shifts', 'Months', 'Hours', 'Contract'];
+export const UNIT_OPTIONS = [
+  'Nos',
+  'Pcs',
+  'Box',
+  'Set',
+  'Pair',
+  'Kg',
+  'Gram',
+  'Litre',
+  'Meter',
+  'Guards',
+  'Months',
+  'Days',
+  'Shifts',
+  'Hours',
+  'Contract'
+];
+
+export const MONTHLY_PRORATA_UNITS = ['Guards', 'Months'];
 
 export const RATE_TIERS = [
   { key: 'baserate', label: 'Baserate' },
@@ -268,7 +286,19 @@ export const computeLineAmounts = (
   const rawDiscount = Math.max(0, parseFloat(item.discount) || 0);
   const taxRate = parseFloat(item.taxRate) || 0;
 
-  const grossBeforeDiscount = qty * rate;
+  const unit = item.unit || 'Nos';
+  const isMonthlyProrata = MONTHLY_PRORATA_UNITS.includes(unit);
+  const monthDays = Math.max(1, parseFloat(item.monthDays) || 30);
+  const workedDays =
+    item.workedDays !== undefined && item.workedDays !== ''
+      ? Math.max(0, parseFloat(item.workedDays) || 0)
+      : monthDays;
+
+  const absentDays = isMonthlyProrata ? Math.max(0, parseFloat(item.absentDays) || 0) : 0;
+  const effectiveUnits = isMonthlyProrata
+    ? Math.max(0, (qty * workedDays - absentDays) / monthDays)
+    : qty;
+  const grossBeforeDiscount = effectiveUnits * rate;
   const discountedAmount =
     discountType === 'flat'
       ? Math.max(0, grossBeforeDiscount - rawDiscount)

@@ -29,15 +29,6 @@ import StatutoryReports from '../../components/payroll/StatutoryReports';
 import StatutoryDownloadModal from '../../components/payroll/StatutoryDownloadModal';
 import PayrollExportModal from '../../components/payroll/PayrollExportModal';
 
-// Rate Revision & Arrears Components
-import RateRevisionFilters from '../../components/payroll/RateRevisionFilters';
-import RateRevisionTable from '../../components/payroll/RateRevisionTable';
-import RateRevisionForm from '../../components/payroll/RateRevisionForm';
-import RateRevisionDetailsDrawer from '../../components/payroll/RateRevisionDetailsDrawer';
-import ArrearsFilters from '../../components/payroll/ArrearsFilters';
-import ArrearsTable from '../../components/payroll/ArrearsTable';
-import ArrearsDetailsDrawer from '../../components/payroll/ArrearsDetailsDrawer';
-
 // Full & Final / Separation Components & Data
 import SeparationDashboard from '../../components/payroll/SeparationDashboard';
 import separationService from '../../services/separationService';
@@ -45,6 +36,8 @@ import { getStoredFnF } from '../../data/fnfData';
 
 import GratuityManagementTab from '../../components/payroll/GratuityManagementTab';
 import BonusManagementTab from '../../components/payroll/BonusManagementTab';
+import ArrearsManagementTab from '../../components/payroll/ArrearsManagementTab';
+import RateRevisionManagementTab from '../../components/payroll/RateRevisionManagementTab';
 import PayrollPeriodsTab from '../../components/payroll/PayrollPeriodsTab';
 import RunPayrollTab from '../../components/payroll/RunPayrollTab';
 import RecalculationTab from '../../components/payroll/RecalculationTab';
@@ -104,33 +97,11 @@ export default function PayrollManagement() {
   const [deptFilter, setDeptFilter] = useState('');
   const [desigFilter, setDesigFilter] = useState('');
 
-  // Rate Revision Filters State
-  const [revSearch, setRevSearch] = useState('');
-  const [revClientFilter, setRevClientFilter] = useState('');
-  const [revStatusFilter, setRevStatusFilter] = useState('');
-
-  // Arrears Filters State
-  const [arrSearch, setArrSearch] = useState('');
-  const [arrClientFilter, setArrClientFilter] = useState('');
-  const [arrStatusFilter, setArrStatusFilter] = useState('');
-
   // Slips Filters State
   const [slipSearch, setSlipSearch] = useState('');
   const [slipClientFilter, setSlipClientFilter] = useState('');
   const [slipDeptFilter, setSlipDeptFilter] = useState('');
   const [slipStatusFilter, setSlipStatusFilter] = useState('');
-
-  // Modals & Drawers State
-  const [selectedRevision, setSelectedRevision] = useState(null);
-  const [isRevisionDrawerOpen, setIsRevisionDrawerOpen] = useState(false);
-  const [isRevisionFormOpen, setIsRevisionFormOpen] = useState(false);
-  const [editingRevision, setEditingRevision] = useState(null);
-
-  const [selectedArrear, setSelectedArrear] = useState(null);
-  const [isArrearDrawerOpen, setIsArrearDrawerOpen] = useState(false);
-
-  const [rejectRevisionRecord, setRejectRevisionRecord] = useState(null);
-  const [rejectReason, setRejectReason] = useState('');
 
   const [page, setPage] = useState(1);
 
@@ -338,41 +309,6 @@ export default function PayrollManagement() {
     });
   }, [records, search, clientFilter, deptFilter, desigFilter]);
 
-  // Filtered Rate Revisions for Tab 3
-  const filteredRevisions = useMemo(() => {
-    return revisions.filter((item) => {
-      const q = revSearch.toLowerCase().trim();
-      const clientName = item.client || item.clientName || '';
-      const status = item.status || item.revisionStatus || '';
-      const revId = item.revisionId || item.id || '';
-
-      if (q && !`${item.employeeName} ${item.employeeCode} ${clientName} ${item.designation} ${revId}`.toLowerCase().includes(q)) {
-        return false;
-      }
-      if (revClientFilter && clientName !== revClientFilter) return false;
-      if (revStatusFilter && status !== revStatusFilter) return false;
-      return true;
-    });
-  }, [revisions, revSearch, revClientFilter, revStatusFilter]);
-
-  // Filtered Arrears for Tab 4
-  const filteredArrears = useMemo(() => {
-    return arrears.filter((item) => {
-      const q = arrSearch.toLowerCase().trim();
-      const clientName = item.client || item.clientName || '';
-      const pStatus = item.payrollStatus || '';
-      const arrId = item.arrearId || item.id || '';
-      const revId = item.revisionId || '';
-
-      if (q && !`${item.employeeName} ${item.employeeCode} ${clientName} ${item.designation} ${arrId} ${revId}`.toLowerCase().includes(q)) {
-        return false;
-      }
-      if (arrClientFilter && clientName !== arrClientFilter) return false;
-      if (arrStatusFilter && pStatus !== arrStatusFilter) return false;
-      return true;
-    });
-  }, [arrears, arrSearch, arrClientFilter, arrStatusFilter]);
-
   // Filtered Salary Slips for Tab 5
   const filteredSlips = useMemo(() => {
     return slips.filter((slip) => {
@@ -390,13 +326,9 @@ export default function PayrollManagement() {
   // Active paginated rows
   const activeRows = activeTab === 'structure'
     ? filteredStructure
-    : activeTab === 'rate-revision'
-      ? filteredRevisions
-      : activeTab === 'arrears'
-        ? filteredArrears
-        : activeTab === 'slips'
-          ? filteredSlips
-          : [];
+    : activeTab === 'slips'
+      ? filteredSlips
+      : [];
 
   const paginatedRows = activeRows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
@@ -406,114 +338,12 @@ export default function PayrollManagement() {
     setClientFilter('');
     setDeptFilter('');
     setDesigFilter('');
-    setRevSearch('');
-    setRevClientFilter('');
-    setRevStatusFilter('');
-    setArrSearch('');
-    setArrClientFilter('');
-    setArrStatusFilter('');
     setSlipSearch('');
     setSlipClientFilter('');
     setSlipDeptFilter('');
     setSlipStatusFilter('');
     setPage(1);
     notify('Filters reset.', 'info');
-  };
-
-  // Actions: Rate Revision Handlers
-  const handleSaveRevision = async (revData) => {
-    try {
-      await payrollService.saveRateRevision(activeCompanyId, revData);
-      notify(`✓ Rate revision saved for ${revData.employeeName}.`, 'success');
-      setIsRevisionFormOpen(false);
-      setEditingRevision(null);
-      fetchAllPayrollData();
-    } catch (err) {
-      notify(err.message || 'Failed to save rate revision', 'error');
-    }
-  };
-
-  const handleApproveRevision = async (rev) => {
-    try {
-      const revKey = rev.revisionId || rev.id;
-      await payrollService.saveRateRevision(activeCompanyId, {
-        ...rev,
-        status: 'Approved',
-        revisionStatus: 'Approved',
-        approvedBy: 'Admin User',
-        approvalDate: new Date().toISOString().slice(0, 10),
-        rejectionReason: null
-      });
-
-      notify(`✓ Revision ${revKey} approved for ${rev.employeeName}. Linked arrears ready for payroll.`, 'success');
-      setIsRevisionDrawerOpen(false);
-      setSelectedRevision(null);
-      fetchAllPayrollData();
-    } catch (err) {
-      notify(err.message || 'Failed to approve revision', 'error');
-    }
-  };
-
-  const handleInitiateRejectRevision = (rev) => {
-    setRejectRevisionRecord(rev);
-    setRejectReason('');
-  };
-
-  const handleConfirmRejectRevision = async () => {
-    if (!rejectReason.trim()) {
-      notify('Please provide a mandatory reason for rejection.', 'error');
-      return;
-    }
-    const rev = rejectRevisionRecord;
-    try {
-      await payrollService.saveRateRevision(activeCompanyId, {
-        ...rev,
-        status: 'Rejected',
-        revisionStatus: 'Rejected',
-        approvedBy: 'Admin User',
-        approvalDate: new Date().toISOString().slice(0, 10),
-        rejectionReason: rejectReason.trim()
-      });
-
-      setRejectRevisionRecord(null);
-      setRejectReason('');
-      setIsRevisionDrawerOpen(false);
-      setSelectedRevision(null);
-      notify(`Revision rejected for ${rev.employeeName}.`, 'info');
-      fetchAllPayrollData();
-    } catch (err) {
-      notify(err.message || 'Failed to reject revision', 'error');
-    }
-  };
-
-  // Actions: Arrears Handlers
-  const handleIncludeInPayroll = async (arrear) => {
-    try {
-      await payrollService.saveArrear(activeCompanyId, {
-        ...arrear,
-        payrollStatus: 'Included in Payroll'
-      });
-      notify(`✓ Arrear ₹${Number(arrear.arrearAmount).toLocaleString('en-IN')} included in upcoming payroll cycle for ${arrear.employeeName}.`, 'success');
-      if (selectedArrear && selectedArrear.id === arrear.id) {
-        setSelectedArrear({ ...selectedArrear, payrollStatus: 'Included in Payroll' });
-      }
-      fetchAllPayrollData();
-    } catch (err) {
-      notify(err.message || 'Failed to include arrear in payroll', 'error');
-    }
-  };
-
-  const handleRecalculateArrear = async (arrear) => {
-    try {
-      await payrollService.saveArrear(activeCompanyId, {
-        ...arrear,
-        payrollStatus: 'Calculated'
-      });
-      notify(`✓ Arrear recalculated for ${arrear.employeeName}.`, 'success');
-      fetchAllPayrollData();
-    } catch (err) {
-      notify(err.message || 'Failed to recalculate arrear', 'error');
-    }
   };
 
   // Actions: Save Edited Salary Structure
@@ -830,31 +660,16 @@ export default function PayrollManagement() {
             )}
 
             {activeTab === 'rate-revision' && (
-              <>
-                <button
-                  type="button"
-                  className={styles.refreshBtn}
-                  onClick={fetchAllPayrollData}
-                  disabled={isLoading}
-                  title="Refresh Rate Revisions"
-                  aria-label="Refresh Rate Revisions"
-                >
-                  <RefreshCw size={13} className={isLoading ? styles.spinning : ''} />
-                </button>
-                {canAdd('payroll') && (
-                  <button
-                    type="button"
-                    className={styles.primaryBtn}
-                    onClick={() => {
-                      setEditingRevision(null);
-                      setIsRevisionFormOpen(true);
-                    }}
-                  >
-                    <Plus size={13} />
-                    <span>New Rate Revision</span>
-                  </button>
-                )}
-              </>
+              <button
+                type="button"
+                className={styles.refreshBtn}
+                onClick={fetchAllPayrollData}
+                disabled={isLoading}
+                title="Refresh Rate Revisions"
+                aria-label="Refresh Rate Revisions"
+              >
+                <RefreshCw size={13} className={isLoading ? styles.spinning : ''} />
+              </button>
             )}
 
             {activeTab === 'arrears' && (
@@ -1064,102 +879,38 @@ export default function PayrollManagement() {
           </section>
         )}
 
-        {/* TAB 3: RATE REVISION */}
+        {/* TAB 3: RATE REVISION MANAGEMENT (Bonus & Arrears Style) */}
         {!isLoading && activeTab === 'rate-revision' && (
           <section className={styles.tabSection}>
-
-            {/* Filters */}
-            <RateRevisionFilters
-              search={revSearch}
-              onSearchChange={(v) => { setRevSearch(v); setPage(1); }}
-              client={revClientFilter}
-              onClientChange={(v) => { setRevClientFilter(v); setPage(1); }}
-              status={revStatusFilter}
-              onStatusChange={(v) => { setRevStatusFilter(v); setPage(1); }}
-              onReset={handleResetFilters}
-              companies={clientsList.length > 0 ? clientsList : companies}
+            <RateRevisionManagementTab
+              activeCompanyId={activeCompanyId}
+              employees={employees}
+              clients={clientsList}
+              departments={deptList}
+              designations={desigList}
+              savedRevisions={revisions}
+              selectedMonth={selectedMonth}
+              onRefresh={fetchAllPayrollData}
+              onNotify={(msg, type) => notify(msg, type || 'success')}
             />
-
-            {/* Rate Revision Table */}
-            {paginatedRows.length > 0 ? (
-              <RateRevisionTable
-                records={paginatedRows}
-                onView={(rec) => {
-                  setSelectedRevision(rec);
-                  setIsRevisionDrawerOpen(true);
-                }}
-                onApprove={handleApproveRevision}
-                onReject={handleInitiateRejectRevision}
-              />
-            ) : (
-              <EmptyState
-                title="No rate revisions found"
-                description="No rate revision records match your active search or filters."
-                actionLabel="New Rate Revision"
-                onAction={() => {
-                  setEditingRevision(null);
-                  setIsRevisionFormOpen(true);
-                }}
-              />
-            )}
-
-            {filteredRevisions.length > 0 && (
-              <Pagination
-                currentPage={page}
-                totalItems={filteredRevisions.length}
-                itemsPerPage={PAGE_SIZE}
-                onPageChange={setPage}
-                label="rate revisions"
-              />
-            )}
           </section>
         )}
 
-        {/* TAB 4: ARREARS CALCULATION */}
+        {/* TAB 4: ARREARS CALCULATION (Bonus Management Style) */}
         {!isLoading && activeTab === 'arrears' && (
           <section className={styles.tabSection}>
-
-            {/* Filters */}
-            <ArrearsFilters
-              search={arrSearch}
-              onSearchChange={(v) => { setArrSearch(v); setPage(1); }}
-              client={arrClientFilter}
-              onClientChange={(v) => { setArrClientFilter(v); setPage(1); }}
-              status={arrStatusFilter}
-              onStatusChange={(v) => { setArrStatusFilter(v); setPage(1); }}
-              onReset={handleResetFilters}
-              companies={clientsList.length > 0 ? clientsList : companies}
+            <ArrearsManagementTab
+              activeCompanyId={activeCompanyId}
+              employees={employees}
+              clients={clientsList}
+              departments={deptList}
+              designations={desigList}
+              rateRevisions={revisions}
+              savedArrears={arrears}
+              selectedMonth={selectedMonth}
+              onRefresh={fetchAllPayrollData}
+              onNotify={(msg, type) => notify(msg, type || 'success')}
             />
-
-            {/* Arrears Table */}
-            {paginatedRows.length > 0 ? (
-              <ArrearsTable
-                records={paginatedRows}
-                onView={(rec) => {
-                  setSelectedArrear(rec);
-                  setIsArrearDrawerOpen(true);
-                }}
-                onIncludeInPayroll={handleIncludeInPayroll}
-                onRecalculate={handleRecalculateArrear}
-              />
-            ) : (
-              <EmptyState
-                title="No arrears records found"
-                description="No arrears records match your active search or filters."
-                actionLabel="Reset Filters"
-                onAction={handleResetFilters}
-              />
-            )}
-
-            {filteredArrears.length > 0 && (
-              <Pagination
-                currentPage={page}
-                totalItems={filteredArrears.length}
-                itemsPerPage={PAGE_SIZE}
-                onPageChange={setPage}
-                label="arrear records"
-              />
-            )}
           </section>
         )}
 
@@ -1358,169 +1109,6 @@ export default function PayrollManagement() {
           />
         )}
 
-        {/* 8. Rate Revision Form Modal */}
-        {isRevisionFormOpen && (
-          <RateRevisionForm
-            isOpen={isRevisionFormOpen}
-            onClose={() => {
-              setIsRevisionFormOpen(false);
-              setEditingRevision(null);
-            }}
-            onSave={handleSaveRevision}
-            editingRevision={editingRevision}
-            employees={employees}
-          />
-        )}
-
-        {/* 13. Rate Revision Details Drawer */}
-        {isRevisionDrawerOpen && selectedRevision && (
-          <RateRevisionDetailsDrawer
-            isOpen={isRevisionDrawerOpen}
-            onClose={() => {
-              setIsRevisionDrawerOpen(false);
-              setSelectedRevision(null);
-            }}
-            record={selectedRevision}
-            onApprove={handleApproveRevision}
-            onReject={handleInitiateRejectRevision}
-          />
-        )}
-
-        {/* 14. Arrears Details Drawer */}
-        {isArrearDrawerOpen && selectedArrear && (
-          <ArrearsDetailsDrawer
-            isOpen={isArrearDrawerOpen}
-            onClose={() => {
-              setIsArrearDrawerOpen(false);
-              setSelectedArrear(null);
-            }}
-            record={selectedArrear}
-            onIncludeInPayroll={handleIncludeInPayroll}
-            onRecalculate={handleRecalculateArrear}
-          />
-        )}
-
-        {/* 15. Reject Revision Confirmation Modal */}
-        {rejectRevisionRecord && (
-          <div
-            style={{
-              position: 'fixed',
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              backgroundColor: 'rgba(15, 23, 42, 0.65)',
-              backdropFilter: 'blur(4px)',
-              zIndex: 1000,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              padding: '1rem'
-            }}
-            onClick={() => setRejectRevisionRecord(null)}
-          >
-            <div
-              style={{
-                backgroundColor: 'var(--surface, #ffffff)',
-                borderRadius: '16px',
-                width: '100%',
-                maxWidth: '480px',
-                padding: '1.5rem',
-                boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1)',
-                border: '1px solid var(--border, #e2e8f0)'
-              }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1rem' }}>
-                <div
-                  style={{
-                    width: '40px',
-                    height: '40px',
-                    borderRadius: '10px',
-                    backgroundColor: 'rgba(239, 68, 68, 0.1)',
-                    color: '#ef4444',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center'
-                  }}
-                >
-                  <AlertCircle size={22} />
-                </div>
-                <div>
-                  <h3 style={{ margin: 0, fontSize: '1.125rem', fontWeight: 600, color: 'var(--text-main, #0f172a)' }}>
-                    Reject Rate Revision
-                  </h3>
-                  <p style={{ margin: 0, fontSize: '0.8125rem', color: 'var(--text-muted, #64748b)' }}>
-                    {rejectRevisionRecord.employeeName} ({rejectRevisionRecord.employeeCode || rejectRevisionRecord.employeeId})
-                  </p>
-                </div>
-              </div>
-
-              <p style={{ fontSize: '0.875rem', color: 'var(--text-main, #334155)', marginBottom: '1rem', lineHeight: 1.5 }}>
-                Please provide the mandatory rejection reason. This reason will be logged on the revision audit trail and shared with payroll administrators.
-              </p>
-
-              <div style={{ marginBottom: '1.25rem' }}>
-                <label style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 500, color: 'var(--text-main, #1e293b)', marginBottom: '0.375rem' }}>
-                  Rejection Reason <span style={{ color: '#ef4444' }}>*</span>
-                </label>
-                <textarea
-                  rows={3}
-                  placeholder="E.g., Rate revision exceeds client contract limit. Resubmit with approved Annexure A."
-                  value={rejectReason}
-                  onChange={(e) => setRejectReason(e.target.value)}
-                  style={{
-                    width: '100%',
-                    padding: '0.625rem 0.75rem',
-                    borderRadius: '8px',
-                    border: '1px solid var(--border, #cbd5e1)',
-                    fontSize: '0.875rem',
-                    color: 'var(--text-main, #0f172a)',
-                    backgroundColor: 'var(--surface, #ffffff)',
-                    resize: 'vertical',
-                    boxSizing: 'border-box'
-                  }}
-                />
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem' }}>
-                <button
-                  type="button"
-                  onClick={() => setRejectRevisionRecord(null)}
-                  style={{
-                    padding: '0.5rem 1rem',
-                    borderRadius: '8px',
-                    border: '1px solid var(--border, #cbd5e1)',
-                    backgroundColor: 'transparent',
-                    color: 'var(--text-main, #334155)',
-                    fontWeight: 500,
-                    cursor: 'pointer',
-                    fontSize: '0.875rem'
-                  }}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={handleConfirmRejectRevision}
-                  disabled={!rejectReason.trim()}
-                  style={{
-                    padding: '0.5rem 1.25rem',
-                    borderRadius: '8px',
-                    border: 'none',
-                    backgroundColor: rejectReason.trim() ? '#ef4444' : '#cbd5e1',
-                    color: '#ffffff',
-                    fontWeight: 600,
-                    cursor: rejectReason.trim() ? 'pointer' : 'not-allowed',
-                    fontSize: '0.875rem'
-                  }}
-                >
-                  Confirm Rejection
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
       </div>
     </AdminLayout>
   );
