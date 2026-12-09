@@ -23,6 +23,7 @@ import {
   PAYMENT_TERMS,
   TAX_OPTIONS,
   UNIT_OPTIONS,
+  MONTHLY_PRORATA_UNITS,
   RATE_TIERS,
   computeLineAmounts,
   computeInvoiceTotals,
@@ -30,14 +31,17 @@ import {
   formatINR
 } from './billingConstants';
 
-const createEmptyRow = (idx = 1) => ({
+const createEmptyRow = (idx = 1, defaultDays = 30) => ({
   id: `row-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
   description: '',
   sku: '',
-  hsnSac: '998521',
+  hsnSac: '',
   taxRate: 18,
   qty: '',
-  unit: 'Guards',
+  unit: 'Nos',
+  workedDays: defaultDays,
+  monthDays: defaultDays,
+  absentDays: 0,
   rate: '',
   discount: '',
   account: 'Manpower Services'
@@ -67,6 +71,11 @@ const shiftPeriod = (periodStr, deltaMonths) => {
   const base = parsePeriodToDate(periodStr);
   base.setMonth(base.getMonth() + deltaMonths);
   return formatPeriodLabel(base);
+};
+
+const getCalendarDaysForPeriod = (periodStr) => {
+  const base = parsePeriodToDate(periodStr);
+  return new Date(base.getFullYear(), base.getMonth() + 1, 0).getDate();
 };
 
 const addDaysToISO = (isoDate, days) => {
@@ -147,14 +156,47 @@ function InvoiceBuilder({
 
   // Table & item rows
   const [items, setItems] = useState(() => {
+    const initialDays = getCalendarDaysForPeriod(
+      editingInvoice?.billingPeriod
+        ? formatPeriodLabel(parsePeriodToDate(editingInvoice.billingPeriod))
+        : formatPeriodLabel(new Date())
+    );
     if (editingInvoice) {
       const normalized = normalizeInvoiceToItems(editingInvoice);
       return normalized.length >= 3
         ? normalized
-        : [...normalized, ...Array.from({ length: 3 - normalized.length }, (_, i) => createEmptyRow(i + 2))];
+        : [
+            ...normalized,
+            ...Array.from({ length: 3 - normalized.length }, (_, i) =>
+              createEmptyRow(i + 2, initialDays)
+            )
+          ];
     }
-    return [createEmptyRow(1), createEmptyRow(2), createEmptyRow(3)];
+    return [
+      createEmptyRow(1, initialDays),
+      createEmptyRow(2, initialDays),
+      createEmptyRow(3, initialDays)
+    ];
   });
+
+  const handleBillingPeriodStep = (delta) => {
+    const nextPeriod = shiftPeriod(billingPeriod, delta);
+    const prevDays = getCalendarDaysForPeriod(billingPeriod);
+    const nextDays = getCalendarDaysForPeriod(nextPeriod);
+    setBillingPeriod(nextPeriod);
+    setItems((prev) =>
+      prev.map((row) => {
+        const curWorked = Number(row.workedDays ?? prevDays);
+        const curMonth = Number(row.monthDays ?? prevDays);
+        const wasFullMonth = curWorked === curMonth;
+        return {
+          ...row,
+          monthDays: nextDays,
+          workedDays: wasFullMonth ? nextDays : Math.min(curWorked, nextDays)
+        };
+      })
+    );
+  };
 
   const [rateTier, setRateTier] = useState(editingInvoice?.rateTier || 'baserate');
   const [discountType, setDiscountType] = useState(editingInvoice?.discountType || 'percent');
@@ -167,8 +209,9 @@ function InvoiceBuilder({
     sku: true,
     hsnSac: true,
     tax: true,
-    account: false,
     units: true,
+    days: true,
+    absent: true,
     discount: true
   });
   const [draftVisibleCols, setDraftVisibleCols] = useState(visibleCols);
@@ -687,12 +730,12 @@ function InvoiceBuilder({
           <div className={styles.addressesGrid}>
             <div className={styles.addressBox}>
               <div className={styles.addressHeader}>
-                <span className={styles.addressTitle}>Billing Address</span>
+                <span className={styles.addressTitle}>Consignee (Ship To)</span>
                 <button
                   type="button"
                   className={styles.addrEditBtn}
                   onClick={() => setIsEditingBillingAddr((p) => !p)}
-                  title="Edit Billing Address"
+                  title="Edit Consignee (Ship To)"
                 >
                   {isEditingBillingAddr ? <Check size={13} /> : <Edit3 size={13} />}
                 </button>
@@ -721,12 +764,12 @@ function InvoiceBuilder({
 
             <div className={styles.addressBox}>
               <div className={styles.addressHeader}>
-                <span className={styles.addressTitle}>Shipping Address</span>
+                <span className={styles.addressTitle}>Buyer (Bill-To)</span>
                 <button
                   type="button"
                   className={styles.addrEditBtn}
                   onClick={() => setIsEditingShippingAddr((p) => !p)}
-                  title="Edit Shipping Address"
+                  title="Edit Buyer (Bill-To)"
                 >
                   {isEditingShippingAddr ? <Check size={13} /> : <Edit3 size={13} />}
                 </button>
@@ -744,7 +787,7 @@ function InvoiceBuilder({
                       }))
                     }
                   />
-                  <span>Same as billing</span>
+                  <span>Same as consignee</span>
                 </label>
               </div>
               {isEditingShippingAddr && !clientData.sameAsBilling ? (
@@ -778,7 +821,7 @@ function InvoiceBuilder({
             <button
               type="button"
               className={styles.stepperArrowBtn}
-              onClick={() => setBillingPeriod((prev) => shiftPeriod(prev, -1))}
+              onClick={() => handleBillingPeriodStep(-1)}
               title="Previous Month"
               aria-label="Previous Month"
             >
@@ -788,7 +831,7 @@ function InvoiceBuilder({
             <button
               type="button"
               className={styles.stepperArrowBtn}
-              onClick={() => setBillingPeriod((prev) => shiftPeriod(prev, 1))}
+              onClick={() => handleBillingPeriodStep(1)}
               title="Next Month"
               aria-label="Next Month"
             >
@@ -806,7 +849,7 @@ function InvoiceBuilder({
               <tr>
                 <th className={styles.thGrip} />
                 <th className={styles.thDesc}>
-                  Item Description <HelpCircle size={12} className={styles.helpIcon} />
+                  Description <HelpCircle size={12} className={styles.helpIcon} />
                 </th>
                 {visibleCols.sku && (
                   <th className={styles.thSmall}>
@@ -818,9 +861,25 @@ function InvoiceBuilder({
                     HSN / SAC <HelpCircle size={12} className={styles.helpIcon} />
                   </th>
                 )}
-                {visibleCols.account && <th className={styles.thSmall}>Account</th>}
                 {visibleCols.tax && <th className={styles.thTax}>Tax</th>}
                 <th className={styles.thQty}>Qty</th>
+                {visibleCols.units && <th className={styles.thUnit}>Unit</th>}
+                {visibleCols.days && (
+                  <th className={styles.thDays}>
+                    <div className={styles.thStacked}>
+                      <span>Days</span>
+                      <span className={styles.headerSubNote}>Worked / Month</span>
+                    </div>
+                  </th>
+                )}
+                {visibleCols.absent && (
+                  <th className={styles.thAbsent}>
+                    <div className={styles.thStacked}>
+                      <span>Absent</span>
+                      <span className={styles.headerSubNote}>Less Days</span>
+                    </div>
+                  </th>
+                )}
                 <th className={styles.thRate}>
                   <div className={styles.thStacked}>
                     <span>Rate ₹</span>
@@ -886,8 +945,9 @@ function InvoiceBuilder({
                           { key: 'sku', label: 'SKU' },
                           { key: 'hsnSac', label: 'HSN/SAC' },
                           { key: 'tax', label: 'Tax' },
-                          { key: 'account', label: 'Account' },
                           { key: 'units', label: 'Units (Qty)' },
+                          { key: 'days', label: 'Days (Pro-Rata)' },
+                          { key: 'absent', label: 'Absent Days' },
                           { key: 'discount', label: 'Discount' }
                         ].map((col) => (
                           <label key={col.key} className={styles.colSettingItem}>
@@ -979,17 +1039,7 @@ function InvoiceBuilder({
                           className={styles.rowInput}
                           value={row.hsnSac}
                           onChange={(e) => updateRowField(idx, 'hsnSac', e.target.value)}
-                          placeholder="998521"
-                        />
-                      </td>
-                    )}
-                    {visibleCols.account && (
-                      <td>
-                        <input
-                          type="text"
-                          className={styles.rowInput}
-                          value={row.account}
-                          onChange={(e) => updateRowField(idx, 'account', e.target.value)}
+                          placeholder="HSN / SAC"
                         />
                       </td>
                     )}
@@ -1011,30 +1061,76 @@ function InvoiceBuilder({
                       </td>
                     )}
                     <td>
-                      <div className={styles.qtyUnitGroup}>
-                        <input
-                          type="number"
-                          min="0"
-                          className={styles.qtyInput}
-                          value={row.qty}
-                          onChange={(e) => updateRowField(idx, 'qty', e.target.value)}
-                          placeholder="0"
-                        />
-                        {visibleCols.units && (
-                          <select
-                            className={styles.unitSelect}
-                            value={row.unit}
-                            onChange={(e) => updateRowField(idx, 'unit', e.target.value)}
-                          >
-                            {UNIT_OPTIONS.map((u) => (
-                              <option key={u} value={u}>
-                                {u}
-                              </option>
-                            ))}
-                          </select>
-                        )}
-                      </div>
+                      <input
+                        type="number"
+                        min="0"
+                        className={`${styles.rowInput} ${styles.numInput}`}
+                        value={row.qty}
+                        onChange={(e) => updateRowField(idx, 'qty', e.target.value)}
+                        placeholder="0"
+                      />
                     </td>
+                    {visibleCols.units && (
+                      <td>
+                        <select
+                          className={styles.rowSelect}
+                          value={row.unit}
+                          onChange={(e) => updateRowField(idx, 'unit', e.target.value)}
+                        >
+                          {UNIT_OPTIONS.map((u) => (
+                            <option key={u} value={u}>
+                              {u}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                    )}
+                    {visibleCols.days && (
+                      <td>
+                        {MONTHLY_PRORATA_UNITS.includes(row.unit || 'Nos') ? (
+                          <div className={styles.daysPairGroup}>
+                            <input
+                              type="number"
+                              min="0"
+                              max={row.monthDays || 31}
+                              className={styles.daysInput}
+                              value={row.workedDays ?? 30}
+                              onChange={(e) => updateRowField(idx, 'workedDays', e.target.value)}
+                              title="Worked Days"
+                            />
+                            <span className={styles.daysSlash}>/</span>
+                            <input
+                              type="number"
+                              min="1"
+                              max="31"
+                              className={styles.daysInput}
+                              value={row.monthDays ?? 30}
+                              onChange={(e) => updateRowField(idx, 'monthDays', e.target.value)}
+                              title="Total Month Days"
+                            />
+                          </div>
+                        ) : (
+                          <div className={styles.daysDash}>-</div>
+                        )}
+                      </td>
+                    )}
+                    {visibleCols.absent && (
+                      <td>
+                        {MONTHLY_PRORATA_UNITS.includes(row.unit || 'Nos') ? (
+                          <input
+                            type="number"
+                            min="0"
+                            className={`${styles.rowInput} ${styles.numInput}`}
+                            value={row.absentDays ?? 0}
+                            onChange={(e) => updateRowField(idx, 'absentDays', e.target.value)}
+                            placeholder="0"
+                            title="Total Absent / Less Days across guards in this row"
+                          />
+                        ) : (
+                          <div className={styles.daysDash}>-</div>
+                        )}
+                      </td>
+                    )}
                     <td>
                       <input
                         type="number"
@@ -1084,7 +1180,12 @@ function InvoiceBuilder({
             <button
               type="button"
               className={styles.addRowBtn}
-              onClick={() => setItems((prev) => [...prev, createEmptyRow(prev.length + 1)])}
+              onClick={() =>
+                setItems((prev) => [
+                  ...prev,
+                  createEmptyRow(prev.length + 1, getCalendarDaysForPeriod(billingPeriod))
+                ])
+              }
             >
               <Plus size={13} />
               <span>Add Item Row</span>

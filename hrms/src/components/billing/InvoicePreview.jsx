@@ -16,6 +16,7 @@ import Dropdown from '../common/Dropdown';
 import {
   COMPANY_PROFILE,
   BANK_ACCOUNTS,
+  MONTHLY_PRORATA_UNITS,
   formatDateDMY,
   formatINR,
   normalizeInvoiceToItems,
@@ -85,12 +86,20 @@ function InvoicePreview({
           activeInv.taxMode || 'exclusive',
           activeInv.discountType || 'percent'
         );
+        const unit = item.unit || 'Nos';
+        const isMonthly = MONTHLY_PRORATA_UNITS.includes(unit);
+        const showDays =
+          isMonthly &&
+          item.workedDays !== undefined &&
+          item.monthDays !== undefined &&
+          Number(item.workedDays) !== Number(item.monthDays);
+        const showAbsent = isMonthly && Number(item.absentDays) > 0;
         return `
           <tr>
             <td class="c-center">${idx + 1}</td>
             <td>${item.description || ''}</td>
-            <td>${item.hsnSac || '998521'}</td>
-            <td class="c-right">${item.qty}<div class="u-sub">${item.unit || 'Guards'}</div></td>
+            <td>${item.hsnSac || '-'}</td>
+            <td class="c-right">${item.qty}<div class="u-sub">${unit}${showDays ? `<br/>(${item.workedDays}/${item.monthDays} Days)` : ''}${showAbsent ? `<br/>(Less ${item.absentDays} Absent)` : ''}</div></td>
             <td class="c-right">${formatINR(item.rate)}</td>
             <td class="c-right">GST ${item.taxRate ?? 18}%</td>
             <td class="c-right">${formatINR(lineTotal)}</td>
@@ -569,6 +578,14 @@ function InvoicePreview({
                   activeInv.taxMode || 'exclusive',
                   activeInv.discountType || 'percent'
                 );
+                const unit = item.unit || 'Nos';
+                const isMonthly = MONTHLY_PRORATA_UNITS.includes(unit);
+                const showDays =
+                  isMonthly &&
+                  item.workedDays !== undefined &&
+                  item.monthDays !== undefined &&
+                  Number(item.workedDays) !== Number(item.monthDays);
+                const showAbsent = isMonthly && Number(item.absentDays) > 0;
                 return (
                   <tr key={item.id || idx}>
                     <td className={styles.colSno}>{idx + 1}</td>
@@ -576,7 +593,15 @@ function InvoicePreview({
                     <td className={styles.colHsn}>{item.hsnSac || '998521'}</td>
                     <td className={styles.colRight}>
                       {item.qty}
-                      <div className={styles.unitSub}>{item.unit || 'Guards'}</div>
+                      <div className={styles.unitSub}>
+                        {unit}
+                        {showDays && (
+                          <div>({item.workedDays}/{item.monthDays} Days)</div>
+                        )}
+                        {showAbsent && (
+                          <div>(Less {item.absentDays} Absent)</div>
+                        )}
+                      </div>
                     </td>
                     <td className={styles.colRight}>{formatINR(item.rate)}</td>
                     <td className={styles.colRight}>GST {item.taxRate ?? 18}%</td>

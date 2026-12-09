@@ -565,7 +565,33 @@
 }
 
 .thQty {
-  width: 135px;
+  width: 72px;
+  text-align: right !important;
+}
+
+.thUnit {
+  width: 92px;
+}
+
+.thDays {
+  width: 112px;
+  text-align: center !important;
+}
+
+.thAbsent {
+  width: 78px;
+  text-align: center !important;
+}
+
+.thDays .thStacked,
+.thAbsent .thStacked {
+  align-items: center;
+}
+
+.headerSubNote {
+  font-size: 10px;
+  font-weight: 500;
+  color: #64748b;
 }
 
 .thRate {
@@ -765,6 +791,44 @@
 .qtyUnitGroup {
   display: flex;
   gap: 4px;
+}
+
+.daysPairGroup {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+}
+
+.daysInput {
+  width: 42px;
+  height: 30px;
+  padding: 0 4px;
+  border: 1px solid #e2e8f0;
+  border-radius: 4px;
+  background: #f8fafc;
+  font-size: 12px;
+  text-align: center;
+  color: #1e293b;
+  outline: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.daysInput:focus {
+  background: #ffffff;
+  border-color: #2563eb;
+}
+
+.daysSlash {
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.daysDash {
+  text-align: center;
+  color: #94a3b8;
+  font-size: 13px;
 }
 
 .qtyInput {
