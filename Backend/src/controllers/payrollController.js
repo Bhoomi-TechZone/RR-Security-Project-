@@ -1514,18 +1514,30 @@ export const saveRateRevision = async (req, res) => {
 
     // If applied, update Employee collection gross salary as well
     if (revision.status === 'Approved' || revision.status === 'Applied') {
-      await Employee.findOneAndUpdate(
-        { companyId, employeeId: data.employeeId },
-        {
-          $set: {
+      const cb = data.componentBreakdown;
+      const componentUpdate = cb
+        ? {
+            grossSalary: revisedGross,
+            basic: Number(cb.basic) || 0,
+            vda: Number(cb.vda) || 0,
+            hra: Number(cb.hra) || 0,
+            conveyance: Number(cb.conveyance) || 0,
+            specialAllowance: Number(cb.specialAllowance) || 0,
+            otherAllowance: Number(cb.otherAllowance) || 0,
+            salaryEffectiveFrom: data.effectiveDate,
+          }
+        : {
             grossSalary: revisedGross,
             basic: Math.round(revisedGross * 0.5),
             hra: Math.round(revisedGross * 0.2),
             vda: Math.round(revisedGross * 0.15),
             otherAllowance: Math.round(revisedGross * 0.15),
             salaryEffectiveFrom: data.effectiveDate,
-          },
-        }
+          };
+
+      await Employee.findOneAndUpdate(
+        { companyId, employeeId: data.employeeId },
+        { $set: componentUpdate }
       );
     }
 

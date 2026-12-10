@@ -160,37 +160,58 @@ export default function ArrearsManagementTab({
   const [selectedDesignation, setSelectedDesignation] = useState('All Designations');
   const [selectedEmployee, setSelectedEmployee] = useState('All Employees');
 
-  // Arrear Period Stepper
-  const [periodDate, setPeriodDate] = useState(() => {
+  // Multi-Month Arrear Period Steppers (From Period -> To Period)
+  const initialDate = useMemo(() => {
     if (selectedMonth && /^\d{4}-\d{2}$/.test(selectedMonth)) {
       const [y, m] = selectedMonth.split('-');
       return new Date(parseInt(y, 10), parseInt(m, 10) - 1, 1);
     }
     return new Date();
-  });
+  }, [selectedMonth]);
 
-  const formattedPeriod = useMemo(() => {
-    const month = MONTH_NAMES[periodDate.getMonth()];
-    const year = periodDate.getFullYear();
-    return `${month}-${year}`;
-  }, [periodDate]);
+  const [fromPeriodDate, setFromPeriodDate] = useState(initialDate);
+  const [toPeriodDate, setToPeriodDate] = useState(initialDate);
 
-  const handlePrevPeriod = () => {
-    setPeriodDate((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1));
+  const formatPeriod = (d) => `${MONTH_NAMES[d.getMonth()]}-${d.getFullYear()}`;
+  const formattedFromPeriod = useMemo(() => formatPeriod(fromPeriodDate), [fromPeriodDate]);
+  const formattedToPeriod = useMemo(() => formatPeriod(toPeriodDate), [toPeriodDate]);
+  const formattedPeriod =
+    formattedFromPeriod === formattedToPeriod
+      ? formattedFromPeriod
+      : `${formattedFromPeriod}_to_${formattedToPeriod}`;
+
+  const computeMonthsBetween = (startD, endD) => {
+    const diff =
+      (endD.getFullYear() - startD.getFullYear()) * 12 +
+      (endD.getMonth() - startD.getMonth()) +
+      1;
+    return Math.max(1, diff);
   };
 
-  const handleNextPeriod = () => {
-    setPeriodDate((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1));
+  const handleStepFrom = (delta) => {
+    const nextFrom = new Date(fromPeriodDate.getFullYear(), fromPeriodDate.getMonth() + delta, 1);
+    setFromPeriodDate(nextFrom);
+    if (nextFrom > toPeriodDate) {
+      setToPeriodDate(nextFrom);
+    }
   };
 
-  // 5 Arrears Parameters (Matching 5-column layout of Bonus Management)
-  const [revisionPercent, setRevisionPercent] = useState(10);
-  const [fixedIncrement, setFixedIncrement] = useState(0);
-  const [applicableMonths, setApplicableMonths] = useState(1);
-  const [applicableDays, setApplicableDays] = useState(30);
-  const [monthDaysBase, setMonthDaysBase] = useState(30);
+  const handleStepTo = (delta) => {
+    const nextTo = new Date(toPeriodDate.getFullYear(), toPeriodDate.getMonth() + delta, 1);
+    if (nextTo < fromPeriodDate) {
+      setFromPeriodDate(nextTo);
+      setToPeriodDate(nextTo);
+    } else {
+      setToPeriodDate(nextTo);
+    }
+  };
 
-  // Select Components Toggles
+  const applicableMonths = useMemo(
+    () => computeMonthsBetween(fromPeriodDate, toPeriodDate),
+    [fromPeriodDate, toPeriodDate]
+  );
+
+  // Select Components Toggles + Toggle-Revealed +₹ Inputs
   const [components, setComponents] = useState({
     basicSalary: true,
     dearnessAllowance: false,
@@ -200,8 +221,25 @@ export default function ArrearsManagementTab({
     otherAllowance: false
   });
 
+  const [componentIncrements, setComponentIncrements] = useState({
+    basicSalary: '',
+    dearnessAllowance: '',
+    houseRentAllowance: '',
+    conveyanceAllowance: '',
+    specialAllowance: '',
+    otherAllowance: ''
+  });
+
   const handleToggleComponent = (key) => {
-    setComponents((prev) => ({ ...prev, [key]: !prev[key] }));
+    const nextComps = { ...components, [key]: !components[key] };
+    setComponents(nextComps);
+    if (!nextComps[key]) {
+      setComponentIncrements((prev) => ({ ...prev, [key]: '' }));
+    }
+  };
+
+  const handleComponentIncrementChange = (key, val) => {
+    setComponentIncrements((prev) => ({ ...prev, [key]: val }));
   };
 
   // Generated / Loaded Summary Rows
@@ -270,11 +308,11 @@ export default function ArrearsManagementTab({
       return true;
     });
 
-    const pct = Number(revisionPercent) || 0;
-    const flatInc = Number(fixedIncrement) || 0;
+    const compIncTotal = Object.keys(componentIncrements).reduce(
+      (acc, k) => acc + (components[k] ? Number(componentIncrements[k]) || 0 : 0),
+      0
+    );
     const months = Math.max(1, Number(applicableMonths) || 1);
-    const days = Math.max(1, Number(applicableDays) || 30);
-    const daysBase = Math.max(1, Number(monthDaysBase) || 30);
 
     const rows = filtered.map((emp, idx) => {
       const eCode = emp.employeeCode || emp.code || emp.id || `EMP${idx + 1}`;
@@ -290,13 +328,13 @@ export default function ArrearsManagementTab({
         : null;
 
       let monthlyDiff = 0;
-      if (approvedRev && Number(approvedRev.incrementAmount) > 0 && pct === 10 && flatInc === 0) {
+      if (compIncTotal > 0) {
+        monthlyDiff = Math.round(compIncTotal);
+      } else if (approvedRev && Number(approvedRev.incrementAmount) > 0) {
         monthlyDiff = Number(approvedRev.incrementAmount);
-      } else {
-        monthlyDiff = Math.round((baseSalary * pct) / 100 + flatInc);
       }
 
-      const arrearAmount = Math.round(monthlyDiff * months * (days / daysBase));
+      const arrearAmount = Math.round(monthlyDiff * months);
 
       return {
         sn: idx + 1,
@@ -361,13 +399,13 @@ export default function ArrearsManagementTab({
             employeeName: row.employeeName,
             designation: row.designation,
             department: row.department,
-            fromMonth: formattedPeriod,
-            toMonth: formattedPeriod,
+            fromMonth: formattedFromPeriod,
+            toMonth: formattedToPeriod,
             monthsCount: months,
             monthlyDifference: row.monthlyDiff,
             totalArrearAmount: row.arrearAmount,
-            disbursementMonth: formattedPeriod,
-            reason: `Arrears Calculation (${revisionPercent}% / ₹${fixedIncrement} for ${applicableDays}/${monthDaysBase} days)`,
+            disbursementMonth: formattedToPeriod,
+            reason: `Arrears (${formattedFromPeriod} to ${formattedToPeriod}, ${months} ${months === 1 ? 'month' : 'months'})`,
             status: 'Included in Payroll'
           })
         )
@@ -433,8 +471,8 @@ export default function ArrearsManagementTab({
     <div className={styles.wrapper}>
       {/* Top Configuration & Filters Card (Matching Bonus Management) */}
       <div className={styles.formCard}>
-        {/* ROW 1: Client, Location, Department, Designation */}
-        <div className={styles.gridRow4}>
+        {/* ROW 1: Client, Location, Department, Designation, Employee */}
+        <div className={styles.gridRow5}>
           <div className={styles.fieldGroup}>
             <label className={styles.fieldLabel}>Client</label>
             <select
@@ -494,32 +532,6 @@ export default function ArrearsManagementTab({
               ))}
             </select>
           </div>
-        </div>
-
-        {/* ROW 2: Arrear Period Stepper & Employee */}
-        <div className={styles.gridRowPeriod}>
-          <div className={styles.fieldGroup}>
-            <label className={styles.fieldLabel}>Arrear Period</label>
-            <div className={styles.periodStepper}>
-              <button
-                type="button"
-                className={styles.stepperBtn}
-                onClick={handlePrevPeriod}
-                title="Previous Month"
-              >
-                <ChevronLeft size={16} />
-              </button>
-              <div className={styles.periodDisplay}>{formattedPeriod}</div>
-              <button
-                type="button"
-                className={styles.stepperBtn}
-                onClick={handleNextPeriod}
-                title="Next Month"
-              >
-                <ChevronRight size={16} />
-              </button>
-            </div>
-          </div>
 
           <div className={styles.fieldGroup}>
             <label className={styles.fieldLabel}>Employee</label>
@@ -541,131 +553,56 @@ export default function ArrearsManagementTab({
           </div>
         </div>
 
-        {/* ROW 3: 5 Arrears Parameters */}
-        <div className={styles.gridRow5}>
+        {/* ROW 2: Multi-Month Arrear Period (From -> To) */}
+        <div className={styles.gridRowPeriodMulti}>
           <div className={styles.fieldGroup}>
-            <label className={styles.fieldLabel}>
-              Revision Rate (%){' '}
-              <span
-                className={styles.infoIcon}
-                title="Percentage increment applied on selected salary components"
+            <label className={styles.fieldLabel}>Arrear From</label>
+            <div className={styles.periodStepper}>
+              <button
+                type="button"
+                className={styles.stepperBtn}
+                onClick={() => handleStepFrom(-1)}
+                title="Previous From Month"
               >
-                i
-              </span>
-            </label>
-            <input
-              type="number"
-              step="0.5"
-              className={`${styles.textInput} ${styles.paramInput}`}
-              value={revisionPercent}
-              onChange={(e) =>
-                setRevisionPercent(e.target.value === '' ? '' : Number(e.target.value))
-              }
-              onBlur={() => {
-                if (revisionPercent === '') setRevisionPercent(10);
-              }}
-            />
+                <ChevronLeft size={16} />
+              </button>
+              <div className={styles.periodDisplay}>{formattedFromPeriod}</div>
+              <button
+                type="button"
+                className={styles.stepperBtn}
+                onClick={() => handleStepFrom(1)}
+                title="Next From Month"
+              >
+                <ChevronRight size={16} />
+              </button>
+            </div>
           </div>
 
           <div className={styles.fieldGroup}>
-            <label className={styles.fieldLabel}>
-              Fixed Increment (₹){' '}
-              <span
-                className={styles.infoIcon}
-                title="Optional flat monthly increment amount added to percentage increase"
+            <label className={styles.fieldLabel}>Arrear To</label>
+            <div className={styles.periodStepper}>
+              <button
+                type="button"
+                className={styles.stepperBtn}
+                onClick={() => handleStepTo(-1)}
+                title="Previous To Month"
               >
-                i
-              </span>
-            </label>
-            <input
-              type="number"
-              className={`${styles.textInput} ${styles.paramInput}`}
-              value={fixedIncrement}
-              onChange={(e) =>
-                setFixedIncrement(e.target.value === '' ? '' : Number(e.target.value))
-              }
-              onBlur={() => {
-                if (fixedIncrement === '') setFixedIncrement(0);
-              }}
-            />
-          </div>
-
-          <div className={styles.fieldGroup}>
-            <label className={styles.fieldLabel}>
-              Applicable Months{' '}
-              <span
-                className={styles.infoIcon}
-                title="Number of backdated months for which arrears are calculated"
+                <ChevronLeft size={16} />
+              </button>
+              <div className={styles.periodDisplay}>{formattedToPeriod}</div>
+              <button
+                type="button"
+                className={styles.stepperBtn}
+                onClick={() => handleStepTo(1)}
+                title="Next To Month"
               >
-                i
-              </span>
-            </label>
-            <input
-              type="number"
-              min="1"
-              className={`${styles.textInput} ${styles.paramInput}`}
-              value={applicableMonths}
-              onChange={(e) =>
-                setApplicableMonths(e.target.value === '' ? '' : Number(e.target.value))
-              }
-              onBlur={() => {
-                if (applicableMonths === '' || applicableMonths < 1) setApplicableMonths(1);
-              }}
-            />
-          </div>
-
-          <div className={styles.fieldGroup}>
-            <label className={styles.fieldLabel}>
-              Applicable Days{' '}
-              <span
-                className={styles.infoIcon}
-                title="Paid / effective days in the arrear month (e.g. 17 or 30)"
-              >
-                i
-              </span>
-            </label>
-            <input
-              type="number"
-              min="1"
-              max="31"
-              className={`${styles.textInput} ${styles.paramInput}`}
-              value={applicableDays}
-              onChange={(e) =>
-                setApplicableDays(e.target.value === '' ? '' : Number(e.target.value))
-              }
-              onBlur={() => {
-                if (applicableDays === '' || applicableDays < 1) setApplicableDays(30);
-              }}
-            />
-          </div>
-
-          <div className={styles.fieldGroup}>
-            <label className={styles.fieldLabel}>
-              Month Days Base{' '}
-              <span
-                className={styles.infoIcon}
-                title="Divisor days per month (26, 30, or 31)"
-              >
-                i
-              </span>
-            </label>
-            <input
-              type="number"
-              min="1"
-              max="31"
-              className={`${styles.textInput} ${styles.paramInput}`}
-              value={monthDaysBase}
-              onChange={(e) =>
-                setMonthDaysBase(e.target.value === '' ? '' : Number(e.target.value))
-              }
-              onBlur={() => {
-                if (monthDaysBase === '' || monthDaysBase < 1) setMonthDaysBase(30);
-              }}
-            />
+                <ChevronRight size={16} />
+              </button>
+            </div>
           </div>
         </div>
 
-        {/* ROW 4: Select Components */}
+        {/* ROW 3: Select Components */}
         <div className={styles.componentsSection}>
           <label className={styles.fieldLabel}>Select Components</label>
           <div className={styles.componentsBox}>
@@ -677,17 +614,30 @@ export default function ArrearsManagementTab({
               { key: 'specialAllowance', label: 'Special Allowance' },
               { key: 'otherAllowance', label: 'Other Allowance' }
             ].map((comp) => (
-              <label key={comp.key} className={styles.componentRow}>
-                <span className={styles.switch}>
+              <div key={comp.key} className={styles.componentRow}>
+                <label className={styles.componentToggleLabel}>
+                  <span className={styles.switch}>
+                    <input
+                      type="checkbox"
+                      checked={components[comp.key]}
+                      onChange={() => handleToggleComponent(comp.key)}
+                    />
+                    <span className={styles.slider} />
+                  </span>
+                  <span className={styles.componentText}>{comp.label}</span>
+                </label>
+                {components[comp.key] && (
                   <input
-                    type="checkbox"
-                    checked={components[comp.key]}
-                    onChange={() => handleToggleComponent(comp.key)}
+                    type="number"
+                    min="0"
+                    className={styles.componentIncInput}
+                    placeholder="+₹ 0"
+                    value={componentIncrements[comp.key]}
+                    onChange={(e) => handleComponentIncrementChange(comp.key, e.target.value)}
+                    title={`Fixed increment in ₹ for ${comp.label}`}
                   />
-                  <span className={styles.slider} />
-                </span>
-                <span className={styles.componentText}>{comp.label}</span>
-              </label>
+                )}
+              </div>
             ))}
           </div>
         </div>
