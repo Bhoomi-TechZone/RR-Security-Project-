@@ -9,7 +9,6 @@ import {
 } from 'lucide-react';
 import styles from './RateRevisionManagementTab.module.css';
 import payrollService from '../../services/payrollService';
-import { REVISION_REASONS } from '../../data/rateRevisionData';
 
 const MONTH_NAMES = [
   'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN',
@@ -183,15 +182,16 @@ export default function RateRevisionManagementTab({
     setPeriodDate((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1));
   };
 
-  // 5 Rate Revision Parameters + Remarks
+  // 2 Rate Revision Parameters
   const [incrementPercent, setIncrementPercent] = useState(10);
   const [fixedIncrement, setFixedIncrement] = useState(0);
-  const [effectiveDate, setEffectiveDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [revisionReason, setRevisionReason] = useState(REVISION_REASONS[0]);
-  const [approvalStatus, setApprovalStatus] = useState('Pending Approval');
-  const [remarks, setRemarks] = useState('');
+  const effectiveDate = useMemo(() => {
+    const y = periodDate.getFullYear();
+    const m = String(periodDate.getMonth() + 1).padStart(2, '0');
+    return `${y}-${m}-01`;
+  }, [periodDate]);
 
-  // Select Components Toggles
+  // Select Components Toggles + Optional Component-Wise +₹ Increments
   const [components, setComponents] = useState({
     basicSalary: true,
     dearnessAllowance: false,
@@ -201,8 +201,53 @@ export default function RateRevisionManagementTab({
     otherAllowance: false
   });
 
+  const [componentIncrements, setComponentIncrements] = useState({
+    basicSalary: '',
+    dearnessAllowance: '',
+    houseRentAllowance: '',
+    conveyanceAllowance: '',
+    specialAllowance: '',
+    otherAllowance: ''
+  });
+
+  const syncFixedFromComponents = (nextComps, nextIncs) => {
+    const hasAnyCompInc = Object.keys(nextIncs).some(
+      (k) => nextComps[k] && Number(nextIncs[k]) > 0
+    );
+    if (hasAnyCompInc) {
+      const sum = Object.keys(nextIncs).reduce(
+        (acc, k) => acc + (nextComps[k] ? Number(nextIncs[k]) || 0 : 0),
+        0
+      );
+      setFixedIncrement(sum);
+    }
+  };
+
   const handleToggleComponent = (key) => {
-    setComponents((prev) => ({ ...prev, [key]: !prev[key] }));
+    const nextComps = { ...components, [key]: !components[key] };
+    setComponents(nextComps);
+    if (!nextComps[key]) {
+      const nextIncs = { ...componentIncrements, [key]: '' };
+      setComponentIncrements(nextIncs);
+      const hadOthers = Object.keys(nextIncs).some(
+        (k) => nextComps[k] && Number(nextIncs[k]) > 0
+      );
+      if (hadOthers) {
+        syncFixedFromComponents(nextComps, nextIncs);
+      } else if (Number(componentIncrements[key]) > 0) {
+        setFixedIncrement(0);
+      }
+    }
+  };
+
+  const handleComponentIncrementChange = (key, val) => {
+    const nextIncs = { ...componentIncrements, [key]: val };
+    setComponentIncrements(nextIncs);
+    const sum = Object.keys(nextIncs).reduce(
+      (acc, k) => acc + (components[k] ? Number(nextIncs[k]) || 0 : 0),
+      0
+    );
+    setFixedIncrement(sum);
   };
 
   // Summary Rows
@@ -292,13 +337,41 @@ export default function RateRevisionManagementTab({
 
     const pct = Number(incrementPercent) || 0;
     const flatInc = Number(fixedIncrement) || 0;
+    const compIncTotal = Object.keys(componentIncrements).reduce(
+      (acc, k) => acc + (components[k] ? Number(componentIncrements[k]) || 0 : 0),
+      0
+    );
 
     const rows = filtered.map((emp, idx) => {
       const eCode = emp.employeeCode || emp.code || emp.id || `EMP${idx + 1}`;
       const previousGross = computeTotalGrossForEmp(emp);
       const selectedBase = computeSelectedBaseForEmp(emp);
-      const incrementAmount = Math.round((selectedBase * pct) / 100 + flatInc);
+      const effectiveFlat = compIncTotal > 0 ? compIncTotal : flatInc;
+      const incrementAmount = Math.round((selectedBase * pct) / 100 + effectiveFlat);
       const revisedGross = previousGross + incrementAmount;
+
+      const oldBasic = Number(emp.basic) || 0;
+      const oldVda = Number(emp.vda ?? emp.da) || 0;
+      const oldHra = Number(emp.hra) || 0;
+      const oldConv = Number(emp.conveyance) || 0;
+      const oldSpecial = Number(emp.specialAllowance) || 0;
+      const oldOther = Number(emp.otherAllowance) || 0;
+
+      const compVal = (key, oldVal) =>
+        components[key]
+          ? oldVal + Math.round((oldVal * pct) / 100) + (Number(componentIncrements[key]) || 0)
+          : oldVal;
+
+      const newBasic =
+        compVal('basicSalary', oldBasic) +
+        (compIncTotal === 0 && flatInc > 0 && components.basicSalary ? flatInc : 0);
+      const newVda = compVal('dearnessAllowance', oldVda);
+      const newHra = compVal('houseRentAllowance', oldHra);
+      const newConv = compVal('conveyanceAllowance', oldConv);
+      const newSpecial = compVal('specialAllowance', oldSpecial);
+      const newOther =
+        compVal('otherAllowance', oldOther) +
+        (compIncTotal === 0 && flatInc > 0 && !components.basicSalary ? flatInc : 0);
 
       return {
         sn: idx + 1,
@@ -312,10 +385,18 @@ export default function RateRevisionManagementTab({
         previousGross,
         incrementAmount,
         revisedGross,
+        componentBreakdown: {
+          basic: newBasic,
+          vda: newVda,
+          hra: newHra,
+          conveyance: newConv,
+          specialAllowance: newSpecial,
+          otherAllowance: newOther
+        },
         effectiveDate,
-        reason: revisionReason,
-        remarks: remarks.trim(),
-        status: approvalStatus
+        reason: 'Wage Revision',
+        remarks: '',
+        status: 'Pending Approval'
       };
     });
 
@@ -375,7 +456,8 @@ export default function RateRevisionManagementTab({
                 : 0,
             effectiveDate: row.effectiveDate,
             reason: row.reason,
-            remarks: row.remarks || remarks.trim(),
+            remarks: row.remarks || '',
+            componentBreakdown: row.componentBreakdown,
             status: row.status
           })
         )
@@ -390,6 +472,47 @@ export default function RateRevisionManagementTab({
       onNotify?.(err.message || 'Failed to process rate revisions.', 'error');
     } finally {
       setIsProcessing(false);
+    }
+  };
+
+  const handleRowStatusChange = async (rowIndex, newStatus) => {
+    const targetRow = summaryRows[rowIndex];
+    if (!targetRow) return;
+
+    setSummaryRows((prev) =>
+      prev.map((r, idx) => (idx === rowIndex ? { ...r, status: newStatus } : r))
+    );
+
+    if (targetRow.id && activeCompanyId) {
+      try {
+        await payrollService.saveRateRevision(activeCompanyId, {
+          revisionId: targetRow.revisionId,
+          employeeId: targetRow.employeeId,
+          employeeName: targetRow.employeeName,
+          designation: targetRow.designation,
+          department: targetRow.department,
+          clientName: targetRow.clientName,
+          previousGross: targetRow.previousGross,
+          revisedGross: targetRow.revisedGross,
+          incrementAmount: targetRow.incrementAmount,
+          incrementPercentage:
+            targetRow.previousGross > 0
+              ? Number(((targetRow.incrementAmount / targetRow.previousGross) * 100).toFixed(2))
+              : 0,
+          effectiveDate: targetRow.effectiveDate,
+          reason: targetRow.reason,
+          remarks: targetRow.remarks || '',
+          componentBreakdown: targetRow.componentBreakdown,
+          status: newStatus
+        });
+        onNotify?.(
+          `✓ Status updated to ${newStatus} for ${targetRow.employeeName}.`,
+          'success'
+        );
+        onRefresh?.();
+      } catch (err) {
+        onNotify?.(err.message || 'Failed to update status.', 'error');
+      }
     }
   };
 
@@ -449,8 +572,8 @@ export default function RateRevisionManagementTab({
     <div className={styles.wrapper}>
       {/* Top Configuration & Filters Card */}
       <div className={styles.formCard}>
-        {/* ROW 1: Client, Location, Department, Designation */}
-        <div className={styles.gridRow4}>
+        {/* ROW 1: Client, Location, Department, Designation, Employee */}
+        <div className={styles.gridRow5}>
           <div className={styles.fieldGroup}>
             <label className={styles.fieldLabel}>Client</label>
             <select
@@ -510,10 +633,29 @@ export default function RateRevisionManagementTab({
               ))}
             </select>
           </div>
+
+          <div className={styles.fieldGroup}>
+            <label className={styles.fieldLabel}>Employee</label>
+            <select
+              className={styles.selectInput}
+              value={selectedEmployee}
+              onChange={(e) => setSelectedEmployee(e.target.value)}
+            >
+              <option value="All Employees">All Employees</option>
+              {employeePool.map((emp) => (
+                <option
+                  key={emp.id || emp.employeeCode || emp.code}
+                  value={emp.id || emp.employeeCode || emp.code}
+                >
+                  {emp.employeeCode || emp.code} — {emp.name || emp.employeeName}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
-        {/* ROW 2: Effective Period Stepper & Employee */}
-        <div className={styles.gridRowPeriod}>
+        {/* ROW 2: Revision Period Stepper + 3 Rate Revision Parameters */}
+        <div className={styles.gridRowPeriodParams}>
           <div className={styles.fieldGroup}>
             <label className={styles.fieldLabel}>Revision Period</label>
             <div className={styles.periodStepper}>
@@ -537,28 +679,6 @@ export default function RateRevisionManagementTab({
             </div>
           </div>
 
-          <div className={styles.fieldGroup}>
-            <label className={styles.fieldLabel}>Employee</label>
-            <select
-              className={styles.selectInput}
-              value={selectedEmployee}
-              onChange={(e) => setSelectedEmployee(e.target.value)}
-            >
-              <option value="All Employees">All Employees</option>
-              {employeePool.map((emp) => (
-                <option
-                  key={emp.id || emp.employeeCode || emp.code}
-                  value={emp.id || emp.employeeCode || emp.code}
-                >
-                  {emp.employeeCode || emp.code} — {emp.name || emp.employeeName}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        {/* ROW 3: 5 Rate Revision Parameters */}
-        <div className={styles.gridRow5}>
           <div className={styles.fieldGroup}>
             <label className={styles.fieldLabel}>
               Increment Rate (%){' '}
@@ -605,68 +725,22 @@ export default function RateRevisionManagementTab({
               }}
             />
           </div>
-
-          <div className={styles.fieldGroup}>
-            <label className={styles.fieldLabel}>
-              Effective From{' '}
-              <span
-                className={styles.infoIcon}
-                title="Date from which the revised salary rate takes effect"
-              >
-                i
-              </span>
-            </label>
-            <input
-              type="date"
-              className={styles.textInput}
-              value={effectiveDate}
-              onChange={(e) => setEffectiveDate(e.target.value)}
-            />
-          </div>
-
-          <div className={styles.fieldGroup}>
-            <label className={styles.fieldLabel}>Revision Reason</label>
-            <select
-              className={styles.selectInput}
-              value={revisionReason}
-              onChange={(e) => setRevisionReason(e.target.value)}
-            >
-              {REVISION_REASONS.map((r) => (
-                <option key={r} value={r}>
-                  {r}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className={styles.fieldGroup}>
-            <label className={styles.fieldLabel}>Initial Status</label>
-            <select
-              className={styles.selectInput}
-              value={approvalStatus}
-              onChange={(e) => setApprovalStatus(e.target.value)}
-            >
-              <option value="Draft">Draft</option>
-              <option value="Pending Approval">Pending Approval</option>
-              <option value="Approved">Approved</option>
-            </select>
-          </div>
         </div>
 
-        {/* ROW 4: Select Components + New Monthly Rate (Optional) & Remarks / Business Justification */}
-        <div className={styles.componentsAndNotesGrid}>
-          <div className={styles.componentsSection}>
-            <label className={styles.fieldLabel}>Select Components</label>
-            <div className={styles.componentsBox}>
-              {[
-                { key: 'basicSalary', label: 'Basic Salary' },
-                { key: 'dearnessAllowance', label: 'Dearness Allowance' },
-                { key: 'houseRentAllowance', label: 'House Rent Allowance' },
-                { key: 'conveyanceAllowance', label: 'Conveyance Allowance' },
-                { key: 'specialAllowance', label: 'Special Allowance' },
-                { key: 'otherAllowance', label: 'Other Allowance' }
-              ].map((comp) => (
-                <label key={comp.key} className={styles.componentRow}>
+        {/* ROW 4: Select Components */}
+        <div className={styles.componentsSection}>
+          <label className={styles.fieldLabel}>Select Components</label>
+          <div className={styles.componentsBox}>
+            {[
+              { key: 'basicSalary', label: 'Basic Salary' },
+              { key: 'dearnessAllowance', label: 'Dearness Allowance' },
+              { key: 'houseRentAllowance', label: 'House Rent Allowance' },
+              { key: 'conveyanceAllowance', label: 'Conveyance Allowance' },
+              { key: 'specialAllowance', label: 'Special Allowance' },
+              { key: 'otherAllowance', label: 'Other Allowance' }
+            ].map((comp) => (
+              <div key={comp.key} className={styles.componentRow}>
+                <label className={styles.componentToggleLabel}>
                   <span className={styles.switch}>
                     <input
                       type="checkbox"
@@ -677,21 +751,19 @@ export default function RateRevisionManagementTab({
                   </span>
                   <span className={styles.componentText}>{comp.label}</span>
                 </label>
-              ))}
-            </div>
-          </div>
-
-          <div className={styles.rightNotesCol}>
-            <div className={styles.fieldGroup}>
-              <label className={styles.fieldLabel}>Remarks / Business Justification</label>
-              <textarea
-                className={styles.remarksTextarea}
-                rows={4}
-                placeholder="Provide context, performance review notes or client approval reference..."
-                value={remarks}
-                onChange={(e) => setRemarks(e.target.value)}
-              />
-            </div>
+                {components[comp.key] && (
+                  <input
+                    type="number"
+                    min="0"
+                    className={styles.componentIncInput}
+                    placeholder="+₹ 0"
+                    value={componentIncrements[comp.key]}
+                    onChange={(e) => handleComponentIncrementChange(comp.key, e.target.value)}
+                    title={`Fixed increment in ₹ for ${comp.label}`}
+                  />
+                )}
+              </div>
+            ))}
           </div>
         </div>
 
@@ -757,7 +829,7 @@ export default function RateRevisionManagementTab({
                   </td>
                 </tr>
               ) : (
-                summaryRows.map((row) => (
+                summaryRows.map((row, rowIndex) => (
                   <tr key={`${row.sn}-${row.eCode}`}>
                     <td>{row.sn}</td>
                     <td>{row.eCode}</td>
@@ -781,14 +853,29 @@ export default function RateRevisionManagementTab({
                       })}
                     </td>
                     <td style={{ textAlign: 'center' }}>{row.effectiveDate}</td>
-                    <td
-                      style={{
-                        textAlign: 'center',
-                        fontWeight: 600,
-                        color: row.status === 'Approved' || row.status === 'Applied' ? '#15803d' : '#d97706'
-                      }}
-                    >
-                      {row.status}
+                    <td style={{ textAlign: 'center' }}>
+                      {row.id && (row.status === 'Approved' || row.status === 'Applied') ? (
+                        <span className={styles.statusLockedApproved}>
+                          {row.status}
+                        </span>
+                      ) : (
+                        <select
+                          className={`${styles.statusSelect} ${
+                            row.status === 'Approved' || row.status === 'Applied'
+                              ? styles.statusApproved
+                              : row.status === 'Draft'
+                                ? styles.statusDraft
+                                : styles.statusPending
+                          }`}
+                          value={row.status}
+                          onChange={(e) => handleRowStatusChange(rowIndex, e.target.value)}
+                          aria-label={`Status for ${row.employeeName}`}
+                        >
+                          <option value="Draft">Draft</option>
+                          <option value="Pending Approval">Pending Approval</option>
+                          <option value="Approved">Approved</option>
+                        </select>
+                      )}
                     </td>
                   </tr>
                 ))

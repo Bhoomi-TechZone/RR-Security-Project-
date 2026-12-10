@@ -29,7 +29,15 @@
   width: 100%;
 }
 
-/* Row 2: Arrear Period (220px) + Employee (1fr) */
+/* Row 2: Arrear From (210px) + Arrear To (210px) */
+.gridRowPeriodMulti {
+  display: grid;
+  grid-template-columns: 210px 210px;
+  gap: 16px;
+  width: 100%;
+}
+
+/* Row 2 fallback */
 .gridRowPeriod {
   display: grid;
   grid-template-columns: 220px 1fr;
@@ -178,9 +186,33 @@
 .componentRow {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  user-select: none;
+}
+
+.componentToggleLabel {
+  display: flex;
+  align-items: center;
   gap: 12px;
   cursor: pointer;
-  user-select: none;
+}
+
+.componentIncInput {
+  width: 90px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 5px;
+  font-size: 12px;
+  text-align: right;
+  color: #1e293b;
+  background: #ffffff;
+  outline: none;
+}
+
+.componentIncInput:focus {
+  border-color: #2563eb;
 }
 
 .switch {
@@ -515,7 +547,8 @@
     gap: 12px;
   }
 
-  .gridRowPeriod {
+  .gridRowPeriod,
+  .gridRowPeriodMulti {
     grid-template-columns: 1fr;
     gap: 12px;
   }
