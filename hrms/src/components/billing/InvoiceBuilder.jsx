@@ -10,6 +10,7 @@ import {
   Trash2,
   X,
   Check,
+  ArrowLeft,
   ArrowLeftCircle,
   ArrowRightCircle
 } from 'lucide-react';
@@ -41,7 +42,6 @@ const createEmptyRow = (idx = 1, defaultDays = 30) => ({
   unit: 'Nos',
   workedDays: defaultDays,
   monthDays: defaultDays,
-  absentDays: 0,
   rate: '',
   discount: '',
   account: 'Manpower Services'
@@ -211,7 +211,6 @@ function InvoiceBuilder({
     tax: true,
     units: true,
     days: true,
-    absent: true,
     discount: true
   });
   const [draftVisibleCols, setDraftVisibleCols] = useState(visibleCols);
@@ -494,9 +493,6 @@ function InvoiceBuilder({
       >
         Save
       </button>
-      <button type="button" className={styles.cancelBtn} onClick={onCancel}>
-        Cancel
-      </button>
     </div>
   );
 
@@ -507,6 +503,10 @@ function InvoiceBuilder({
         <h2 className={styles.builderTitle}>
           {editingInvoice ? `Edit Invoice: ${editingInvoice.invoiceNo}` : 'New Invoice Details'}
         </h2>
+        <button type="button" className={styles.topBackBtn} onClick={onCancel}>
+          <ArrowLeft size={14} />
+          <span>Back</span>
+        </button>
       </div>
 
       {/* Metadata Row */}
@@ -872,14 +872,6 @@ function InvoiceBuilder({
                     </div>
                   </th>
                 )}
-                {visibleCols.absent && (
-                  <th className={styles.thAbsent}>
-                    <div className={styles.thStacked}>
-                      <span>Absent</span>
-                      <span className={styles.headerSubNote}>Less Days</span>
-                    </div>
-                  </th>
-                )}
                 <th className={styles.thRate}>
                   <div className={styles.thStacked}>
                     <span>Rate ₹</span>
@@ -947,7 +939,6 @@ function InvoiceBuilder({
                           { key: 'tax', label: 'Tax' },
                           { key: 'units', label: 'Units (Qty)' },
                           { key: 'days', label: 'Days (Pro-Rata)' },
-                          { key: 'absent', label: 'Absent Days' },
                           { key: 'discount', label: 'Discount' }
                         ].map((col) => (
                           <label key={col.key} className={styles.colSettingItem}>
@@ -1109,23 +1100,6 @@ function InvoiceBuilder({
                               title="Total Month Days"
                             />
                           </div>
-                        ) : (
-                          <div className={styles.daysDash}>-</div>
-                        )}
-                      </td>
-                    )}
-                    {visibleCols.absent && (
-                      <td>
-                        {MONTHLY_PRORATA_UNITS.includes(row.unit || 'Nos') ? (
-                          <input
-                            type="number"
-                            min="0"
-                            className={`${styles.rowInput} ${styles.numInput}`}
-                            value={row.absentDays ?? 0}
-                            onChange={(e) => updateRowField(idx, 'absentDays', e.target.value)}
-                            placeholder="0"
-                            title="Total Absent / Less Days across guards in this row"
-                          />
                         ) : (
                           <div className={styles.daysDash}>-</div>
                         )}

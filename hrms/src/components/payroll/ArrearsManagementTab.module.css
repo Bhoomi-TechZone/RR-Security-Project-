@@ -29,12 +29,39 @@
   width: 100%;
 }
 
-/* Row 2: Arrear From (210px) + Arrear To (210px) */
+/* Row 2: Arrear From (200px) + Arrear To (200px) + Payout Mode (210px) + Target Month/Date (210px) */
 .gridRowPeriodMulti {
   display: grid;
-  grid-template-columns: 210px 210px;
+  grid-template-columns: 200px 200px 210px 210px;
   gap: 16px;
   width: 100%;
+  max-width: 100%;
+}
+
+.subMetaText {
+  display: block;
+  font-size: 11px;
+  color: #64748b;
+  margin-top: 2px;
+  font-weight: 400;
+}
+
+.statusPayroll {
+  color: #15803d;
+  font-weight: 600;
+  font-size: 12.5px;
+}
+
+.statusIndividual {
+  color: #7c3aed;
+  font-weight: 600;
+  font-size: 12.5px;
+}
+
+.statusCalculated {
+  color: #2563eb;
+  font-weight: 600;
+  font-size: 12.5px;
 }
 
 /* Row 2 fallback */
@@ -170,6 +197,12 @@
   max-width: 100%;
 }
 
+.componentsOuterRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
 .componentsBox {
   border: 1px solid #e2e8f0;
   border-radius: 8px;
@@ -188,7 +221,21 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+  height: 28px;
   user-select: none;
+}
+
+.componentInputsCol {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 0;
+}
+
+.componentInputSlot {
+  height: 28px;
+  display: flex;
+  align-items: center;
 }
 
 .componentToggleLabel {
@@ -596,7 +643,8 @@
   }
 
   .gridRow4,
-  .gridRow5 {
+  .gridRow5,
+  .gridRowPeriodMulti {
     grid-template-columns: 1fr;
     gap: 10px;
   }

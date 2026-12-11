@@ -6,7 +6,10 @@ export const COMPANY_PROFILE = {
   phone: '+91 98370 11223',
   email: 'billing@rrsecurity.in',
   gstin: '09RRSEC9999F1Z1',
+  pan: 'RRSEC9999F',
+  stateName: 'Uttar Pradesh',
   stateCode: '09',
+  website: 'www.rrsecurity.in',
   placeOfSupply: '09 - Uttar Pradesh'
 };
 
@@ -294,9 +297,8 @@ export const computeLineAmounts = (
       ? Math.max(0, parseFloat(item.workedDays) || 0)
       : monthDays;
 
-  const absentDays = isMonthlyProrata ? Math.max(0, parseFloat(item.absentDays) || 0) : 0;
   const effectiveUnits = isMonthlyProrata
-    ? Math.max(0, (qty * workedDays - absentDays) / monthDays)
+    ? Math.max(0, workedDays / monthDays)
     : qty;
   const grossBeforeDiscount = effectiveUnits * rate;
   const discountedAmount =
@@ -447,4 +449,17 @@ export const numberToIndianWords = (num) => {
   if (remaining) parts.push(threeDigits(remaining));
 
   return `INR ${parts.join(' ')} Only`;
+};
+
+export const numberToIndianWordsWithPaise = (num) => {
+  const val = Number(num) || 0;
+  const rupees = Math.floor(val);
+  const paise = Math.round((val - rupees) * 100);
+  if (rupees === 0 && paise === 0) return 'INR Zero Only';
+  const rupeeText = rupees > 0 ? numberToIndianWords(rupees).replace(/ Only$/, '') : 'INR Zero';
+  if (paise > 0) {
+    const paiseText = numberToIndianWords(paise).replace(/^INR /, '').replace(/ Only$/, '');
+    return `${rupeeText} and ${paiseText} paise Only`;
+  }
+  return `${rupeeText} Only`;
 };

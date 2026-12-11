@@ -22,7 +22,8 @@ import {
   normalizeInvoiceToItems,
   computeLineAmounts,
   computeInvoiceTotals,
-  numberToIndianWords
+  numberToIndianWords,
+  numberToIndianWordsWithPaise
 } from './billingConstants';
 
 function InvoicePreview({
@@ -64,6 +65,69 @@ function InvoicePreview({
   const statusLower = (activeInv.status || 'pending').toLowerCase();
   const isDraft = statusLower === 'draft';
   const isPaid = statusLower === 'paid';
+  const isIntraState = totals?.isIntraState !== false;
+
+  const parseStateParts = (posStr) => {
+    const raw = String(posStr || '09 - Uttar Pradesh').trim();
+    const parts = raw.split(' - ');
+    if (parts.length >= 2) {
+      return { code: parts[0].trim(), name: parts.slice(1).join(' - ').trim() };
+    }
+    return { code: '09', name: raw };
+  };
+
+  const sellerState = {
+    code: COMPANY_PROFILE.stateCode || '09',
+    name: COMPANY_PROFILE.stateName || 'Uttar Pradesh'
+  };
+  const buyerState = parseStateParts(activeInv.placeOfSupply);
+
+  const subTotalVal = Number(totals?.subTotal ?? activeInv.baseAmount) || 0;
+  const totalTaxVal = Number(totals?.totalTax ?? activeInv.gstAmount) || 0;
+  const roundOffVal = Number(totals?.roundOff) || 0;
+  const grandTotalVal = Number(totals?.grandTotal ?? activeInv.grossAmount) || 0;
+
+  const effectiveGstRate =
+    items.length > 0 &&
+    items.every((i) => Number(i.taxRate ?? 18) === Number(items[0].taxRate ?? 18))
+      ? Number(items[0].taxRate ?? 18)
+      : subTotalVal > 0
+      ? Number(((totalTaxVal / subTotalVal) * 100).toFixed(2))
+      : 18;
+  const halfGstRate = Number((effectiveGstRate / 2).toFixed(2));
+
+  // Group items by HSN/SAC for the HSN Tax Summary Table
+  const hsnSummaryRows = (() => {
+    const map = new Map();
+    items.forEach((item) => {
+      const hsn = item.hsnSac || '998521';
+      const rate = Number(item.taxRate ?? 18);
+      const key = `${hsn}__${rate}`;
+      const { taxableAmount, taxAmount } = computeLineAmounts(
+        item,
+        activeInv.taxMode || 'exclusive',
+        activeInv.discountType || 'percent'
+      );
+      if (!map.has(key)) {
+        map.set(key, {
+          hsn,
+          taxRate: rate,
+          taxableValue: 0,
+          totalTax: 0
+        });
+      }
+      const entry = map.get(key);
+      entry.taxableValue += taxableAmount;
+      entry.totalTax += taxAmount;
+    });
+    return Array.from(map.values()).map((row) => ({
+      ...row,
+      halfRate: Number((row.taxRate / 2).toFixed(2)),
+      cgstAmt: isIntraState ? row.totalTax / 2 : 0,
+      sgstAmt: isIntraState ? row.totalTax / 2 : 0,
+      igstAmt: isIntraState ? 0 : row.totalTax
+    }));
+  })();
 
   const triggerStandalonePrint = (copyType) => {
     const printNode = document.getElementById('printable-tax-invoice');
@@ -93,28 +157,139 @@ function InvoicePreview({
           item.workedDays !== undefined &&
           item.monthDays !== undefined &&
           Number(item.workedDays) !== Number(item.monthDays);
-        const showAbsent = isMonthly && Number(item.absentDays) > 0;
         return `
           <tr>
             <td class="c-center">${idx + 1}</td>
-            <td>${item.description || ''}</td>
-            <td>${item.hsnSac || '-'}</td>
-            <td class="c-right">${item.qty}<div class="u-sub">${unit}${showDays ? `<br/>(${item.workedDays}/${item.monthDays} Days)` : ''}${showAbsent ? `<br/>(Less ${item.absentDays} Absent)` : ''}</div></td>
+            <td>
+              <div class="desc-bold">${item.description || ''}</div>
+              ${showDays ? `<div class="desc-sub">(${item.workedDays}/${item.monthDays} Days)</div>` : ''}
+            </td>
+            <td class="c-center">${item.hsnSac || '-'}</td>
+            <td class="c-right"></td>
+            <td class="c-right">${item.qty || ''} ${unit}</td>
             <td class="c-right">${formatINR(item.rate)}</td>
-            <td class="c-right">GST ${item.taxRate ?? 18}%</td>
-            <td class="c-right">${formatINR(lineTotal)}</td>
+            <td class="c-center">${unit}</td>
+            <td class="c-right"><strong>${formatINR(lineTotal)}</strong></td>
           </tr>
         `;
       })
       .join('');
 
-    const taxRowsHtml =
-      totals?.isIntraState !== false
+    const taxInsideParticularsHtml = isIntraState
+      ? `
+        <tr>
+          <td></td>
+          <td class="tax-lbl">CGST@ ${halfGstRate}%</td>
+          <td></td><td></td><td></td>
+          <td class="c-right">${halfGstRate}</td>
+          <td class="c-center">%</td>
+          <td class="c-right"><strong>${formatINR(totals?.cgst ?? totalTaxVal / 2)}</strong></td>
+        </tr>
+        <tr>
+          <td></td>
+          <td class="tax-lbl">SGST@ ${halfGstRate}%</td>
+          <td></td><td></td><td></td>
+          <td class="c-right">${halfGstRate}</td>
+          <td class="c-center">%</td>
+          <td class="c-right"><strong>${formatINR(totals?.sgst ?? totalTaxVal / 2)}</strong></td>
+        </tr>
+      `
+      : `
+        <tr>
+          <td></td>
+          <td class="tax-lbl">IGST@${effectiveGstRate}%</td>
+          <td></td><td></td><td></td>
+          <td class="c-right">${effectiveGstRate}</td>
+          <td class="c-center">%</td>
+          <td class="c-right"><strong>${formatINR(totals?.igst ?? totalTaxVal)}</strong></td>
+        </tr>
+      `;
+
+    const roundOffRowHtml =
+      roundOffVal !== 0
         ? `
-          <div class="t-row"><span>CGST on ${formatINR(totals?.subTotal ?? activeInv.baseAmount)}</span><span>${formatINR(totals?.cgst ?? (activeInv.gstAmount || 0) / 2)}</span></div>
-          <div class="t-row"><span>SGST on ${formatINR(totals?.subTotal ?? activeInv.baseAmount)}</span><span>${formatINR(totals?.sgst ?? (activeInv.gstAmount || 0) / 2)}</span></div>
+          <tr>
+            <td></td>
+            <td><span class="round-lbl">${roundOffVal < 0 ? 'Less : &nbsp; ' : ''}Round Off</span></td>
+            <td></td><td></td><td></td><td></td><td></td>
+            <td class="c-right"><strong>${roundOffVal < 0 ? `(-)${formatINR(Math.abs(roundOffVal))}` : formatINR(roundOffVal)}</strong></td>
+          </tr>
         `
-        : `<div class="t-row"><span>IGST on ${formatINR(totals?.subTotal ?? activeInv.baseAmount)}</span><span>${formatINR(totals?.igst ?? activeInv.gstAmount)}</span></div>`;
+        : '';
+
+    const hsnHeadHtml = isIntraState
+      ? `
+        <tr>
+          <th rowspan="2">HSN/SAC</th>
+          <th rowspan="2">Taxable<br/>Value</th>
+          <th colspan="2">CGST</th>
+          <th colspan="2">SGST/UTGST</th>
+          <th rowspan="2">Total<br/>Tax Amount</th>
+        </tr>
+        <tr>
+          <th>Rate</th><th>Amount</th>
+          <th>Rate</th><th>Amount</th>
+        </tr>
+      `
+      : `
+        <tr>
+          <th rowspan="2">HSN/SAC</th>
+          <th rowspan="2">Taxable<br/>Value</th>
+          <th colspan="2">IGST</th>
+          <th rowspan="2">Total<br/>Tax Amount</th>
+        </tr>
+        <tr>
+          <th>Rate</th><th>Amount</th>
+        </tr>
+      `;
+
+    const hsnBodyHtml = hsnSummaryRows
+      .map((r) =>
+        isIntraState
+          ? `
+            <tr>
+              <td>${r.hsn}</td>
+              <td class="c-right">${formatINR(r.taxableValue)}</td>
+              <td class="c-right">${r.halfRate}%</td>
+              <td class="c-right">${formatINR(r.cgstAmt)}</td>
+              <td class="c-right">${r.halfRate}%</td>
+              <td class="c-right">${formatINR(r.sgstAmt)}</td>
+              <td class="c-right">${formatINR(r.totalTax)}</td>
+            </tr>
+          `
+          : `
+            <tr>
+              <td>${r.hsn}</td>
+              <td class="c-right">${formatINR(r.taxableValue)}</td>
+              <td class="c-right">${r.taxRate}%</td>
+              <td class="c-right">${formatINR(r.igstAmt)}</td>
+              <td class="c-right">${formatINR(r.totalTax)}</td>
+            </tr>
+          `
+      )
+      .join('');
+
+    const hsnTotalHtml = isIntraState
+      ? `
+        <tr class="hsn-tot">
+          <td class="c-right">Total</td>
+          <td class="c-right">${formatINR(subTotalVal)}</td>
+          <td></td>
+          <td class="c-right">${formatINR(totals?.cgst ?? totalTaxVal / 2)}</td>
+          <td></td>
+          <td class="c-right">${formatINR(totals?.sgst ?? totalTaxVal / 2)}</td>
+          <td class="c-right">${formatINR(totalTaxVal)}</td>
+        </tr>
+      `
+      : `
+        <tr class="hsn-tot">
+          <td class="c-right">Total</td>
+          <td class="c-right">${formatINR(subTotalVal)}</td>
+          <td></td>
+          <td class="c-right">${formatINR(totals?.igst ?? totalTaxVal)}</td>
+          <td class="c-right">${formatINR(totalTaxVal)}</td>
+        </tr>
+      `;
 
     doc.open();
     doc.write(`
@@ -123,132 +298,236 @@ function InvoicePreview({
         <head>
           <title>Tax Invoice - ${activeInv.invoiceNo}</title>
           <style>
-            @page { size: A4; margin: 12mm; }
+            @page { size: A4; margin: 8mm; }
             * { box-sizing: border-box; }
-            body { font-family: Arial, Helvetica, sans-serif; color: #1e293b; margin: 0; padding: 0; font-size: 11.5px; }
-            .sheet { position: relative; width: 100%; border: 1px solid #cbd5e1; padding: 18px 22px; }
+            html, body { height: 100%; margin: 0; padding: 0; font-family: Arial, Helvetica, sans-serif; color: #0f172a; font-size: 10.5px; line-height: 1.32; }
+            .sheet { position: relative; width: 100%; min-height: 277mm; display: flex; flex-direction: column; }
             .watermark { position: absolute; top: 44%; left: 50%; transform: translate(-50%, -50%) rotate(-24deg); font-size: 72px; font-weight: 800; color: rgba(148,163,184,0.18); letter-spacing: 0.18em; pointer-events: none; }
-            .hdr { display: flex; justify-content: space-between; align-items: flex-start; padding-bottom: 10px; border-bottom: 1px solid #cbd5e1; }
-            .brand { display: flex; gap: 12px; align-items: flex-start; }
-            .brand img { width: 64px; height: 64px; object-fit: contain; }
-            .c-name { font-size: 15px; font-weight: 700; color: #0f172a; margin: 0 0 3px; }
-            .c-line { margin: 1px 0; color: #475569; font-size: 11px; }
-            .inv-blk { text-align: right; }
-            .inv-blk h1 { font-size: 20px; margin: 0 0 3px; color: #0f172a; }
-            .copy-tag { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: #475569; margin-bottom: 6px; }
-            .meta-tbl { margin-left: auto; border-collapse: collapse; font-size: 11px; text-align: left; }
-            .meta-tbl td { padding: 1.5px 4px; }
-            .parties { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; padding: 10px 0; }
-            .p-hd { font-size: 11px; color: #64748b; font-weight: 600; margin-bottom: 3px; }
-            .p-nm { font-size: 12.5px; font-weight: 700; color: #0f172a; margin-bottom: 2px; }
-            .p-ln { font-size: 11px; color: #475569; line-height: 1.4; }
-            table.items { width: 100%; border-collapse: collapse; border: 1px solid #cbd5e1; margin-top: 4px; }
-            table.items th { background: #f1f5f9; border: 1px solid #cbd5e1; padding: 6px 8px; font-size: 11px; text-align: left; }
-            table.items td { border: 1px solid #e2e8f0; padding: 6px 8px; font-size: 11.5px; vertical-align: top; }
+            .title-row { position: relative; text-align: center; margin-bottom: 5px; }
+            .title-row h1 { font-size: 14px; margin: 0; font-weight: 700; }
+            .copy-tag { position: absolute; right: 0; top: 1px; font-size: 9.5px; font-weight: 600; color: #475569; }
+            .outer-box { border: 1px solid #1e293b; flex: 1; display: flex; flex-direction: column; }
+            .hdr-grid { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid #1e293b; }
+            .hdr-left { border-right: 1px solid #1e293b; display: flex; flex-direction: column; }
+            .seller-box { display: flex; gap: 9px; padding: 6px 8px; border-bottom: 1px solid #1e293b; align-items: flex-start; }
+            .logo-circle { width: 64px; height: 64px; border-radius: 50%; border: 1.5px solid #475569; display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; padding: 4px; }
+            .logo-circle img { width: 100%; height: 100%; object-fit: contain; }
+            .c-name { font-size: 11.5px; font-weight: 700; margin-bottom: 2px; }
+            .p-box { padding: 5px 8px; border-bottom: 1px solid #1e293b; }
+            .p-box-last { padding: 5px 8px; }
+            .p-lbl { font-size: 9.5px; color: #334155; margin-bottom: 1px; }
+            .p-nm { font-size: 11px; font-weight: 700; margin-bottom: 2px; }
+            .kv-tbl { border-collapse: collapse; font-size: 10px; }
+            .kv-tbl td { padding: 0.5px 6px 0.5px 0; vertical-align: top; }
+            .kv-tbl td:first-child { min-width: 80px; }
+            .hdr-right { display: flex; flex-direction: column; }
+            .meta-grid { width: 100%; border-collapse: collapse; table-layout: fixed; }
+            .meta-grid td { border-bottom: 1px solid #1e293b; border-right: 1px solid #1e293b; padding: 3px 6px; vertical-align: top; height: 30px; }
+            .meta-grid td:last-child { border-right: none; }
+            .m-lbl { font-size: 9px; color: #334155; margin-bottom: 2px; }
+            .m-val { font-size: 10.5px; font-weight: 700; }
+            .terms-del { padding: 4px 6px; flex: 1; min-height: 44px; }
+            .part-wrap { flex: 1; display: flex; flex-direction: column; }
+            table.part { width: 100%; height: 100%; border-collapse: collapse; }
+            table.part th, table.part td { border-right: 1px solid #1e293b; padding: 3px 6px; vertical-align: top; font-size: 10.5px; }
+            table.part th:last-child, table.part td:last-child { border-right: none; }
+            table.part thead th { border-bottom: 1px solid #1e293b; font-weight: 500; text-align: center; padding: 3px 5px; }
+            .sub-th th { border-top: 1px solid #1e293b; font-size: 9px; padding: 2px 4px; }
             .c-center { text-align: center !important; }
-            .c-right { text-align: right !important; }
-            .u-sub { font-size: 10px; color: #64748b; }
-            .sum-split { display: grid; grid-template-columns: 1.2fr 1fr; border: 1px solid #cbd5e1; border-top: none; }
-            .sum-left { padding: 10px 12px; border-right: 1px solid #cbd5e1; }
-            .w-lbl { font-size: 10.5px; color: #64748b; }
-            .w-txt { font-size: 11.5px; font-weight: 600; color: #0f172a; margin-bottom: 8px; }
-            .b-hd { font-size: 11px; font-weight: 700; margin-bottom: 3px; }
-            .b-tbl { border-collapse: collapse; font-size: 11px; }
-            .b-tbl td { padding: 1.5px 6px 1.5px 0; }
-            .t-row { display: flex; justify-content: space-between; padding: 5px 12px; border-bottom: 1px solid #e2e8f0; font-size: 11.5px; }
-            .tot-box { display: flex; justify-content: space-between; padding: 9px 12px; background: #f8fafc; font-size: 14px; font-weight: 700; }
-            .terms { border: 1px solid #cbd5e1; border-top: none; padding: 8px 12px; }
-            .terms-top { display: flex; justify-content: space-between; font-size: 11px; color: #475569; margin-bottom: 3px; }
-            .sigs { display: flex; justify-content: space-between; padding: 34px 12px 10px; border: 1px solid #cbd5e1; border-top: none; font-size: 11px; font-weight: 600; }
-            .ftr { display: flex; justify-content: space-between; padding-top: 8px; font-size: 10px; color: #64748b; }
+            .c-right { text-align: right !important; font-variant-numeric: tabular-nums; }
+            .desc-bold { font-weight: 700; }
+            .desc-sub { font-size: 9.5px; color: #475569; }
+            .tax-lbl { text-align: right; font-weight: 700; padding-right: 10px !important; }
+            .round-lbl { font-style: italic; font-weight: 600; }
+            .spacer-row td { height: 100%; padding: 0; }
+            .tot-row td { border-top: 1px solid #1e293b; border-bottom: 1px solid #1e293b; padding: 4px 6px; font-weight: 700; font-size: 11px; }
+            .words-sec { padding: 4px 8px 6px; border-bottom: 1px solid #1e293b; }
+            .words-top { display: flex; justify-content: space-between; font-size: 9.5px; }
+            .words-val { font-size: 11px; font-weight: 700; margin-top: 2px; }
+            table.hsn { width: 100%; border-collapse: collapse; border-bottom: 1px solid #1e293b; }
+            table.hsn th, table.hsn td { border-right: 1px solid #1e293b; border-bottom: 1px solid #1e293b; padding: 3px 6px; font-size: 9.5px; }
+            table.hsn th:last-child, table.hsn td:last-child { border-right: none; }
+            table.hsn tr:last-child td { border-bottom: none; }
+            table.hsn th { font-weight: 500; text-align: center; }
+            .hsn-tot td { font-weight: 700; }
+            .tax-words { padding: 4px 8px 6px; font-size: 10px; }
+            .ftr-grid { display: grid; grid-template-columns: 1.05fr 0.95fr; margin-top: auto; }
+            .ftr-left { padding: 5px 8px; display: flex; flex-direction: column; justify-content: space-between; gap: 5px; }
+            .decl-title { text-decoration: underline; margin-bottom: 2px; }
+            .ftr-right { display: flex; flex-direction: column; }
+            .bank-box { padding: 4px 8px 6px; border-bottom: 1px solid #1e293b; font-size: 9.5px; }
+            .bank-kv { border-collapse: collapse; width: 100%; font-size: 9.5px; }
+            .bank-kv td { padding: 0.5px 4px 0.5px 0; }
+            .bank-kv td:first-child { width: 98px; }
+            .sig-box { border-left: 1px solid #1e293b; padding: 5px 8px; min-height: 52px; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-end; flex: 1; }
+            .comp-gen { text-align: center; font-size: 9.5px; color: #334155; padding-top: 5px; }
           </style>
         </head>
         <body>
           <div class="sheet">
             ${isDraft ? '<div class="watermark">DRAFT</div>' : ''}
-            <div class="hdr">
-              <div class="brand">
-                <img src="${rrLogo}" alt="Logo" />
-                <div>
-                  <div class="c-name">${COMPANY_PROFILE.name}</div>
-                  <div class="c-line">${COMPANY_PROFILE.addressLine1}</div>
-                  <div class="c-line">${COMPANY_PROFILE.cityStatePin}</div>
-                  <div class="c-line">Phone: ${COMPANY_PROFILE.phone}</div>
-                  <div class="c-line">Email: ${COMPANY_PROFILE.email}</div>
-                  <div class="c-line"><strong>GSTIN:</strong> ${COMPANY_PROFILE.gstin}</div>
+            <div class="title-row">
+              <h1>Tax Invoice</h1>
+              <span class="copy-tag">${copyType}</span>
+            </div>
+            <div class="outer-box">
+              <div class="hdr-grid">
+                <div class="hdr-left">
+                  <div class="seller-box">
+                    <div class="logo-circle"><img src="${rrLogo}" alt="Logo" /></div>
+                    <div>
+                      <div class="c-name">${COMPANY_PROFILE.name}</div>
+                      <div>${COMPANY_PROFILE.addressLine1}</div>
+                      <div>${COMPANY_PROFILE.cityStatePin}</div>
+                      <div>GSTIN/UIN: ${COMPANY_PROFILE.gstin}</div>
+                      <div>State Name : ${sellerState.name}, Code : ${sellerState.code}</div>
+                      <div>Contact : ${COMPANY_PROFILE.phone}</div>
+                      <div>E-Mail : ${COMPANY_PROFILE.email}</div>
+                      <div>${COMPANY_PROFILE.website || ''}</div>
+                    </div>
+                  </div>
+                  <div class="p-box">
+                    <div class="p-lbl">Consignee (Ship to)</div>
+                    <div class="p-nm">${activeInv.clientName}</div>
+                    <div>${activeInv.shippingAddress || activeInv.billingAddress || activeInv.address || '-'}</div>
+                    <table class="kv-tbl">
+                      <tr><td>GSTIN/UIN</td><td>: ${activeInv.gstin || 'Unregistered'}</td></tr>
+                      <tr><td>State Name</td><td>: ${buyerState.name}, Code : ${buyerState.code}</td></tr>
+                    </table>
+                  </div>
+                  <div class="p-box-last">
+                    <div class="p-lbl">Buyer (Bill to)</div>
+                    <div class="p-nm">${activeInv.clientName}</div>
+                    <div>${activeInv.billingAddress || activeInv.address || '-'}</div>
+                    <table class="kv-tbl">
+                      <tr><td>GSTIN/UIN</td><td>: ${activeInv.gstin || 'Unregistered'}</td></tr>
+                      <tr><td>State Name</td><td>: ${buyerState.name}, Code : ${buyerState.code}</td></tr>
+                      <tr><td>Place of Supply</td><td>: ${buyerState.name}</td></tr>
+                    </table>
+                  </div>
+                </div>
+                <div class="hdr-right">
+                  <table class="meta-grid">
+                    <tr>
+                      <td><div class="m-lbl">Invoice No.</div><div class="m-val">${activeInv.invoiceNo}</div></td>
+                      <td><div class="m-lbl">Dated</div><div class="m-val">${formatDateDMY(activeInv.issueDate)}</div></td>
+                    </tr>
+                    <tr>
+                      <td><div class="m-lbl">Delivery Note</div><div class="m-val">${activeInv.deliveryNote || ''}</div></td>
+                      <td><div class="m-lbl">Mode/Terms of Payment</div><div class="m-val">${activeInv.paymentTerm || ''}</div></td>
+                    </tr>
+                    <tr>
+                      <td><div class="m-lbl">Reference No. &amp; Date.</div><div class="m-val">${activeInv.referenceNo || ''}</div></td>
+                      <td><div class="m-lbl">Other References</div><div class="m-val">${activeInv.otherReferences || ''}</div></td>
+                    </tr>
+                    <tr>
+                      <td><div class="m-lbl">Buyer's Order No.</div><div class="m-val">${activeInv.orderNo || ''}</div></td>
+                      <td><div class="m-lbl">Dated</div><div class="m-val">${activeInv.orderDate ? formatDateDMY(activeInv.orderDate) : ''}</div></td>
+                    </tr>
+                    <tr>
+                      <td><div class="m-lbl">Dispatch Doc No.</div><div class="m-val"></div></td>
+                      <td><div class="m-lbl">Delivery Note Date</div><div class="m-val"></div></td>
+                    </tr>
+                    <tr>
+                      <td><div class="m-lbl">Dispatched through</div><div class="m-val"></div></td>
+                      <td><div class="m-lbl">Destination</div><div class="m-val"></div></td>
+                    </tr>
+                  </table>
+                  <div class="terms-del">
+                    <div class="m-lbl">Terms of Delivery</div>
+                    <div>${activeInv.termsConditions || ''}</div>
+                  </div>
                 </div>
               </div>
-              <div class="inv-blk">
-                <h1>Tax Invoice</h1>
-                <div class="copy-tag">${copyType}</div>
-                <table class="meta-tbl">
-                  <tr><td>Invoice Number</td><td>: ${activeInv.invoiceNo}</td></tr>
-                  <tr><td>Invoice Date</td><td>: ${formatDateDMY(activeInv.issueDate)}</td></tr>
-                  <tr><td>Due Date</td><td>: ${formatDateDMY(activeInv.dueDate)}</td></tr>
-                  ${activeInv.referenceNo ? `<tr><td>Reference #</td><td>: ${activeInv.referenceNo}</td></tr>` : ''}
+
+              <div class="part-wrap">
+                <table class="part">
+                  <thead>
+                    <tr>
+                      <th rowspan="2" style="width:28px;">Sl<br/>No.</th>
+                      <th rowspan="2">Particulars</th>
+                      <th rowspan="2" style="width:68px;">HSN/SAC</th>
+                      <th colspan="2" style="width:110px;">Quantity</th>
+                      <th rowspan="2" style="width:62px;">Rate</th>
+                      <th rowspan="2" style="width:40px;">per</th>
+                      <th rowspan="2" style="width:88px;">Amount</th>
+                    </tr>
+                    <tr class="sub-th">
+                      <th style="width:55px;">Shipped</th>
+                      <th style="width:55px;">Billed</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${itemRowsHtml}
+                    ${taxInsideParticularsHtml}
+                    ${roundOffRowHtml}
+                    <tr class="spacer-row">
+                      <td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td>
+                    </tr>
+                  </tbody>
+                  <tfoot>
+                    <tr class="tot-row">
+                      <td></td>
+                      <td class="c-right">Total</td>
+                      <td></td><td></td><td></td><td></td><td></td>
+                      <td class="c-right">₹ ${formatINR(grandTotalVal)}</td>
+                    </tr>
+                  </tfoot>
                 </table>
               </div>
-            </div>
-            <div class="parties">
-              <div>
-                <div class="p-hd">Issued To</div>
-                <div class="p-nm">${activeInv.clientName}</div>
-                <div class="p-ln">GSTIN : ${activeInv.gstin || 'Unregistered'}</div>
-                <div class="p-ln">POS : ${activeInv.placeOfSupply || '09 - Uttar Pradesh'}</div>
+
+              <div class="words-sec">
+                <div class="words-top">
+                  <span>Amount Chargeable (in words)</span>
+                  <span style="font-style:italic;">E. &amp; O.E</span>
+                </div>
+                <div class="words-val">${numberToIndianWords(grandTotalVal)}</div>
               </div>
-              <div>
-                <div class="p-hd">Billing &amp; Shipping Address :</div>
-                <div class="p-nm">${activeInv.clientName}</div>
-                <div class="p-ln">${activeInv.billingAddress || activeInv.address || '-'}</div>
+
+              <table class="hsn">
+                <thead>${hsnHeadHtml}</thead>
+                <tbody>
+                  ${hsnBodyHtml}
+                  ${hsnTotalHtml}
+                </tbody>
+              </table>
+
+              <div class="tax-words">
+                Tax Amount (in words) : <strong>${numberToIndianWordsWithPaise(totalTaxVal)}</strong>
+              </div>
+
+              <div class="ftr-grid">
+                <div class="ftr-left">
+                  <div>
+                    <div style="font-style:italic;">Remarks:</div>
+                    <div>${activeInv.billingPeriod ? `Bill for the month of ${activeInv.billingPeriod}` : activeInv.notes || ''}</div>
+                  </div>
+                  <div>
+                    <span>Company's PAN</span> &nbsp;&nbsp;&nbsp; : &nbsp; <strong>${COMPANY_PROFILE.pan}</strong>
+                  </div>
+                  <div style="font-size:9.5px;">
+                    <div class="decl-title">Declaration</div>
+                    <div>We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.</div>
+                  </div>
+                </div>
+                <div class="ftr-right">
+                  <div class="bank-box">
+                    <div>Company's Bank Details</div>
+                    <table class="bank-kv">
+                      <tr><td>A/c Holder's Name</td><td>: <strong>${bank.accountName}</strong></td></tr>
+                      <tr><td>Bank Name</td><td>: <strong>${bank.bankName}</strong></td></tr>
+                      <tr><td>A/c No.</td><td>: <strong>${bank.accountNo}</strong></td></tr>
+                      <tr><td>Branch &amp; IFS Code</td><td>: <strong>${bank.branch} &amp; ${bank.ifsc}</strong></td></tr>
+                    </table>
+                  </div>
+                  <div class="sig-box">
+                    <div style="font-weight:700;">for ${COMPANY_PROFILE.name}</div>
+                    <div>Authorised Signatory</div>
+                  </div>
+                </div>
               </div>
             </div>
-            <table class="items">
-              <thead>
-                <tr>
-                  <th class="c-center">S.No</th>
-                  <th>Item Description</th>
-                  <th>HSN/SAC</th>
-                  <th class="c-right">Qty</th>
-                  <th class="c-right">Rate (INR)</th>
-                  <th class="c-right">Tax</th>
-                  <th class="c-right">Amount (INR)</th>
-                </tr>
-              </thead>
-              <tbody>${itemRowsHtml}</tbody>
-            </table>
-            <div class="sum-split">
-              <div class="sum-left">
-                <div class="w-lbl">Amount (in words) :</div>
-                <div class="w-txt">${numberToIndianWords(totals?.grandTotal ?? activeInv.grossAmount)}</div>
-                <div class="b-hd">Our Bank Details</div>
-                <table class="b-tbl">
-                  <tr><td>Account No</td><td>: ${bank.accountNo}</td></tr>
-                  <tr><td>Account Name</td><td>: ${bank.accountName}</td></tr>
-                  <tr><td>Bank</td><td>: ${bank.bankName}</td></tr>
-                  <tr><td>Branch</td><td>: ${bank.branch}</td></tr>
-                  <tr><td>IFSC Code</td><td>: ${bank.ifsc}</td></tr>
-                </table>
-                ${activeInv.notes ? `<div style="margin-top:6px;font-size:11px;color:#475569;">${activeInv.notes}</div>` : ''}
-              </div>
-              <div>
-                <div class="t-row"><span>Sub Total</span><strong>${formatINR(totals?.subTotal ?? activeInv.baseAmount)}</strong></div>
-                ${taxRowsHtml}
-                ${totals?.roundOff ? `<div class="t-row"><span>Round Off</span><span>${formatINR(totals.roundOff)}</span></div>` : ''}
-                <div class="tot-box"><span>Total</span><span>Rs. ${formatINR(totals?.grandTotal ?? activeInv.grossAmount)}</span></div>
-              </div>
-            </div>
-            <div class="terms">
-              <div class="terms-top"><strong>Terms &amp; conditions :</strong><span>E.&amp;O.E</span></div>
-              <div>${activeInv.termsConditions || 'Payment due within agreed SLA terms. Please quote Invoice No on NEFT/RTGS.'}</div>
-            </div>
-            <div class="sigs">
-              <span>Customer Signature</span>
-              <span>Authorized Signature</span>
-            </div>
-            <div class="ftr">
-              <span>page 1/1</span>
-              <span>This is computer generated document.</span>
-            </div>
+            <div class="comp-gen">This is a Computer Generated Invoice</div>
           </div>
         </body>
       </html>
@@ -470,261 +749,521 @@ function InvoicePreview({
           </div>
         </div>
 
-        {/* Printable A4 Tax Invoice Document */}
+        {/* Printable A4 Tax Invoice Document (Tally-Style Full A4 Page) */}
         <div className={styles.a4Sheet} id="printable-tax-invoice">
           {isDraft && <div className={styles.watermark}>DRAFT</div>}
 
-          {/* Top Company & Tax Invoice Header */}
-          <div className={styles.sheetHeader}>
-            <div className={styles.companyBrand}>
-              <img
-                src={rrLogo}
-                alt="RR Security & Facilities"
-                className={styles.brandLogoImg}
-              />
-              <div>
-                <h2 className={styles.companyName}>{COMPANY_PROFILE.name}</h2>
-                <p className={styles.companyLine}>{COMPANY_PROFILE.addressLine1}</p>
-                <p className={styles.companyLine}>{COMPANY_PROFILE.cityStatePin}</p>
-                <p className={styles.companyLine}>Phone: {COMPANY_PROFILE.phone}</p>
-                <p className={styles.companyLine}>Email: {COMPANY_PROFILE.email}</p>
-                <p className={styles.companyLine}>
-                  <strong>GSTIN:</strong> {COMPANY_PROFILE.gstin}
-                </p>
-              </div>
-            </div>
-
-            <div className={styles.invoiceTitleBlock}>
-              <h1 className={styles.taxInvoiceHeading}>Tax Invoice</h1>
-              <div className={styles.copyTag}>{printCopyLabel}</div>
-              <table className={styles.metaMiniTable}>
-                <tbody>
-                  <tr>
-                    <td>Invoice Number</td>
-                    <td>: {activeInv.invoiceNo}</td>
-                  </tr>
-                  <tr>
-                    <td>Invoice Date</td>
-                    <td>: {formatDateDMY(activeInv.issueDate)}</td>
-                  </tr>
-                  <tr>
-                    <td>Due Date</td>
-                    <td>: {formatDateDMY(activeInv.dueDate)}</td>
-                  </tr>
-                  {activeInv.referenceNo && (
-                    <tr>
-                      <td>Reference #</td>
-                      <td>: {activeInv.referenceNo}</td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
+          <div className={styles.tallyTitleRow}>
+            <h1 className={styles.taxInvoiceHeading}>Tax Invoice</h1>
+            <span className={styles.copyTagRight}>{printCopyLabel}</span>
           </div>
 
-          {/* Issued To & Billing/Shipping Address */}
-          <div className={styles.partiesGrid}>
-            <div>
-              <div className={styles.partyHeading}>Issued To</div>
-              <div className={styles.partyName}>{activeInv.clientName}</div>
-              <div className={styles.partyLine}>
-                GSTIN : {activeInv.gstin || 'Unregistered'}
-              </div>
-              <div className={styles.partyLine}>
-                POS : {activeInv.placeOfSupply || '09 - Uttar Pradesh'}
-              </div>
-            </div>
-
-            <div>
-              <div className={styles.partyHeading}>Billing &amp; Shipping Address :</div>
-              <div className={styles.partyName}>{activeInv.clientName}</div>
-              <div className={styles.partyLine}>
-                {activeInv.billingAddress || activeInv.address || '-'}
-              </div>
-              {activeInv.shippingAddress &&
-                activeInv.shippingAddress !== activeInv.billingAddress && (
-                  <div className={styles.partyLine}>
-                    <strong>Ship To:</strong> {activeInv.shippingAddress}
+          <div className={styles.tallyOuterBox}>
+            {/* Header Grid */}
+            <div className={styles.tallyHeaderGrid}>
+              <div className={styles.tallyHeaderLeft}>
+                <div className={styles.sellerBox}>
+                  <div className={styles.brandLogoCircle}>
+                    <img
+                      src={rrLogo}
+                      alt="RR Security & Facilities"
+                      className={styles.brandLogoImg}
+                    />
                   </div>
-                )}
-            </div>
-          </div>
+                  <div>
+                    <h2 className={styles.companyName}>{COMPANY_PROFILE.name}</h2>
+                    <p className={styles.infoLine}>{COMPANY_PROFILE.addressLine1}</p>
+                    <p className={styles.infoLine}>{COMPANY_PROFILE.cityStatePin}</p>
+                    <p className={styles.infoLine}>GSTIN/UIN: {COMPANY_PROFILE.gstin}</p>
+                    <p className={styles.infoLine}>
+                      State Name : {sellerState.name}, Code : {sellerState.code}
+                    </p>
+                    <p className={styles.infoLine}>Contact : {COMPANY_PROFILE.phone}</p>
+                    <p className={styles.infoLine}>E-Mail : {COMPANY_PROFILE.email}</p>
+                    {COMPANY_PROFILE.website && (
+                      <p className={styles.infoLine}>{COMPANY_PROFILE.website}</p>
+                    )}
+                  </div>
+                </div>
 
-          {/* Line Items Table */}
-          <table className={styles.sheetTable}>
-            <thead>
-              <tr>
-                <th className={styles.colSno}>S.No</th>
-                <th>Item Description</th>
-                <th className={styles.colHsn}>HSN/SAC</th>
-                <th className={styles.colRight}>Qty</th>
-                <th className={styles.colRight}>
-                  Rate
-                  <br />
-                  <small>(INR)</small>
-                </th>
-                <th className={styles.colRight}>Tax</th>
-                <th className={styles.colRight}>
-                  Amount
-                  <br />
-                  <small>(INR)</small>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((item, idx) => {
-                const { lineTotal } = computeLineAmounts(
-                  item,
-                  activeInv.taxMode || 'exclusive',
-                  activeInv.discountType || 'percent'
-                );
-                const unit = item.unit || 'Nos';
-                const isMonthly = MONTHLY_PRORATA_UNITS.includes(unit);
-                const showDays =
-                  isMonthly &&
-                  item.workedDays !== undefined &&
-                  item.monthDays !== undefined &&
-                  Number(item.workedDays) !== Number(item.monthDays);
-                const showAbsent = isMonthly && Number(item.absentDays) > 0;
-                return (
-                  <tr key={item.id || idx}>
-                    <td className={styles.colSno}>{idx + 1}</td>
-                    <td>{item.description}</td>
-                    <td className={styles.colHsn}>{item.hsnSac || '998521'}</td>
-                    <td className={styles.colRight}>
-                      {item.qty}
-                      <div className={styles.unitSub}>
-                        {unit}
-                        {showDays && (
-                          <div>({item.workedDays}/{item.monthDays} Days)</div>
-                        )}
-                        {showAbsent && (
-                          <div>(Less {item.absentDays} Absent)</div>
-                        )}
-                      </div>
-                    </td>
-                    <td className={styles.colRight}>{formatINR(item.rate)}</td>
-                    <td className={styles.colRight}>GST {item.taxRate ?? 18}%</td>
-                    <td className={styles.colRight}>{formatINR(lineTotal)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                <div className={styles.partyBox}>
+                  <div className={styles.partyLabel}>Consignee (Ship to)</div>
+                  <div className={styles.partyName}>{activeInv.clientName}</div>
+                  <div className={styles.infoLine}>
+                    {activeInv.shippingAddress || activeInv.billingAddress || activeInv.address || '-'}
+                  </div>
+                  <table className={styles.partyKvTable}>
+                    <tbody>
+                      <tr>
+                        <td>GSTIN/UIN</td>
+                        <td>: {activeInv.gstin || 'Unregistered'}</td>
+                      </tr>
+                      <tr>
+                        <td>State Name</td>
+                        <td>
+                          : {buyerState.name}, Code : {buyerState.code}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
 
-          {/* SubTotal + Amount in Words + Bank Details + Tax Breakdown */}
-          <div className={styles.summarySplit}>
-            <div className={styles.summaryLeft}>
-              <div className={styles.wordsBlock}>
-                <div className={styles.wordsLabel}>Amount (in words) :</div>
-                <div className={styles.wordsText}>
-                  {numberToIndianWords(totals?.grandTotal ?? activeInv.grossAmount)}
+                <div className={styles.partyBoxLast}>
+                  <div className={styles.partyLabel}>Buyer (Bill to)</div>
+                  <div className={styles.partyName}>{activeInv.clientName}</div>
+                  <div className={styles.infoLine}>
+                    {activeInv.billingAddress || activeInv.address || '-'}
+                  </div>
+                  <table className={styles.partyKvTable}>
+                    <tbody>
+                      <tr>
+                        <td>GSTIN/UIN</td>
+                        <td>: {activeInv.gstin || 'Unregistered'}</td>
+                      </tr>
+                      <tr>
+                        <td>State Name</td>
+                        <td>
+                          : {buyerState.name}, Code : {buyerState.code}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td>Place of Supply</td>
+                        <td>: {buyerState.name}</td>
+                      </tr>
+                    </tbody>
+                  </table>
                 </div>
               </div>
 
-              <div className={styles.bankBlock}>
-                <div className={styles.bankHeading}>Our Bank Details</div>
-                <table className={styles.bankTable}>
+              <div className={styles.tallyHeaderRight}>
+                <table className={styles.metaGridTable}>
                   <tbody>
                     <tr>
-                      <td>Account No</td>
-                      <td>: {bank.accountNo}</td>
+                      <td>
+                        <div className={styles.metaCellLabel}>Invoice No.</div>
+                        <div className={styles.metaCellValue}>{activeInv.invoiceNo}</div>
+                      </td>
+                      <td>
+                        <div className={styles.metaCellLabel}>Dated</div>
+                        <div className={styles.metaCellValue}>
+                          {formatDateDMY(activeInv.issueDate)}
+                        </div>
+                      </td>
                     </tr>
                     <tr>
-                      <td>Account Name</td>
-                      <td>: {bank.accountName}</td>
+                      <td>
+                        <div className={styles.metaCellLabel}>Delivery Note</div>
+                        <div className={styles.metaCellValue}>
+                          {activeInv.deliveryNote || ''}
+                        </div>
+                      </td>
+                      <td>
+                        <div className={styles.metaCellLabel}>Mode/Terms of Payment</div>
+                        <div className={styles.metaCellValue}>
+                          {activeInv.paymentTerm || ''}
+                        </div>
+                      </td>
                     </tr>
                     <tr>
-                      <td>Bank</td>
-                      <td>: {bank.bankName}</td>
+                      <td>
+                        <div className={styles.metaCellLabel}>Reference No. &amp; Date.</div>
+                        <div className={styles.metaCellValue}>
+                          {activeInv.referenceNo || ''}
+                        </div>
+                      </td>
+                      <td>
+                        <div className={styles.metaCellLabel}>Other References</div>
+                        <div className={styles.metaCellValue}>
+                          {activeInv.otherReferences || ''}
+                        </div>
+                      </td>
                     </tr>
                     <tr>
-                      <td>Branch</td>
-                      <td>: {bank.branch}</td>
+                      <td>
+                        <div className={styles.metaCellLabel}>Buyer&apos;s Order No.</div>
+                        <div className={styles.metaCellValue}>{activeInv.orderNo || ''}</div>
+                      </td>
+                      <td>
+                        <div className={styles.metaCellLabel}>Dated</div>
+                        <div className={styles.metaCellValue}>
+                          {activeInv.orderDate ? formatDateDMY(activeInv.orderDate) : ''}
+                        </div>
+                      </td>
                     </tr>
                     <tr>
-                      <td>IFSC Code</td>
-                      <td>: {bank.ifsc}</td>
+                      <td>
+                        <div className={styles.metaCellLabel}>Dispatch Doc No.</div>
+                        <div className={styles.metaCellValue}></div>
+                      </td>
+                      <td>
+                        <div className={styles.metaCellLabel}>Delivery Note Date</div>
+                        <div className={styles.metaCellValue}></div>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>
+                        <div className={styles.metaCellLabel}>Dispatched through</div>
+                        <div className={styles.metaCellValue}></div>
+                      </td>
+                      <td>
+                        <div className={styles.metaCellLabel}>Destination</div>
+                        <div className={styles.metaCellValue}></div>
+                      </td>
                     </tr>
                   </tbody>
                 </table>
+                <div className={styles.termsOfDeliveryBox}>
+                  <div className={styles.metaCellLabel}>Terms of Delivery</div>
+                  <div className={styles.infoLine}>{activeInv.termsConditions || ''}</div>
+                </div>
               </div>
-
-              {activeInv.notes && (
-                <div className={styles.notesBlock}>{activeInv.notes}</div>
-              )}
             </div>
 
-            <div className={styles.summaryRight}>
-              <div className={styles.taxRow}>
-                <span>Sub Total</span>
-                <strong>{formatINR(totals?.subTotal ?? activeInv.baseAmount)}</strong>
-              </div>
+            {/* Particulars Table (Stretches to fill full A4 page) */}
+            <div className={styles.particularsWrap}>
+              <table className={styles.particularsTable}>
+                <thead>
+                  <tr>
+                    <th rowSpan="2" className={styles.colSno}>
+                      Sl
+                      <br />
+                      No.
+                    </th>
+                    <th rowSpan="2">Particulars</th>
+                    <th rowSpan="2" className={styles.colHsn}>
+                      HSN/SAC
+                    </th>
+                    <th colSpan="2" style={{ width: '116px' }}>
+                      Quantity
+                    </th>
+                    <th rowSpan="2" className={styles.colRate}>
+                      Rate
+                    </th>
+                    <th rowSpan="2" className={styles.colPer}>
+                      per
+                    </th>
+                    <th rowSpan="2" className={styles.colAmt}>
+                      Amount
+                    </th>
+                  </tr>
+                  <tr className={styles.subThRow}>
+                    <th className={styles.colQty}>Shipped</th>
+                    <th className={styles.colQty}>Billed</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.map((item, idx) => {
+                    const { lineTotal } = computeLineAmounts(
+                      item,
+                      activeInv.taxMode || 'exclusive',
+                      activeInv.discountType || 'percent'
+                    );
+                    const unit = item.unit || 'Nos';
+                    const isMonthly = MONTHLY_PRORATA_UNITS.includes(unit);
+                    const showDays =
+                      isMonthly &&
+                      item.workedDays !== undefined &&
+                      item.monthDays !== undefined &&
+                      Number(item.workedDays) !== Number(item.monthDays);
+                    return (
+                      <tr key={item.id || idx}>
+                        <td className={styles.colSno}>{idx + 1}</td>
+                        <td>
+                          <div className={styles.itemDescBold}>{item.description}</div>
+                          {showDays && (
+                            <div className={styles.itemSubNote}>
+                              ({item.workedDays}/{item.monthDays} Days)
+                            </div>
+                          )}
+                        </td>
+                        <td className={styles.colHsn}>{item.hsnSac || '998521'}</td>
+                        <td className={styles.colQty}></td>
+                        <td className={styles.colQty}>
+                          {item.qty || ''} {unit}
+                        </td>
+                        <td className={styles.colRate}>{formatINR(item.rate)}</td>
+                        <td className={styles.colPer}>{unit}</td>
+                        <td className={styles.colAmt}>
+                          <strong>{formatINR(lineTotal)}</strong>
+                        </td>
+                      </tr>
+                    );
+                  })}
 
-              {totals?.isIntraState !== false ? (
-                <>
-                  <div className={styles.taxRow}>
-                    <span>CGST on {formatINR(totals?.subTotal ?? activeInv.baseAmount)}</span>
-                    <span>
-                      {formatINR(totals?.cgst ?? (activeInv.gstAmount || 0) / 2)}
-                    </span>
+                  {isIntraState ? (
+                    <>
+                      <tr>
+                        <td></td>
+                        <td className={styles.taxLineLabel}>CGST@ {halfGstRate}%</td>
+                        <td></td>
+                        <td></td>
+                        <td></td>
+                        <td className={styles.colRate}>{halfGstRate}</td>
+                        <td className={styles.colPer}>%</td>
+                        <td className={styles.colAmt}>
+                          <strong>{formatINR(totals?.cgst ?? totalTaxVal / 2)}</strong>
+                        </td>
+                      </tr>
+                      <tr>
+                        <td></td>
+                        <td className={styles.taxLineLabel}>SGST@ {halfGstRate}%</td>
+                        <td></td>
+                        <td></td>
+                        <td></td>
+                        <td className={styles.colRate}>{halfGstRate}</td>
+                        <td className={styles.colPer}>%</td>
+                        <td className={styles.colAmt}>
+                          <strong>{formatINR(totals?.sgst ?? totalTaxVal / 2)}</strong>
+                        </td>
+                      </tr>
+                    </>
+                  ) : (
+                    <tr>
+                      <td></td>
+                      <td className={styles.taxLineLabel}>IGST@{effectiveGstRate}%</td>
+                      <td></td>
+                      <td></td>
+                      <td></td>
+                      <td className={styles.colRate}>{effectiveGstRate}</td>
+                      <td className={styles.colPer}>%</td>
+                      <td className={styles.colAmt}>
+                        <strong>{formatINR(totals?.igst ?? totalTaxVal)}</strong>
+                      </td>
+                    </tr>
+                  )}
+
+                  {roundOffVal !== 0 && (
+                    <tr>
+                      <td></td>
+                      <td>
+                        <span className={styles.roundOffLabel}>
+                          {roundOffVal < 0 ? 'Less :  ' : ''}Round Off
+                        </span>
+                      </td>
+                      <td></td>
+                      <td></td>
+                      <td></td>
+                      <td></td>
+                      <td></td>
+                      <td className={styles.colAmt}>
+                        <strong>
+                          {roundOffVal < 0
+                            ? `(-)${formatINR(Math.abs(roundOffVal))}`
+                            : formatINR(roundOffVal)}
+                        </strong>
+                      </td>
+                    </tr>
+                  )}
+
+                  <tr className={styles.spacerRow}>
+                    <td></td>
+                    <td></td>
+                    <td></td>
+                    <td></td>
+                    <td></td>
+                    <td></td>
+                    <td></td>
+                    <td></td>
+                  </tr>
+                </tbody>
+                <tfoot>
+                  <tr className={styles.totalRow}>
+                    <td></td>
+                    <td style={{ textAlign: 'right' }}>Total</td>
+                    <td></td>
+                    <td></td>
+                    <td></td>
+                    <td></td>
+                    <td></td>
+                    <td className={styles.colAmt}>₹ {formatINR(grandTotalVal)}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+
+            {/* Amount Chargeable in Words */}
+            <div className={styles.wordsSection}>
+              <div className={styles.wordsTopRow}>
+                <span>Amount Chargeable (in words)</span>
+                <span className={styles.eoeText}>E. &amp; O.E</span>
+              </div>
+              <div className={styles.wordsValue}>{numberToIndianWords(grandTotalVal)}</div>
+            </div>
+
+            {/* HSN/SAC Summary Table */}
+            <table className={styles.hsnTable}>
+              <thead>
+                {isIntraState ? (
+                  <>
+                    <tr>
+                      <th rowSpan="2">HSN/SAC</th>
+                      <th rowSpan="2">
+                        Taxable
+                        <br />
+                        Value
+                      </th>
+                      <th colSpan="2">CGST</th>
+                      <th colSpan="2">SGST/UTGST</th>
+                      <th rowSpan="2">
+                        Total
+                        <br />
+                        Tax Amount
+                      </th>
+                    </tr>
+                    <tr>
+                      <th>Rate</th>
+                      <th>Amount</th>
+                      <th>Rate</th>
+                      <th>Amount</th>
+                    </tr>
+                  </>
+                ) : (
+                  <>
+                    <tr>
+                      <th rowSpan="2">HSN/SAC</th>
+                      <th rowSpan="2">
+                        Taxable
+                        <br />
+                        Value
+                      </th>
+                      <th colSpan="2">IGST</th>
+                      <th rowSpan="2">
+                        Total
+                        <br />
+                        Tax Amount
+                      </th>
+                    </tr>
+                    <tr>
+                      <th>Rate</th>
+                      <th>Amount</th>
+                    </tr>
+                  </>
+                )}
+              </thead>
+              <tbody>
+                {hsnSummaryRows.map((r) =>
+                  isIntraState ? (
+                    <tr key={`${r.hsn}-${r.taxRate}`}>
+                      <td>{r.hsn}</td>
+                      <td className={styles.hsnNum}>{formatINR(r.taxableValue)}</td>
+                      <td className={styles.hsnNum}>{r.halfRate}%</td>
+                      <td className={styles.hsnNum}>{formatINR(r.cgstAmt)}</td>
+                      <td className={styles.hsnNum}>{r.halfRate}%</td>
+                      <td className={styles.hsnNum}>{formatINR(r.sgstAmt)}</td>
+                      <td className={styles.hsnNum}>{formatINR(r.totalTax)}</td>
+                    </tr>
+                  ) : (
+                    <tr key={`${r.hsn}-${r.taxRate}`}>
+                      <td>{r.hsn}</td>
+                      <td className={styles.hsnNum}>{formatINR(r.taxableValue)}</td>
+                      <td className={styles.hsnNum}>{r.taxRate}%</td>
+                      <td className={styles.hsnNum}>{formatINR(r.igstAmt)}</td>
+                      <td className={styles.hsnNum}>{formatINR(r.totalTax)}</td>
+                    </tr>
+                  )
+                )}
+                {isIntraState ? (
+                  <tr className={styles.hsnTotalRow}>
+                    <td style={{ textAlign: 'right' }}>Total</td>
+                    <td className={styles.hsnNum}>{formatINR(subTotalVal)}</td>
+                    <td></td>
+                    <td className={styles.hsnNum}>
+                      {formatINR(totals?.cgst ?? totalTaxVal / 2)}
+                    </td>
+                    <td></td>
+                    <td className={styles.hsnNum}>
+                      {formatINR(totals?.sgst ?? totalTaxVal / 2)}
+                    </td>
+                    <td className={styles.hsnNum}>{formatINR(totalTaxVal)}</td>
+                  </tr>
+                ) : (
+                  <tr className={styles.hsnTotalRow}>
+                    <td style={{ textAlign: 'right' }}>Total</td>
+                    <td className={styles.hsnNum}>{formatINR(subTotalVal)}</td>
+                    <td></td>
+                    <td className={styles.hsnNum}>{formatINR(totals?.igst ?? totalTaxVal)}</td>
+                    <td className={styles.hsnNum}>{formatINR(totalTaxVal)}</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+
+            {/* Tax Amount in Words */}
+            <div className={styles.taxWordsRow}>
+              Tax Amount (in words) :{' '}
+              <strong>{numberToIndianWordsWithPaise(totalTaxVal)}</strong>
+            </div>
+
+            {/* Bottom Footer: Remarks, PAN, Declaration | Bank Details & Signatory */}
+            <div className={styles.bottomFooterGrid}>
+              <div className={styles.footerLeft}>
+                <div className={styles.remarksBlock}>
+                  <div className={styles.remarksLabel}>Remarks:</div>
+                  <div>
+                    {activeInv.billingPeriod
+                      ? `Bill for the month of ${activeInv.billingPeriod}`
+                      : activeInv.notes || ''}
                   </div>
-                  <div className={styles.taxRow}>
-                    <span>SGST on {formatINR(totals?.subTotal ?? activeInv.baseAmount)}</span>
-                    <span>
-                      {formatINR(totals?.sgst ?? (activeInv.gstAmount || 0) / 2)}
-                    </span>
+                </div>
+
+                <div className={styles.panRow}>
+                  <span>Company&apos;s PAN</span>
+                  <span>
+                    : <strong>{COMPANY_PROFILE.pan}</strong>
+                  </span>
+                </div>
+
+                <div className={styles.declarationBlock}>
+                  <div className={styles.declarationTitle}>Declaration</div>
+                  <div>
+                    We declare that this invoice shows the actual price of the goods described
+                    and that all particulars are true and correct.
                   </div>
-                </>
-              ) : (
-                <div className={styles.taxRow}>
-                  <span>IGST on {formatINR(totals?.subTotal ?? activeInv.baseAmount)}</span>
-                  <span>{formatINR(totals?.igst ?? activeInv.gstAmount)}</span>
                 </div>
-              )}
-
-              {Boolean(totals?.roundOff) && (
-                <div className={styles.taxRow}>
-                  <span>Round Off</span>
-                  <span>{formatINR(totals.roundOff)}</span>
-                </div>
-              )}
-
-              <div className={styles.totalBox}>
-                <span>Total</span>
-                <strong>Rs. {formatINR(totals?.grandTotal ?? activeInv.grossAmount)}</strong>
               </div>
 
-              {(activeInv.paidAmount || 0) > 0 && (
-                <div className={styles.paidInfoBox}>
-                  <div>Paid: ₹{formatINR(activeInv.paidAmount)}</div>
-                  <div>Balance Due: ₹{formatINR(activeInv.pendingAmount)}</div>
+              <div className={styles.footerRight}>
+                <div className={styles.bankDetailsBox}>
+                  <div className={styles.bankDetailsTitle}>Company&apos;s Bank Details</div>
+                  <table className={styles.bankKvTable}>
+                    <tbody>
+                      <tr>
+                        <td>A/c Holder&apos;s Name</td>
+                        <td>
+                          : <strong>{bank.accountName}</strong>
+                        </td>
+                      </tr>
+                      <tr>
+                        <td>Bank Name</td>
+                        <td>
+                          : <strong>{bank.bankName}</strong>
+                        </td>
+                      </tr>
+                      <tr>
+                        <td>A/c No.</td>
+                        <td>
+                          : <strong>{bank.accountNo}</strong>
+                        </td>
+                      </tr>
+                      <tr>
+                        <td>Branch &amp; IFS Code</td>
+                        <td>
+                          : <strong>{bank.branch} &amp; {bank.ifsc}</strong>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
                 </div>
-              )}
+
+                <div className={styles.signatoryBox}>
+                  <div className={styles.signForCompany}>for {COMPANY_PROFILE.name}</div>
+                  <div className={styles.signAuthLabel}>Authorised Signatory</div>
+                </div>
+              </div>
             </div>
           </div>
 
-          {/* Terms & Signatures */}
-          <div className={styles.termsSection}>
-            <div className={styles.termsHeaderRow}>
-              <span className={styles.termsLabel}>Terms &amp; conditions :</span>
-              <span className={styles.eoe}>E.&amp;O.E</span>
-            </div>
-            <p className={styles.termsText}>
-              {activeInv.termsConditions ||
-                'Payment due within agreed SLA terms. Please quote Invoice No on NEFT/RTGS.'}
-            </p>
-          </div>
-
-          <div className={styles.signaturesRow}>
-            <span>Customer Signature</span>
-            <span>Authorized Signature</span>
-          </div>
-
-          <div className={styles.sheetFooter}>
-            <span>page 1/1</span>
-            <span>This is computer generated document.</span>
-          </div>
+          <div className={styles.computerGenFooter}>This is a Computer Generated Invoice</div>
         </div>
       </div>
     </div>
