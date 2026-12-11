@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Loader2, ChevronLeft, Image, ChevronDown, Search, Check } from 'lucide-react';
+import { X, Loader2, ChevronLeft, Image, ChevronDown, Search, Check, Save } from 'lucide-react';
 import { useCompany } from '../../context/CompanyContext';
 import clientService from '../../services/clientService';
 import masterService from '../../services/masterService';
 import storageService from '../../services/storageService';
 import styles from './CompanyForm.module.css';
+import ClientSummaryStep from './ClientSummaryStep';
 
 /**
  * CompanyForm component
@@ -53,6 +54,7 @@ function CompanyForm({
 
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [activeSection, setActiveSection] = useState('section-summary');
 
   useEffect(() => {
     let isMounted = true;
@@ -1002,77 +1004,638 @@ function CompanyForm({
   );
 
   if (isPageMode) {
+    const selectedServices = Array.isArray(formData.typeOfService) ? formData.typeOfService : [];
+    const activeServicesList = availableServices.filter(
+      (s) => !s.status || s.status.toLowerCase() === 'active'
+    );
+    const filteredServices = activeServicesList.filter((service) => {
+      const name = (service.name || service || '').toLowerCase();
+      return name.includes((serviceSearchTerm || '').toLowerCase().trim());
+    });
+
+    const CLIENT_NAV_SECTIONS = [
+      { id: 'section-summary', number: '01', label: 'Summary' },
+      { id: 'section-basic', number: '02', label: 'Basic Details' },
+      { id: 'section-compliance', number: '03', label: 'Statutory Compliance' }
+    ];
+
     return (
-      <div className={styles.pageContainer}>
-        <div className={styles.pageCard}>
-          <div className={styles.pageHeader}>
-            <div>
-              <h1 className={styles.pageTitle}>
-                {company ? 'Edit Client' : 'Add Client'}
-              </h1>
-              <p className={styles.pageSubtitle}>
-                {company
-                  ? 'Modify client details across sections below'
-                  : 'Fill out all client details below across sections'}
-              </p>
-            </div>
-            <div className={styles.pageHeaderActions}>
-              {onClose && (
-                <button
-                  type="button"
-                  className={styles.pageBackBtn}
-                  onClick={onClose}
-                  disabled={isSubmitting}
-                >
-                  <ChevronLeft size={16} />
-                  <span>Back</span>
-                </button>
+      <div className={styles.stackedPageWrap}>
+        {/* Top Back Button */}
+        {onClose && (
+          <div className={styles.stackedTopActionBar}>
+            <button
+              type="button"
+              className={styles.colorfulBackBtn}
+              onClick={onClose}
+              disabled={isSubmitting}
+            >
+              <ChevronLeft size={16} />
+              <span>Back to Clients</span>
+            </button>
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className={styles.stackedLayout}>
+          {/* Left Quick Navigation Sidebar (Matching EmployeeForm) */}
+          <aside className={styles.quickNavWrapper} aria-label="Quick Navigation">
+            <div className={styles.quickNavHeader}>
+              {company ? (
+                <div>
+                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0f172a' }}>
+                    {formData.name || company.name}
+                  </div>
+                  <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
+                    {formData.clientId || autoClientId}
+                  </div>
+                </div>
+              ) : (
+                <div className={styles.quickNavTitle}>Quick Navigation</div>
               )}
             </div>
-          </div>
+            <div className={styles.quickNavList}>
+              {CLIENT_NAV_SECTIONS.map((sec) => {
+                const isActive = activeSection === sec.id;
+                return (
+                  <button
+                    key={sec.id}
+                    type="button"
+                    className={`${styles.quickNavItem} ${isActive ? styles.quickNavItemActive : ''}`}
+                    onClick={() => setActiveSection(sec.id)}
+                  >
+                    <span
+                      className={`${styles.quickNavNumber} ${isActive ? styles.quickNavNumberActive : ''}`}
+                    >
+                      {sec.number}
+                    </span>
+                    <span className={styles.quickNavLabel}>{sec.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </aside>
 
-          <form onSubmit={handleSubmit} style={{ width: '100%' }}>
-            <div className={styles.allSectionsWrapper}>
-              {/* Section 01: Basic Details */}
-              <div className={styles.sectionCard}>
-                <div className={styles.sectionHeader}>
-                  <div className={styles.sectionHeaderLeft}>
-                    <div className={styles.sectionNumber}>01</div>
-                    <div>
-                      <h3 className={styles.sectionTitle}>Basic Details</h3>
-                      <p className={styles.sectionSubtitle}>
-                        Client identity, contact information, service details, and address
-                      </p>
-                    </div>
+          {/* Right Sectioned Cards */}
+          <div className={styles.allSectionsWrapper}>
+            {/* 01. Summary */}
+            <section
+              id="section-summary"
+              className={styles.empSectionCard}
+              style={{ display: activeSection === 'section-summary' ? 'block' : 'none' }}
+            >
+              <ClientSummaryStep data={formData} autoClientId={autoClientId} />
+            </section>
+
+            {/* 02. Basic Details */}
+            <section
+              id="section-basic"
+              className={styles.empSectionCard}
+              style={{ display: activeSection === 'section-basic' ? 'block' : 'none' }}
+            >
+              <div className={styles.empSectionHeader}>
+                <div className={styles.empSectionHeaderLeft}>
+                  <div>
+                    <h2 className={styles.empSectionTitle}>
+                      {company ? 'Edit Client — Basic Details' : 'Basic Details'}
+                    </h2>
+                    <p className={styles.empSectionSubtitle}>
+                      Client identity, GSTIN, contact person, contract dates, and address.
+                    </p>
                   </div>
-                </div>
-                <div className={styles.grid}>
-                  {renderBasicDetailsFields()}
                 </div>
               </div>
 
-              {/* Section 02: Statutory & Compliance */}
-              <div className={styles.sectionCard}>
-                <div className={styles.sectionHeader}>
-                  <div className={styles.sectionHeaderLeft}>
-                    <div className={styles.sectionNumber}>02</div>
-                    <div>
-                      <h3 className={styles.sectionTitle}>Statutory & Compliance</h3>
-                      <p className={styles.sectionSubtitle}>
-                        PF, ESI, LWF, TDS and Overtime setup for this client
-                      </p>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+                <div className={styles.empThreeColRow}>
+                  <div className={styles.formGroup}>
+                    <label htmlFor="clientId" className={styles.label}>
+                      Client ID
+                    </label>
+                    <input
+                      id="clientId"
+                      name="clientId"
+                      type="text"
+                      className={styles.input}
+                      style={{
+                        backgroundColor: '#f1f5f9',
+                        fontWeight: 600,
+                        fontFamily: 'monospace',
+                        letterSpacing: '0.5px'
+                      }}
+                      value={formData.clientId || autoClientId}
+                      readOnly
+                    />
+                  </div>
+
+                  <div className={styles.formGroup}>
+                    <label htmlFor="name" className={styles.label}>
+                      Client Name <span className={styles.required}>*</span>
+                    </label>
+                    <input
+                      id="name"
+                      name="name"
+                      type="text"
+                      className={`${styles.input} ${errors.name ? styles.inputError : ''}`}
+                      placeholder="Enter client name"
+                      value={formData.name || ''}
+                      onChange={handleChange}
+                    />
+                    {errors.name && <span className={styles.errorText}>{errors.name}</span>}
+                  </div>
+
+                  <div className={styles.formGroup}>
+                    <label htmlFor="gstin" className={styles.label}>
+                      GSTIN
+                    </label>
+                    <input
+                      id="gstin"
+                      name="gstin"
+                      type="text"
+                      className={`${styles.input} ${errors.gstin ? styles.inputError : ''}`}
+                      placeholder="e.g. 09ABCDE1234F1Z5"
+                      value={formData.gstin || ''}
+                      onChange={handleChange}
+                    />
+                    {errors.gstin && <span className={styles.errorText}>{errors.gstin}</span>}
+                  </div>
+                </div>
+
+                <div className={styles.empThreeColRow}>
+                  <div className={styles.formGroup}>
+                    <label htmlFor="contactPerson" className={styles.label}>
+                      Contact Person
+                    </label>
+                    <input
+                      id="contactPerson"
+                      name="contactPerson"
+                      type="text"
+                      className={styles.input}
+                      placeholder="Enter contact person name"
+                      value={formData.contactPerson || ''}
+                      onChange={handleChange}
+                    />
+                  </div>
+
+                  <div className={styles.formGroup}>
+                    <label htmlFor="contactNumber" className={styles.label}>
+                      Contact Number
+                    </label>
+                    <input
+                      id="contactNumber"
+                      name="contactNumber"
+                      type="text"
+                      className={styles.input}
+                      placeholder="Enter contact number"
+                      value={formData.contactNumber || ''}
+                      onChange={handleChange}
+                    />
+                  </div>
+
+                  {/* Type of Service right after Contact Number */}
+                  <div className={styles.formGroup} ref={serviceDropdownRef}>
+                    <label htmlFor="typeOfServiceTrigger" className={styles.label}>
+                      Type of Service
+                      {selectedServices.length > 0 && (
+                        <span style={{ fontSize: '11px', color: '#2563eb', marginLeft: '6px', fontWeight: 600 }}>
+                          ({selectedServices.length} selected)
+                        </span>
+                      )}
+                    </label>
+
+                    <div className={styles.multiSelectContainer}>
+                      <div
+                        id="typeOfServiceTrigger"
+                        tabIndex={0}
+                        role="combobox"
+                        aria-expanded={isServiceDropdownOpen}
+                        aria-haspopup="listbox"
+                        className={`${styles.multiSelectTrigger} ${isServiceDropdownOpen ? styles.multiSelectTriggerOpen : ''}`}
+                        onClick={() => setIsServiceDropdownOpen((prev) => !prev)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setIsServiceDropdownOpen((prev) => !prev);
+                          }
+                        }}
+                      >
+                        <div className={styles.multiSelectValuesWrap}>
+                          {selectedServices.length === 0 ? (
+                            <span className={styles.multiSelectPlaceholder}>Select service types...</span>
+                          ) : (
+                            <>
+                              {selectedServices.slice(0, 2).map((srv) => (
+                                <span key={srv} className={styles.multiSelectTag} title={srv}>
+                                  <span>{srv}</span>
+                                  <button
+                                    type="button"
+                                    className={styles.multiSelectTagRemove}
+                                    onClick={(e) => handleRemoveSingleService(e, srv)}
+                                    aria-label={`Remove ${srv}`}
+                                  >
+                                    <X size={10} />
+                                  </button>
+                                </span>
+                              ))}
+                              {selectedServices.length > 2 && (
+                                <span className={styles.multiSelectMoreBadge}>
+                                  +{selectedServices.length - 2} more
+                                </span>
+                              )}
+                            </>
+                          )}
+                        </div>
+
+                        <div className={styles.multiSelectActionsRight}>
+                          {selectedServices.length > 0 && (
+                            <button
+                              type="button"
+                              className={styles.multiSelectClearBtn}
+                              onClick={handleTriggerClear}
+                              title="Clear all selected"
+                              aria-label="Clear all services"
+                            >
+                              <X size={13} />
+                            </button>
+                          )}
+                          <ChevronDown
+                            size={16}
+                            className={isServiceDropdownOpen ? styles.chevronRotated : styles.chevron}
+                          />
+                        </div>
+                      </div>
+
+                      {isServiceDropdownOpen && (
+                        <div className={styles.multiSelectDropdownMenu}>
+                          <div className={styles.dropdownSearchWrap}>
+                            <Search size={14} color="#94a3b8" />
+                            <input
+                              type="text"
+                              className={styles.dropdownSearchInput}
+                              placeholder="Filter services..."
+                              value={serviceSearchTerm}
+                              onChange={(e) => setServiceSearchTerm(e.target.value)}
+                              autoFocus
+                              onClick={(e) => e.stopPropagation()}
+                            />
+                            {serviceSearchTerm && (
+                              <button
+                                type="button"
+                                className={styles.clearSearchBtn}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setServiceSearchTerm('');
+                                }}
+                                title="Clear filter"
+                              >
+                                <X size={12} />
+                              </button>
+                            )}
+                          </div>
+
+                          <div className={styles.dropdownControlBar}>
+                            <span className={styles.dropdownSelectedCount}>
+                              {selectedServices.length} of {activeServicesList.length} selected
+                            </span>
+                            <div className={styles.dropdownControlActions}>
+                              <button
+                                type="button"
+                                className={styles.dropdownQuickBtn}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleSelectAllServices();
+                                }}
+                              >
+                                Select All
+                              </button>
+                              <span style={{ color: '#cbd5e1' }}>•</span>
+                              <button
+                                type="button"
+                                className={styles.dropdownQuickBtn}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleClearAllServices();
+                                }}
+                              >
+                                Clear All
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className={styles.dropdownList}>
+                            {filteredServices.length === 0 ? (
+                              <div className={styles.noServicesFound}>
+                                No services found matching "{serviceSearchTerm}"
+                              </div>
+                            ) : (
+                              filteredServices.map((service) => {
+                                const serviceName = service.name || service;
+                                const isChecked = selectedServices.includes(serviceName);
+                                return (
+                                  <div
+                                    key={service.id || service._id || serviceName}
+                                    className={`${styles.dropdownOption} ${isChecked ? styles.dropdownOptionSelected : ''}`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleServiceToggle(serviceName);
+                                    }}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      className={styles.dropdownCheckbox}
+                                      checked={isChecked}
+                                      onChange={() => {}}
+                                      onClick={(e) => e.stopPropagation()}
+                                      onChangeCapture={() => handleServiceToggle(serviceName)}
+                                    />
+                                    <span className={styles.dropdownOptionText}>{serviceName}</span>
+                                    {isChecked && (
+                                      <Check size={14} color="#2563eb" style={{ marginLeft: 'auto', flexShrink: 0 }} />
+                                    )}
+                                  </div>
+                                );
+                              })
+                            )}
+                          </div>
+
+                          <div className={styles.dropdownFooter}>
+                            <button
+                              type="button"
+                              className={styles.dropdownDoneBtn}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setIsServiceDropdownOpen(false);
+                              }}
+                            >
+                              Done
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                    {errors.typeOfService && (
+                      <span className={styles.errorText}>{errors.typeOfService}</span>
+                    )}
+                  </div>
+                </div>
+
+                <div className={styles.empThreeColRow}>
+                  <div className={styles.formGroup}>
+                    <label htmlFor="contractStartDate" className={styles.label}>
+                      Contract Start Date
+                    </label>
+                    <input
+                      id="contractStartDate"
+                      name="contractStartDate"
+                      type="date"
+                      className={`${styles.input} ${errors.contractStartDate ? styles.inputError : ''}`}
+                      value={formData.contractStartDate || ''}
+                      onChange={handleChange}
+                    />
+                    {errors.contractStartDate && (
+                      <span className={styles.errorText}>{errors.contractStartDate}</span>
+                    )}
+                  </div>
+
+                  <div className={styles.formGroup}>
+                    <label htmlFor="contractEndDate" className={styles.label}>
+                      Contract End Date
+                    </label>
+                    <input
+                      id="contractEndDate"
+                      name="contractEndDate"
+                      type="date"
+                      className={`${styles.input} ${errors.contractEndDate ? styles.inputError : ''}`}
+                      value={formData.contractEndDate || ''}
+                      onChange={handleChange}
+                    />
+                    {errors.contractEndDate && (
+                      <span className={styles.errorText}>{errors.contractEndDate}</span>
+                    )}
+                  </div>
+
+                  <div className={styles.formGroup}>
+                    <label htmlFor="status" className={styles.label}>
+                      Status
+                    </label>
+                    <div className={styles.selectWrapper}>
+                      <select
+                        id="status"
+                        name="status"
+                        className={styles.select}
+                        value={formData.status || 'active'}
+                        onChange={handleChange}
+                      >
+                        <option value="active">Active</option>
+                        <option value="inactive">Inactive</option>
+                      </select>
                     </div>
                   </div>
                 </div>
-                <div className={styles.complianceContainer}>
-                  <div className={styles.complianceGrid}>
-                    {renderComplianceFields()}
+
+                <div className={styles.formGroup}>
+                  <label htmlFor="address" className={styles.label}>
+                    Address
+                  </label>
+                  <textarea
+                    id="address"
+                    name="address"
+                    rows="3"
+                    className={`${styles.textarea} ${errors.address ? styles.inputError : ''}`}
+                    placeholder="Enter company address"
+                    value={formData.address}
+                    onChange={handleChange}
+                  />
+                  {errors.address && <span className={styles.errorText}>{errors.address}</span>}
+                </div>
+
+                {/* Branding & Documents inside Basic Details */}
+                <div className={styles.empTwoColRow}>
+                  <div className={styles.formGroup}>
+                    <label className={styles.label}>Client Logo</label>
+                    <div className={styles.logoUploadRow}>
+                      {formData.logo ? (
+                        <div className={styles.logoPreviewContainer}>
+                          <img
+                            src={formData.logo}
+                            alt="Client Logo"
+                            className={styles.logoPreviewImage}
+                          />
+                          <button
+                            type="button"
+                            className={styles.logoRemoveBtn}
+                            onClick={handleRemoveLogo}
+                            title="Remove Logo"
+                            aria-label="Remove logo"
+                          >
+                            <X size={12} />
+                          </button>
+                        </div>
+                      ) : (
+                        <label className={styles.logoUploadBox}>
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/jpg,image/svg+xml,image/webp"
+                            className={styles.hiddenFileInput}
+                            onChange={handleLogoChange}
+                          />
+                          <Image size={15} color="#2563eb" />
+                          <span>Choose Logo</span>
+                        </label>
+                      )}
+                      <span className={styles.fileHint}>PNG, JPG, SVG up to 3MB</span>
+                    </div>
+                    {errors.logo && <span className={styles.errorText}>{errors.logo}</span>}
+                  </div>
+
+                  <div className={styles.formGroup}>
+                    <label htmlFor="document" className={styles.label}>
+                      Upload Document
+                    </label>
+                    <input
+                      id="document"
+                      name="document"
+                      type="file"
+                      className={styles.fileInput}
+                      accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
+                      onChange={handleFileChange}
+                    />
+                    {formData.document && (
+                      <span className={styles.fileName}>{formData.document.name}</span>
+                    )}
+                    {errors.document && <span className={styles.errorText}>{errors.document}</span>}
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* 03. Statutory Compliance */}
+            <section
+              id="section-compliance"
+              className={styles.empSectionCard}
+              style={{ display: activeSection === 'section-compliance' ? 'block' : 'none' }}
+            >
+              <div className={styles.empSectionHeader}>
+                <div className={styles.empSectionHeaderLeft}>
+                  <div>
+                    <h2 className={styles.empSectionTitle}>Statutory Compliance</h2>
+                    <p className={styles.empSectionSubtitle}>
+                      Enable or disable PF, ESI, LWF, and TDS applicability for this client.
+                    </p>
                   </div>
                 </div>
               </div>
 
-              {/* Section Footer */}
-              <div className={styles.sectionFooter}>
+              <div className={styles.complianceGrid}>
+                {[
+                  { key: 'pf', label: 'PF (Provident Fund)' },
+                  { key: 'esi', label: 'ESI (Employee State Insurance)' },
+                  { key: 'lwf', label: 'LWF (Labour Welfare Fund)' },
+                  { key: 'tds', label: 'TDS (Tax Deducted at Source)' }
+                ].map((item) => (
+                  <div key={item.key} className={styles.complianceItem}>
+                    <div className={styles.complianceLabel}>{item.label}</div>
+                    <div className={styles.checkboxRow}>
+                      <label className={styles.checkboxOption}>
+                        <input
+                          type="checkbox"
+                          name={`${item.key}-yes`}
+                          className={styles.checkbox}
+                          checked={formData.compliance?.[item.key] === true}
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setFormData((prev) => ({
+                                ...prev,
+                                compliance: { ...(prev.compliance || {}), [item.key]: true }
+                              }));
+                            }
+                          }}
+                        />
+                        <span>YES</span>
+                      </label>
+                      <label className={styles.checkboxOption}>
+                        <input
+                          type="checkbox"
+                          name={`${item.key}-no`}
+                          className={styles.checkbox}
+                          checked={formData.compliance?.[item.key] === false}
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setFormData((prev) => ({
+                                ...prev,
+                                compliance: { ...(prev.compliance || {}), [item.key]: false }
+                              }));
+                            }
+                          }}
+                        />
+                        <span>NO</span>
+                      </label>
+                    </div>
+                  </div>
+                ))}
+
+                {/* Overtime & Overtime Type after TDS */}
+                <div className={styles.formGroup}>
+                  <label htmlFor="overtimeType" className={styles.label}>
+                    Overtime
+                  </label>
+                  <div className={styles.selectWrapper}>
+                    <select
+                      id="overtimeType"
+                      name="overtimeType"
+                      className={styles.select}
+                      value={formData.overtimeType || ''}
+                      onChange={handleChange}
+                    >
+                      <option value="">Select</option>
+                      <option value="Single">Single</option>
+                      <option value="Double">Double</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className={styles.formGroup}>
+                  <label htmlFor="overtimeBasis" className={styles.label}>
+                    Overtime Type
+                  </label>
+                  <div className={styles.selectWrapper}>
+                    <select
+                      id="overtimeBasis"
+                      name="overtimeBasis"
+                      className={styles.select}
+                      value={formData.overtimeBasis || ''}
+                      onChange={handleChange}
+                    >
+                      <option value="">Select</option>
+                      <option value="Hours">Hours</option>
+                      <option value="Day">Day</option>
+                      <option value="Both">Both</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* Bottom Save / Cancel Bar */}
+            <div className={styles.pageBottomBar}>
+              <button
+                type="submit"
+                className={styles.empSaveBtn}
+                disabled={isSubmitting}
+              >
+                {isSubmitting ? (
+                  <>
+                    <Loader2 size={16} className={styles.spinner} />
+                    <span>Saving...</span>
+                  </>
+                ) : (
+                  <>
+                    <Save size={16} />
+                    <span>{company ? 'Save Changes' : 'Save Client'}</span>
+                  </>
+                )}
+              </button>
+
+              {onClose && (
                 <button
                   type="button"
                   className={styles.cancelBtn}
@@ -1081,24 +1644,10 @@ function CompanyForm({
                 >
                   Cancel
                 </button>
-                <button
-                  type="submit"
-                  className={styles.submitBtn}
-                  disabled={isSubmitting}
-                >
-                  {isSubmitting ? (
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                      <Loader2 size={16} className={styles.spinner} />
-                      <span>Saving...</span>
-                    </span>
-                  ) : (
-                    company ? 'Save Changes' : 'Add Client'
-                  )}
-                </button>
-              </div>
+              )}
             </div>
-          </form>
-        </div>
+          </div>
+        </form>
       </div>
     );
   }

@@ -248,9 +248,17 @@ const arrearSchema = new mongoose.Schema(
     monthsCount: { type: Number, default: 1 },
     monthlyDifference: { type: Number, default: 0 },
     totalArrearAmount: { type: Number, required: true, default: 0 },
-    disbursementMonth: { type: String, required: true }, // "2026-08"
+    disbursementMonth: { type: String, required: true }, // "2026-08" or "DEC-2026"
+    payoutMode: { type: String, enum: ['payroll', 'individual'], default: 'payroll' },
+    payoutDate: { type: String, default: '' },
+    componentBreakdown: { type: mongoose.Schema.Types.Mixed, default: {} },
+    monthlyBreakdown: { type: Array, default: [] },
     reason: { type: String, default: 'Retrospective Wage Revision' },
-    status: { type: String, enum: ['Pending', 'Approved', 'Paid', 'Cancelled'], default: 'Pending' },
+    status: {
+      type: String,
+      enum: ['Pending', 'Approved', 'Paid', 'Cancelled', 'Included in Payroll', 'Individual Payout'],
+      default: 'Pending',
+    },
     approvedBy: { type: String, default: '' },
     remarks: { type: String, default: '' },
   },

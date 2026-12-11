@@ -15,6 +15,35 @@ const MONTH_NAMES = [
   'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'
 ];
 
+const COMPONENT_LABELS = {
+  basicSalary: 'Basic',
+  dearnessAllowance: 'DA',
+  houseRentAllowance: 'HRA',
+  conveyanceAllowance: 'Conv',
+  specialAllowance: 'Special',
+  otherAllowance: 'Other'
+};
+
+const getMonthsInRange = (startD, endD) => {
+  const list = [];
+  const start = new Date(startD.getFullYear(), startD.getMonth(), 1);
+  const end = new Date(endD.getFullYear(), endD.getMonth(), 1);
+  const cursor = new Date(start);
+  while (cursor <= end) {
+    const y = cursor.getFullYear();
+    const m = cursor.getMonth();
+    list.push({
+      year: y,
+      monthIndex: m,
+      monthKey: `${y}-${String(m + 1).padStart(2, '0')}`,
+      label: `${MONTH_NAMES[m]}-${y}`,
+      calendarDays: new Date(y, m + 1, 0).getDate()
+    });
+    cursor.setMonth(cursor.getMonth() + 1);
+  }
+  return list;
+};
+
 const DEFAULT_EMPLOYEES = [
   {
     id: 'emp_001',
@@ -211,6 +240,22 @@ export default function ArrearsManagementTab({
     [fromPeriodDate, toPeriodDate]
   );
 
+  // Payout Mode: '' (Select Payout Mode) | 'payroll' (Include in Payroll) | 'individual' (Only Arrear)
+  const [payoutMode, setPayoutMode] = useState('');
+  const [targetPayrollDate, setTargetPayrollDate] = useState(initialDate);
+  const [payoutDate, setPayoutDate] = useState(() => new Date().toISOString().slice(0, 10));
+
+  const formattedTargetPayroll = useMemo(
+    () => formatPeriod(targetPayrollDate),
+    [targetPayrollDate]
+  );
+
+  const handleStepTargetPayroll = (delta) => {
+    setTargetPayrollDate(
+      (prev) => new Date(prev.getFullYear(), prev.getMonth() + delta, 1)
+    );
+  };
+
   // Select Components Toggles + Toggle-Revealed +₹ Inputs
   const [components, setComponents] = useState({
     basicSalary: true,
@@ -244,26 +289,41 @@ export default function ArrearsManagementTab({
 
   // Generated / Loaded Summary Rows
   const [summaryRows, setSummaryRows] = useState([]);
+  const [isGenerating, setIsGenerating] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
 
   // Hydrate saved arrears from backend if summaryRows is empty
   useEffect(() => {
     if (Array.isArray(savedArrears) && savedArrears.length > 0 && summaryRows.length === 0) {
-      const mapped = savedArrears.map((a, idx) => ({
-        sn: idx + 1,
-        id: a.id || a._id,
-        arrearId: a.arrearId,
-        employeeId: a.employeeId,
-        eCode: a.employeeCode || a.employeeId || '—',
-        employeeName: a.employeeName || '—',
-        designation: a.designation || '',
-        department: a.department || '',
-        baseSalary: Number(a.oldRate) || 0,
-        monthlyDiff: Number(a.monthlyDifference ?? a.difference) || 0,
-        arrearAmount: Number(a.totalArrearAmount ?? a.arrearAmount) || 0,
-        status: a.status || a.payrollStatus || 'Saved',
-        disbursementMonth: a.disbursementMonth || formattedPeriod
-      }));
+      const mapped = savedArrears.map((a, idx) => {
+        const mBreakdown = Array.isArray(a.monthlyBreakdown) ? a.monthlyBreakdown : [];
+        const totalPaidDays = mBreakdown.reduce((s, m) => s + (Number(m.paidDays) || 0), 0);
+        const totalMonthDays = mBreakdown.reduce((s, m) => s + (Number(m.monthDays) || 0), 0);
+        return {
+          sn: idx + 1,
+          id: a.id || a._id,
+          arrearId: a.arrearId,
+          employeeId: a.employeeId,
+          eCode: a.employeeCode || a.employeeId || '—',
+          employeeName: a.employeeName || '—',
+          designation: a.designation || '',
+          department: a.department || '',
+          fromMonth: a.fromMonth || '',
+          toMonth: a.toMonth || '',
+          monthsCount: Number(a.monthsCount) || mBreakdown.length || 1,
+          baseSalary: Number(a.oldRate) || 0,
+          monthlyDiff: Number(a.monthlyDifference ?? a.difference) || 0,
+          arrearAmount: Number(a.totalArrearAmount ?? a.arrearAmount) || 0,
+          status: a.status || a.payrollStatus || 'Saved',
+          payoutMode: a.payoutMode || 'payroll',
+          payoutDate: a.payoutDate || '',
+          disbursementMonth: a.disbursementMonth || formattedPeriod,
+          componentBreakdown: a.componentBreakdown || {},
+          monthlyBreakdown: mBreakdown,
+          totalPaidDays,
+          totalMonthDays
+        };
+      });
       setSummaryRows(mapped);
     }
   }, [savedArrears]);
@@ -279,7 +339,7 @@ export default function ArrearsManagementTab({
     return base;
   };
 
-  const handleGenerateSummary = () => {
+  const handleGenerateSummary = async () => {
     const anyComponent = Object.values(components).some(Boolean);
     if (!anyComponent) {
       onNotify?.('Please select at least one salary component.', 'error');
@@ -308,55 +368,131 @@ export default function ArrearsManagementTab({
       return true;
     });
 
-    const compIncTotal = Object.keys(componentIncrements).reduce(
-      (acc, k) => acc + (components[k] ? Number(componentIncrements[k]) || 0 : 0),
-      0
-    );
-    const months = Math.max(1, Number(applicableMonths) || 1);
-
-    const rows = filtered.map((emp, idx) => {
-      const eCode = emp.employeeCode || emp.code || emp.id || `EMP${idx + 1}`;
-      const baseSalary = computeBaseSalaryForEmp(emp);
-
-      // Check if employee has an Approved Rate Revision
-      const approvedRev = Array.isArray(rateRevisions)
-        ? rateRevisions.find(
-            (r) =>
-              (r.employeeCode === eCode || r.employeeId === emp.id || r.employeeName === (emp.name || emp.employeeName)) &&
-              (r.status === 'Approved' || r.revisionStatus === 'Approved' || r.status === 'Applied')
-          )
-        : null;
-
-      let monthlyDiff = 0;
-      if (compIncTotal > 0) {
-        monthlyDiff = Math.round(compIncTotal);
-      } else if (approvedRev && Number(approvedRev.incrementAmount) > 0) {
-        monthlyDiff = Number(approvedRev.incrementAmount);
+    const activeComponentBreakdown = {};
+    let compIncTotal = 0;
+    Object.keys(componentIncrements).forEach((k) => {
+      if (components[k]) {
+        const val = Number(componentIncrements[k]) || 0;
+        activeComponentBreakdown[k] = val;
+        compIncTotal += val;
       }
-
-      const arrearAmount = Math.round(monthlyDiff * months);
-
-      return {
-        sn: idx + 1,
-        arrearId: `ARR-${formattedPeriod}-${eCode}`,
-        employeeId: emp.employeeId || emp.id || eCode,
-        eCode,
-        employeeName: emp.name || emp.employeeName || 'Employee',
-        designation: emp.designation || '',
-        department: emp.department || '',
-        baseSalary,
-        monthlyDiff,
-        arrearAmount,
-        status: 'Calculated',
-        disbursementMonth: formattedPeriod
-      };
     });
 
-    setSummaryRows(rows);
-    onNotify?.(
-      `Arrears summary generated for ${rows.length} employee${rows.length === 1 ? '' : 's'} (${formattedPeriod}).`,
-      'success'
-    );
+    const monthsList = getMonthsInRange(fromPeriodDate, toPeriodDate);
+    setIsGenerating(true);
+
+    try {
+      // Fetch per-month payroll/attendance records so paidDays & totalDaysInMonth match actual attendance
+      const payrollByMonth = {};
+      if (activeCompanyId) {
+        const results = await Promise.allSettled(
+          monthsList.map((m) => payrollService.getPayrollRecords(activeCompanyId, m.monthKey))
+        );
+        results.forEach((res, idx) => {
+          const mKey = monthsList[idx].monthKey;
+          if (res.status === 'fulfilled' && Array.isArray(res.value?.records)) {
+            payrollByMonth[mKey] = res.value.records;
+          } else {
+            payrollByMonth[mKey] = [];
+          }
+        });
+      }
+
+      const targetDisp =
+        payoutMode === 'payroll'
+          ? formattedTargetPayroll
+          : payoutMode === 'individual'
+          ? payoutDate
+          : '';
+
+      const rows = filtered.map((emp, idx) => {
+        const eCode = emp.employeeCode || emp.code || emp.id || `EMP${idx + 1}`;
+        const empIdStr = String(emp.employeeId || emp.id || eCode).toLowerCase();
+        const eCodeLower = String(eCode).toLowerCase();
+        const baseSalary = computeBaseSalaryForEmp(emp);
+
+        // Check if employee has an Approved Rate Revision
+        const approvedRev = Array.isArray(rateRevisions)
+          ? rateRevisions.find(
+              (r) =>
+                (r.employeeCode === eCode || r.employeeId === emp.id || r.employeeName === (emp.name || emp.employeeName)) &&
+                (r.status === 'Approved' || r.revisionStatus === 'Approved' || r.status === 'Applied')
+            )
+          : null;
+
+        let monthlyDiff = 0;
+        if (compIncTotal > 0) {
+          monthlyDiff = Math.round(compIncTotal);
+        } else if (approvedRev && Number(approvedRev.incrementAmount) > 0) {
+          monthlyDiff = Number(approvedRev.incrementAmount);
+        }
+
+        const monthlyBreakdown = monthsList.map((m) => {
+          const monthRecords = payrollByMonth[m.monthKey] || [];
+          const rec = monthRecords.find((r) => {
+            const rId = String(r.employeeId || '').toLowerCase();
+            const rCode = String(r.employeeCode || '').toLowerCase();
+            return (rId && (rId === empIdStr || rId === eCodeLower)) || (rCode && rCode === eCodeLower);
+          });
+
+          const monthDays = Number(rec?.totalDaysInMonth) || m.calendarDays;
+          const paidDays =
+            rec && rec.paidDays !== undefined && rec.paidDays !== null
+              ? Number(rec.paidDays)
+              : monthDays;
+          const ratio = monthDays > 0 ? paidDays / monthDays : 1;
+          const earnedSalary = Math.round(baseSalary * ratio);
+          const monthArrear = Math.round(monthlyDiff * ratio);
+
+          return {
+            monthKey: m.monthKey,
+            monthLabel: m.label,
+            monthDays,
+            paidDays,
+            earnedSalary,
+            monthlyDiff,
+            monthArrear,
+            hasPayrollRecord: Boolean(rec)
+          };
+        });
+
+        const arrearAmount = monthlyBreakdown.reduce((sum, m) => sum + m.monthArrear, 0);
+        const totalPaidDays = monthlyBreakdown.reduce((sum, m) => sum + m.paidDays, 0);
+        const totalMonthDays = monthlyBreakdown.reduce((sum, m) => sum + m.monthDays, 0);
+
+        return {
+          sn: idx + 1,
+          arrearId: `ARR-${formattedPeriod}-${eCode}`,
+          employeeId: emp.employeeId || emp.id || eCode,
+          eCode,
+          employeeName: emp.name || emp.employeeName || 'Employee',
+          designation: emp.designation || '',
+          department: emp.department || '',
+          fromMonth: formattedFromPeriod,
+          toMonth: formattedToPeriod,
+          monthsCount: monthsList.length,
+          baseSalary,
+          monthlyDiff,
+          arrearAmount,
+          status: 'Calculated',
+          payoutMode,
+          payoutDate: payoutMode === 'individual' ? payoutDate : '',
+          disbursementMonth: targetDisp,
+          componentBreakdown: activeComponentBreakdown,
+          monthlyBreakdown,
+          totalPaidDays,
+          totalMonthDays
+        };
+      });
+
+      setSummaryRows(rows);
+      onNotify?.(
+        `Arrears summary generated for ${rows.length} employee${rows.length === 1 ? '' : 's'} (${formattedFromPeriod} to ${formattedToPeriod}, attendance pro-rata applied).`,
+        'success'
+      );
+    } finally {
+      setIsGenerating(false);
+    }
   };
 
   const handleDelete = async () => {
@@ -388,9 +524,19 @@ export default function ArrearsManagementTab({
       return;
     }
 
+    if (!payoutMode) {
+      onNotify?.('Please select a Payout Mode (Include in Payroll or Individual) before processing.', 'error');
+      return;
+    }
+
     setIsProcessing(true);
     try {
       const months = Math.max(1, Number(applicableMonths) || 1);
+      const targetDisbursement =
+        payoutMode === 'payroll' ? formattedTargetPayroll : payoutDate;
+      const nextStatus =
+        payoutMode === 'payroll' ? 'Included in Payroll' : 'Individual Payout';
+
       await Promise.all(
         summaryRows.map((row) =>
           payrollService.saveArrear(activeCompanyId, {
@@ -399,23 +545,35 @@ export default function ArrearsManagementTab({
             employeeName: row.employeeName,
             designation: row.designation,
             department: row.department,
-            fromMonth: formattedFromPeriod,
-            toMonth: formattedToPeriod,
-            monthsCount: months,
+            fromMonth: row.fromMonth || formattedFromPeriod,
+            toMonth: row.toMonth || formattedToPeriod,
+            monthsCount: row.monthsCount || months,
             monthlyDifference: row.monthlyDiff,
             totalArrearAmount: row.arrearAmount,
-            disbursementMonth: formattedToPeriod,
-            reason: `Arrears (${formattedFromPeriod} to ${formattedToPeriod}, ${months} ${months === 1 ? 'month' : 'months'})`,
-            status: 'Included in Payroll'
+            disbursementMonth: targetDisbursement,
+            payoutMode,
+            payoutDate: payoutMode === 'individual' ? payoutDate : '',
+            componentBreakdown: row.componentBreakdown || {},
+            monthlyBreakdown: row.monthlyBreakdown || [],
+            reason: `Arrears (${row.fromMonth || formattedFromPeriod} to ${row.toMonth || formattedToPeriod}, ${row.monthsCount || months} ${(row.monthsCount || months) === 1 ? 'month' : 'months'}) — ${nextStatus} (${targetDisbursement})`,
+            status: nextStatus
           })
         )
       );
 
       setSummaryRows((prev) =>
-        prev.map((row) => ({ ...row, status: 'Included in Payroll' }))
+        prev.map((row) => ({
+          ...row,
+          status: nextStatus,
+          payoutMode,
+          payoutDate: payoutMode === 'individual' ? payoutDate : '',
+          disbursementMonth: targetDisbursement
+        }))
       );
       onNotify?.(
-        `✓ Processed & saved arrears for ${summaryRows.length} employees into ${formattedPeriod} payroll.`,
+        payoutMode === 'payroll'
+          ? `✓ Processed & included arrears for ${summaryRows.length} employees into ${formattedTargetPayroll} payroll.`
+          : `✓ Processed individual arrear payout for ${summaryRows.length} employees (Payout Date: ${payoutDate}).`,
         'success'
       );
       onRefresh?.();
@@ -432,26 +590,155 @@ export default function ArrearsManagementTab({
       return;
     }
 
-    const headers = ['SN', 'E-Code', 'Employee Name', 'Base Salary', 'Monthly Diff', 'Arrear Amount', 'Period', 'Status'];
-    const rows = summaryRows.map((r) => [
-      r.sn,
-      r.eCode,
-      `"${r.employeeName}"`,
-      r.baseSalary,
-      r.monthlyDiff,
-      r.arrearAmount,
-      r.disbursementMonth || formattedPeriod,
-      r.status
-    ]);
+    const escapeCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const formatCompSplit = (compMap) => {
+      if (!compMap || typeof compMap !== 'object') return 'Approved Rate Revision';
+      const parts = Object.entries(compMap)
+        .filter(([, v]) => Number(v) > 0)
+        .map(([k, v]) => `${COMPONENT_LABELS[k] || k}: +Rs.${Number(v).toLocaleString('en-IN')}`);
+      return parts.length > 0 ? parts.join(' | ') : 'Approved Rate Revision';
+    };
 
-    const csv = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
+    const payoutLabel =
+      payoutMode === 'payroll'
+        ? `Include in Payroll (${formattedTargetPayroll})`
+        : payoutMode === 'individual'
+        ? `Individual Payout (${payoutDate})`
+        : 'Not Selected';
+
+    const lines = [];
+    lines.push(['Detailed Arrears Calculation Report'].map(escapeCsv).join(','));
+    lines.push(['Arrear Period', `${formattedFromPeriod} to ${formattedToPeriod} (${applicableMonths} ${applicableMonths === 1 ? 'Month' : 'Months'})`].map(escapeCsv).join(','));
+    lines.push(['Payout Mode', payoutLabel].map(escapeCsv).join(','));
+    lines.push(['Generated On', new Date().toLocaleDateString('en-IN')].map(escapeCsv).join(','));
+    lines.push('');
+
+    const headers = [
+      'SN',
+      'E-Code',
+      'Employee Name',
+      'Month',
+      'Month Days',
+      'Paid Days (Attendance)',
+      'Base Salary (Monthly)',
+      'Earned Salary (Attendance)',
+      'Component Split',
+      'Monthly Diff (+Rs)',
+      'Pro-Rata Formula',
+      'Month Arrear (Rs)',
+      'Payout Mode',
+      'Target Month / Date',
+      'Status'
+    ];
+    lines.push(headers.map(escapeCsv).join(','));
+
+    let grandTotalArrear = 0;
+
+    summaryRows.forEach((r) => {
+      const compText = formatCompSplit(r.componentBreakdown);
+      const effectiveMode = r.payoutMode || payoutMode;
+      const rowModeLabel =
+        effectiveMode === 'payroll'
+          ? 'Include in Payroll'
+          : effectiveMode === 'individual'
+          ? 'Individual Payout'
+          : 'Not Selected';
+      const rowTarget =
+        r.disbursementMonth ||
+        (effectiveMode === 'payroll'
+          ? formattedTargetPayroll
+          : effectiveMode === 'individual'
+          ? payoutDate
+          : '—');
+
+      const breakdown =
+        Array.isArray(r.monthlyBreakdown) && r.monthlyBreakdown.length > 0
+          ? r.monthlyBreakdown
+          : [
+              {
+                monthLabel: r.disbursementMonth || formattedPeriod,
+                monthDays: 30,
+                paidDays: 30,
+                earnedSalary: r.baseSalary,
+                monthlyDiff: r.monthlyDiff,
+                monthArrear: r.arrearAmount
+              }
+            ];
+
+      let empPaidSum = 0;
+      let empDaysSum = 0;
+      let empEarnedSum = 0;
+      let empArrearSum = 0;
+
+      breakdown.forEach((m) => {
+        empPaidSum += Number(m.paidDays) || 0;
+        empDaysSum += Number(m.monthDays) || 0;
+        empEarnedSum += Number(m.earnedSalary) || 0;
+        empArrearSum += Number(m.monthArrear) || 0;
+
+        lines.push(
+          [
+            r.sn,
+            r.eCode,
+            r.employeeName,
+            m.monthLabel,
+            m.monthDays,
+            m.paidDays,
+            r.baseSalary,
+            m.earnedSalary,
+            compText,
+            m.monthlyDiff,
+            `${m.monthlyDiff} x ${m.paidDays} / ${m.monthDays}`,
+            m.monthArrear,
+            rowModeLabel,
+            rowTarget,
+            r.status
+          ]
+            .map(escapeCsv)
+            .join(',')
+        );
+      });
+
+      grandTotalArrear += Number(r.arrearAmount || empArrearSum) || 0;
+
+      lines.push(
+        [
+          '',
+          r.eCode,
+          `${r.employeeName} — TOTAL (${breakdown.length}M)`,
+          'SUBTOTAL',
+          empDaysSum,
+          empPaidSum,
+          r.baseSalary,
+          empEarnedSum,
+          compText,
+          r.monthlyDiff,
+          'Sum of Monthly Pro-Rata',
+          r.arrearAmount || empArrearSum,
+          rowModeLabel,
+          rowTarget,
+          r.status
+        ]
+          .map(escapeCsv)
+          .join(',')
+      );
+    });
+
+    lines.push('');
+    lines.push(
+      ['', '', 'GRAND TOTAL PAYABLE ARREARS', '', '', '', '', '', '', '', '', grandTotalArrear, payoutLabel, '', '']
+        .map(escapeCsv)
+        .join(',')
+    );
+
+    const csv = 'data:text/csv;charset=utf-8,\uFEFF' + lines.join('\n');
     const link = document.createElement('a');
     link.setAttribute('href', encodeURI(csv));
-    link.setAttribute('download', `Arrears_Summary_${formattedPeriod}.csv`);
+    link.setAttribute('download', `Arrears_Detailed_Report_${formattedPeriod}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    onNotify?.(`Arrears summary downloaded (${formattedPeriod}).`, 'success');
+    onNotify?.(`Detailed arrears report downloaded (${formattedPeriod}).`, 'success');
   };
 
   const eligibleCount = useMemo(
@@ -553,7 +840,7 @@ export default function ArrearsManagementTab({
           </div>
         </div>
 
-        {/* ROW 2: Multi-Month Arrear Period (From -> To) */}
+        {/* ROW 2: Multi-Month Arrear Period (From -> To) + Payout Mode + Target Month / Date */}
         <div className={styles.gridRowPeriodMulti}>
           <div className={styles.fieldGroup}>
             <label className={styles.fieldLabel}>Arrear From</label>
@@ -600,45 +887,113 @@ export default function ArrearsManagementTab({
               </button>
             </div>
           </div>
+
+          <div className={styles.fieldGroup}>
+            <label className={styles.fieldLabel}>Payout Mode</label>
+            <select
+              className={styles.selectInput}
+              value={payoutMode}
+              onChange={(e) => setPayoutMode(e.target.value)}
+            >
+              <option value="">Select Payout Mode</option>
+              <option value="payroll">Include in Payroll</option>
+              <option value="individual">Individual (Only Arrear)</option>
+            </select>
+          </div>
+
+          {payoutMode === 'payroll' && (
+            <div className={styles.fieldGroup}>
+              <label className={styles.fieldLabel}>Payroll Month</label>
+              <div className={styles.periodStepper}>
+                <button
+                  type="button"
+                  className={styles.stepperBtn}
+                  onClick={() => handleStepTargetPayroll(-1)}
+                  title="Previous Payroll Month"
+                >
+                  <ChevronLeft size={16} />
+                </button>
+                <div className={styles.periodDisplay}>{formattedTargetPayroll}</div>
+                <button
+                  type="button"
+                  className={styles.stepperBtn}
+                  onClick={() => handleStepTargetPayroll(1)}
+                  title="Next Payroll Month"
+                >
+                  <ChevronRight size={16} />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {payoutMode === 'individual' && (
+            <div className={styles.fieldGroup}>
+              <label className={styles.fieldLabel}>Payout Date</label>
+              <input
+                type="date"
+                className={styles.textInput}
+                value={payoutDate}
+                onChange={(e) => setPayoutDate(e.target.value)}
+              />
+            </div>
+          )}
         </div>
 
         {/* ROW 3: Select Components */}
         <div className={styles.componentsSection}>
           <label className={styles.fieldLabel}>Select Components</label>
-          <div className={styles.componentsBox}>
-            {[
-              { key: 'basicSalary', label: 'Basic Salary' },
-              { key: 'dearnessAllowance', label: 'Dearness Allowance' },
-              { key: 'houseRentAllowance', label: 'House Rent Allowance' },
-              { key: 'conveyanceAllowance', label: 'Conveyance Allowance' },
-              { key: 'specialAllowance', label: 'Special Allowance' },
-              { key: 'otherAllowance', label: 'Other Allowance' }
-            ].map((comp) => (
-              <div key={comp.key} className={styles.componentRow}>
-                <label className={styles.componentToggleLabel}>
-                  <span className={styles.switch}>
-                    <input
-                      type="checkbox"
-                      checked={components[comp.key]}
-                      onChange={() => handleToggleComponent(comp.key)}
-                    />
-                    <span className={styles.slider} />
-                  </span>
-                  <span className={styles.componentText}>{comp.label}</span>
-                </label>
-                {components[comp.key] && (
-                  <input
-                    type="number"
-                    min="0"
-                    className={styles.componentIncInput}
-                    placeholder="+₹ 0"
-                    value={componentIncrements[comp.key]}
-                    onChange={(e) => handleComponentIncrementChange(comp.key, e.target.value)}
-                    title={`Fixed increment in ₹ for ${comp.label}`}
-                  />
-                )}
+          <div className={styles.componentsOuterRow}>
+            <div className={styles.componentsBox}>
+              {[
+                { key: 'basicSalary', label: 'Basic Salary' },
+                { key: 'dearnessAllowance', label: 'Dearness Allowance' },
+                { key: 'houseRentAllowance', label: 'House Rent Allowance' },
+                { key: 'conveyanceAllowance', label: 'Conveyance Allowance' },
+                { key: 'specialAllowance', label: 'Special Allowance' },
+                { key: 'otherAllowance', label: 'Other Allowance' }
+              ].map((comp) => (
+                <div key={comp.key} className={styles.componentRow}>
+                  <label className={styles.componentToggleLabel}>
+                    <span className={styles.switch}>
+                      <input
+                        type="checkbox"
+                        checked={components[comp.key]}
+                        onChange={() => handleToggleComponent(comp.key)}
+                      />
+                      <span className={styles.slider} />
+                    </span>
+                    <span className={styles.componentText}>{comp.label}</span>
+                  </label>
+                </div>
+              ))}
+            </div>
+
+            {Object.values(components).some(Boolean) && (
+              <div className={styles.componentInputsCol}>
+                {[
+                  { key: 'basicSalary', label: 'Basic Salary' },
+                  { key: 'dearnessAllowance', label: 'Dearness Allowance' },
+                  { key: 'houseRentAllowance', label: 'House Rent Allowance' },
+                  { key: 'conveyanceAllowance', label: 'Conveyance Allowance' },
+                  { key: 'specialAllowance', label: 'Special Allowance' },
+                  { key: 'otherAllowance', label: 'Other Allowance' }
+                ].map((comp) => (
+                  <div key={comp.key} className={styles.componentInputSlot}>
+                    {components[comp.key] && (
+                      <input
+                        type="number"
+                        min="0"
+                        className={styles.componentIncInput}
+                        placeholder="+₹ 0"
+                        value={componentIncrements[comp.key]}
+                        onChange={(e) => handleComponentIncrementChange(comp.key, e.target.value)}
+                        title={`Fixed increment in ₹ for ${comp.label}`}
+                      />
+                    )}
+                  </div>
+                ))}
               </div>
-            ))}
+            )}
           </div>
         </div>
 
@@ -648,9 +1003,10 @@ export default function ArrearsManagementTab({
             type="button"
             className={styles.btnGenerate}
             onClick={handleGenerateSummary}
+            disabled={isGenerating}
           >
             <CheckCircle2 size={16} />
-            <span>Generate Summary</span>
+            <span>{isGenerating ? 'Calculating...' : 'Generate Summary'}</span>
           </button>
 
           <button
@@ -687,50 +1043,78 @@ export default function ArrearsManagementTab({
             <thead>
               <tr>
                 <th style={{ width: '55px' }}>SN</th>
-                <th style={{ width: '120px' }}>E-CODE</th>
+                <th style={{ width: '110px' }}>E-CODE</th>
                 <th>EMPLOYEE NAME</th>
-                <th style={{ width: '140px', textAlign: 'right' }}>BASE SALARY</th>
-                <th style={{ width: '140px', textAlign: 'right' }}>MONTHLY DIFF</th>
-                <th style={{ width: '150px', textAlign: 'right' }}>ARREAR AMOUNT</th>
-                <th style={{ width: '150px', textAlign: 'center' }}>STATUS</th>
+                <th style={{ width: '190px' }}>PERIOD &amp; ATTENDANCE</th>
+                <th style={{ width: '130px', textAlign: 'right' }}>BASE SALARY</th>
+                <th style={{ width: '130px', textAlign: 'right' }}>MONTHLY DIFF</th>
+                <th style={{ width: '140px', textAlign: 'right' }}>ARREAR AMOUNT</th>
+                <th style={{ width: '210px', textAlign: 'center' }}>STATUS</th>
               </tr>
             </thead>
             <tbody>
               {summaryRows.length === 0 ? (
                 <tr>
-                  <td colSpan="7" className={styles.emptyRow}>
+                  <td colSpan="8" className={styles.emptyRow}>
                     No arrears records generated. Select filters and click &ldquo;Generate Summary&rdquo;.
                   </td>
                 </tr>
               ) : (
-                summaryRows.map((row) => (
-                  <tr key={`${row.sn}-${row.eCode}`}>
-                    <td>{row.sn}</td>
-                    <td>{row.eCode}</td>
-                    <td>{row.employeeName}</td>
-                    <td className={row.baseSalary ? styles.numCol : ''}>
-                      {Number(row.baseSalary).toLocaleString('en-IN', {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2
-                      })}
-                    </td>
-                    <td className={row.monthlyDiff ? styles.numCol : ''}>
-                      +{Number(row.monthlyDiff).toLocaleString('en-IN', {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2
-                      })}
-                    </td>
-                    <td className={row.arrearAmount ? styles.numCol : ''}>
-                      {Number(row.arrearAmount).toLocaleString('en-IN', {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2
-                      })}
-                    </td>
-                    <td style={{ textAlign: 'center', fontWeight: 600, color: row.status === 'Included in Payroll' ? '#15803d' : '#2563eb' }}>
-                      {row.status}
-                    </td>
-                  </tr>
-                ))
+                summaryRows.map((row) => {
+                  const statusClass =
+                    row.status === 'Included in Payroll'
+                      ? styles.statusPayroll
+                      : row.status === 'Individual Payout'
+                      ? styles.statusIndividual
+                      : styles.statusCalculated;
+                  const statusDisplay =
+                    row.status === 'Included in Payroll' || row.status === 'Individual Payout'
+                      ? `${row.status} (${row.disbursementMonth})`
+                      : row.status;
+                  const periodLabel =
+                    row.fromMonth && row.toMonth
+                      ? row.fromMonth === row.toMonth
+                        ? `${row.fromMonth} (1M)`
+                        : `${row.fromMonth} – ${row.toMonth} (${row.monthsCount || 1}M)`
+                      : `${formattedFromPeriod} – ${formattedToPeriod} (${applicableMonths}M)`;
+
+                  return (
+                    <tr key={`${row.sn}-${row.eCode}`}>
+                      <td>{row.sn}</td>
+                      <td>{row.eCode}</td>
+                      <td>{row.employeeName}</td>
+                      <td>
+                        <span>{periodLabel}</span>
+                        {row.totalMonthDays > 0 && (
+                          <span className={styles.subMetaText}>
+                            Paid: {row.totalPaidDays} / {row.totalMonthDays} days
+                          </span>
+                        )}
+                      </td>
+                      <td className={row.baseSalary ? styles.numCol : ''}>
+                        {Number(row.baseSalary).toLocaleString('en-IN', {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2
+                        })}
+                      </td>
+                      <td className={row.monthlyDiff ? styles.numCol : ''}>
+                        +{Number(row.monthlyDiff).toLocaleString('en-IN', {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2
+                        })}
+                      </td>
+                      <td className={row.arrearAmount ? styles.numCol : ''}>
+                        {Number(row.arrearAmount).toLocaleString('en-IN', {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2
+                        })}
+                      </td>
+                      <td style={{ textAlign: 'center' }} className={statusClass}>
+                        {statusDisplay}
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>

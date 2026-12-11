@@ -206,6 +206,12 @@
   max-width: 100%;
 }
 
+.componentsOuterRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
 .componentsBox {
   border: 1px solid #e2e8f0;
   border-radius: 8px;
@@ -224,7 +230,21 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+  height: 28px;
   user-select: none;
+}
+
+.componentInputsCol {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 0;
+}
+
+.componentInputSlot {
+  height: 28px;
+  display: flex;
+  align-items: center;
 }
 
 .componentToggleLabel {

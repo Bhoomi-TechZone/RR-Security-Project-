@@ -730,40 +730,58 @@ export default function RateRevisionManagementTab({
         {/* ROW 4: Select Components */}
         <div className={styles.componentsSection}>
           <label className={styles.fieldLabel}>Select Components</label>
-          <div className={styles.componentsBox}>
-            {[
-              { key: 'basicSalary', label: 'Basic Salary' },
-              { key: 'dearnessAllowance', label: 'Dearness Allowance' },
-              { key: 'houseRentAllowance', label: 'House Rent Allowance' },
-              { key: 'conveyanceAllowance', label: 'Conveyance Allowance' },
-              { key: 'specialAllowance', label: 'Special Allowance' },
-              { key: 'otherAllowance', label: 'Other Allowance' }
-            ].map((comp) => (
-              <div key={comp.key} className={styles.componentRow}>
-                <label className={styles.componentToggleLabel}>
-                  <span className={styles.switch}>
-                    <input
-                      type="checkbox"
-                      checked={components[comp.key]}
-                      onChange={() => handleToggleComponent(comp.key)}
-                    />
-                    <span className={styles.slider} />
-                  </span>
-                  <span className={styles.componentText}>{comp.label}</span>
-                </label>
-                {components[comp.key] && (
-                  <input
-                    type="number"
-                    min="0"
-                    className={styles.componentIncInput}
-                    placeholder="+₹ 0"
-                    value={componentIncrements[comp.key]}
-                    onChange={(e) => handleComponentIncrementChange(comp.key, e.target.value)}
-                    title={`Fixed increment in ₹ for ${comp.label}`}
-                  />
-                )}
+          <div className={styles.componentsOuterRow}>
+            <div className={styles.componentsBox}>
+              {[
+                { key: 'basicSalary', label: 'Basic Salary' },
+                { key: 'dearnessAllowance', label: 'Dearness Allowance' },
+                { key: 'houseRentAllowance', label: 'House Rent Allowance' },
+                { key: 'conveyanceAllowance', label: 'Conveyance Allowance' },
+                { key: 'specialAllowance', label: 'Special Allowance' },
+                { key: 'otherAllowance', label: 'Other Allowance' }
+              ].map((comp) => (
+                <div key={comp.key} className={styles.componentRow}>
+                  <label className={styles.componentToggleLabel}>
+                    <span className={styles.switch}>
+                      <input
+                        type="checkbox"
+                        checked={components[comp.key]}
+                        onChange={() => handleToggleComponent(comp.key)}
+                      />
+                      <span className={styles.slider} />
+                    </span>
+                    <span className={styles.componentText}>{comp.label}</span>
+                  </label>
+                </div>
+              ))}
+            </div>
+
+            {Object.values(components).some(Boolean) && (
+              <div className={styles.componentInputsCol}>
+                {[
+                  { key: 'basicSalary', label: 'Basic Salary' },
+                  { key: 'dearnessAllowance', label: 'Dearness Allowance' },
+                  { key: 'houseRentAllowance', label: 'House Rent Allowance' },
+                  { key: 'conveyanceAllowance', label: 'Conveyance Allowance' },
+                  { key: 'specialAllowance', label: 'Special Allowance' },
+                  { key: 'otherAllowance', label: 'Other Allowance' }
+                ].map((comp) => (
+                  <div key={comp.key} className={styles.componentInputSlot}>
+                    {components[comp.key] && (
+                      <input
+                        type="number"
+                        min="0"
+                        className={styles.componentIncInput}
+                        placeholder="+₹ 0"
+                        value={componentIncrements[comp.key]}
+                        onChange={(e) => handleComponentIncrementChange(comp.key, e.target.value)}
+                        title={`Fixed increment in ₹ for ${comp.label}`}
+                      />
+                    )}
+                  </div>
+                ))}
               </div>
-            ))}
+            )}
           </div>
         </div>
 
