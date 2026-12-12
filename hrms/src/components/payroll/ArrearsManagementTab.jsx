@@ -44,77 +44,6 @@ const getMonthsInRange = (startD, endD) => {
   return list;
 };
 
-const DEFAULT_EMPLOYEES = [
-  {
-    id: 'emp_001',
-    employeeCode: 'RRS001',
-    name: 'Bandna Rana',
-    clientName: 'DLF CyberCity Tech Park',
-    companyName: 'DLF CyberCity Tech Park',
-    location: 'Head Office',
-    siteLocation: 'Head Office',
-    department: 'Security',
-    designation: 'Security Supervisor',
-    basic: 15000,
-    da: 0,
-    hra: 3000,
-    conveyance: 1000,
-    specialAllowance: 1000,
-    otherAllowance: 0
-  },
-  {
-    id: 'emp_002',
-    employeeCode: 'EMP001',
-    name: 'Rahul Kumar',
-    clientName: 'ABC Security Services',
-    companyName: 'ABC Security Services',
-    location: 'Site Gate 1',
-    siteLocation: 'Site Gate 1',
-    department: 'Security',
-    designation: 'Security Guard',
-    basic: 16000,
-    da: 1000,
-    hra: 4000,
-    conveyance: 1000,
-    specialAllowance: 1500,
-    otherAllowance: 0
-  },
-  {
-    id: 'emp_003',
-    employeeCode: 'EMP002',
-    name: 'Amit Sharma',
-    clientName: 'HDFC Bank Cash Vault',
-    companyName: 'HDFC Bank Cash Vault',
-    location: 'Noida Branch',
-    siteLocation: 'Noida Branch',
-    department: 'Operations',
-    designation: 'Operations Supervisor',
-    basic: 18500,
-    da: 1500,
-    hra: 5000,
-    conveyance: 1200,
-    specialAllowance: 2000,
-    otherAllowance: 500
-  },
-  {
-    id: 'emp_004',
-    employeeCode: 'EMP003',
-    name: 'Raj Kumar',
-    clientName: 'Max Super Speciality Hospital',
-    companyName: 'Max Super Speciality Hospital',
-    location: 'Bareilly HQ',
-    siteLocation: 'Bareilly HQ',
-    department: 'Housekeeping',
-    designation: 'Housekeeping Staff',
-    basic: 14000,
-    da: 0,
-    hra: 3500,
-    conveyance: 800,
-    specialAllowance: 1000,
-    otherAllowance: 0
-  }
-];
-
 export default function ArrearsManagementTab({
   activeCompanyId,
   employees = [],
@@ -128,14 +57,7 @@ export default function ArrearsManagementTab({
   onNotify
 }) {
   const employeePool = useMemo(() => {
-    if (Array.isArray(employees) && employees.length > 0) {
-      const hasRRS = employees.some((e) => (e.employeeCode || e.code) === 'RRS001');
-      if (!hasRRS) {
-        return [DEFAULT_EMPLOYEES[0], ...employees];
-      }
-      return employees;
-    }
-    return DEFAULT_EMPLOYEES;
+    return Array.isArray(employees) ? employees : [];
   }, [employees]);
 
   const clientOptions = useMemo(() => {
@@ -152,10 +74,7 @@ export default function ArrearsManagementTab({
       .map((e) => e.location || e.joiningLocation || e.siteLocation)
       .filter(Boolean);
     const combined = Array.from(new Set(fromEmps));
-    return [
-      'All Locations',
-      ...(combined.length > 0 ? combined : ['Head Office', 'Site Gate 1', 'Noida Branch', 'Bareilly HQ'])
-    ];
+    return ['All Locations', ...combined];
   }, [employeePool]);
 
   const departmentOptions = useMemo(() => {
@@ -164,10 +83,7 @@ export default function ArrearsManagementTab({
       : [];
     const fromEmps = employeePool.map((e) => e.department).filter(Boolean);
     const combined = Array.from(new Set([...fromProps, ...fromEmps]));
-    return [
-      'All Departments',
-      ...(combined.length > 0 ? combined : ['Security', 'Operations', 'Housekeeping', 'Facility Management'])
-    ];
+    return ['All Departments', ...combined];
   }, [departments, employeePool]);
 
   const designationOptions = useMemo(() => {
@@ -176,10 +92,7 @@ export default function ArrearsManagementTab({
       : [];
     const fromEmps = employeePool.map((e) => e.designation).filter(Boolean);
     const combined = Array.from(new Set([...fromProps, ...fromEmps]));
-    return [
-      'All Designations',
-      ...(combined.length > 0 ? combined : ['Security Supervisor', 'Security Guard', 'Operations Supervisor', 'Housekeeping Staff'])
-    ];
+    return ['All Designations', ...combined];
   }, [designations, employeePool]);
 
   // Filters State (Matching Bonus Management)

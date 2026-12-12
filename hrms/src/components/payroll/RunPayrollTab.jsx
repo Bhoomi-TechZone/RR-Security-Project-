@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   ArrowLeftCircle,
   ArrowRightCircle,
@@ -15,6 +15,7 @@ import {
   Loader2
 } from 'lucide-react';
 import payrollService from '../../services/payrollService';
+import authService from '../../services/authService';
 import { exportPayrollRunLogExcel } from '../../utils/excelExportUtil';
 import styles from './RunPayrollTab.module.css';
 
@@ -97,16 +98,21 @@ export default function RunPayrollTab({
   departments = [],
   designations = [],
   payrollHistory = [],
+  periods: parentPeriods,
+  isDataLoading = false,
+  onPeriodsChange,
   onRefreshData,
   onNotify
 }) {
-  const runsStorageKey = `novaspark_payroll_runs_${companyId || 'default'}`;
-  const periodsStorageKey = `novaspark_payroll_periods_${companyId || 'default'}`;
-
   const [allEmployees, setAllEmployees] = useState(false);
-  const [activeScopeMode, setActiveScopeMode] = useState(null); // 'client' | 'location' | 'designation' | 'department' | 'employee' | null
-  const [selectedValues, setSelectedValues] = useState([]);
-  const [selectedDisplayLabel, setSelectedDisplayLabel] = useState('');
+  const [scopeFilters, setScopeFilters] = useState({
+    client: [],
+    location: [],
+    designation: [],
+    department: [],
+    employee: []
+  });
+  const [selectedEmployeeLabel, setSelectedEmployeeLabel] = useState('');
   const [scopeModalMode, setScopeModalMode] = useState(null);
   const [draftScopeValues, setDraftScopeValues] = useState([]);
   const [draftEmployeeLabel, setDraftEmployeeLabel] = useState('');
@@ -120,12 +126,28 @@ export default function RunPayrollTab({
   const [runProgress, setRunProgress] = useState(0);
 
   const [runs, setRuns] = useState([]);
+  const [activeHolds, setActiveHolds] = useState([]);
+  const [localPeriods, setLocalPeriods] = useState([]);
   const [isRefreshingRuns, setIsRefreshingRuns] = useState(false);
   const [runsPage, setRunsPage] = useState(1);
   const [openFaqIndex, setOpenFaqIndex] = useState(null);
   const [hoveredBar, setHoveredBar] = useState(null);
-  const [periodVersion, setPeriodVersion] = useState(0);
   const [confirmModalType, setConfirmModalType] = useState(null); // 'status' | 'reporting' | null
+
+  const periods = parentPeriods !== undefined ? parentPeriods : localPeriods;
+
+  const updatePeriodsState = useCallback(
+    (updaterOrList) => {
+      if (parentPeriods !== undefined && onPeriodsChange) {
+        onPeriodsChange(updaterOrList);
+      } else {
+        setLocalPeriods((prev) =>
+          typeof updaterOrList === 'function' ? updaterOrList(prev) : updaterOrList
+        );
+      }
+    },
+    [parentPeriods, onPeriodsChange]
+  );
 
   // Close Options dropdown on outside click
   useEffect(() => {
@@ -138,31 +160,44 @@ export default function RunPayrollTab({
     return () => document.removeEventListener('mousedown', handleOutside);
   }, []);
 
-  // Load persisted payroll runs for company
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(runsStorageKey);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          setRuns(parsed);
-          return;
-        }
-      }
-    } catch {
-      // Ignore parse error
+  // Reset scope and fetch company-isolated runs, active salary holds & periods when companyId changes
+  const fetchExecutionLogs = useCallback(async () => {
+    if (!companyId) {
+      setRuns([]);
+      setActiveHolds([]);
+      return;
     }
-    setRuns([]);
-  }, [runsStorageKey]);
+    setIsRefreshingRuns(true);
+    try {
+      const [logsRes, holdsRes] = await Promise.allSettled([
+        payrollService.getPayrollExecutionLogs(companyId),
+        payrollService.getSalaryHolds(companyId)
+      ]);
+      setRuns(logsRes.status === 'fulfilled' && Array.isArray(logsRes.value) ? logsRes.value : []);
+      setActiveHolds(holdsRes.status === 'fulfilled' && Array.isArray(holdsRes.value) ? holdsRes.value : []);
+    } catch {
+      setRuns([]);
+      setActiveHolds([]);
+    } finally {
+      setIsRefreshingRuns(false);
+    }
+  }, [companyId]);
 
-  const persistRuns = (nextRuns) => {
-    setRuns(nextRuns);
-    try {
-      localStorage.setItem(runsStorageKey, JSON.stringify(nextRuns));
-    } catch {
-      // Ignore storage quota errors
-    }
-  };
+  useEffect(() => {
+    setScopeFilters({ client: [], location: [], designation: [], department: [], employee: [] });
+    setSelectedEmployeeLabel('');
+    setRuns([]);
+    setActiveHolds([]);
+    setRunsPage(1);
+    fetchExecutionLogs();
+  }, [companyId, fetchExecutionLogs]);
+
+  useEffect(() => {
+    if (parentPeriods !== undefined || !companyId) return;
+    payrollService.getPayrollPeriods(companyId)
+      .then((list) => setLocalPeriods(Array.isArray(list) ? list : []))
+      .catch(() => setLocalPeriods([]));
+  }, [companyId, parentPeriods]);
 
   // Map employee IDs to their location so payroll records without location field still match
   const employeeLocationMap = useMemo(() => {
@@ -179,7 +214,7 @@ export default function RunPayrollTab({
 
   // Resolve options list for open scope modal
   const scopeOptions = useMemo(() => {
-    const mode = scopeModalMode || activeScopeMode;
+    const mode = scopeModalMode;
     const q = scopeSearch.trim().toLowerCase();
     if (mode === 'employee') {
       const source = employees.length > 0 ? employees : records;
@@ -234,115 +269,176 @@ export default function RunPayrollTab({
         .map((n) => ({ value: n, label: n }));
     }
     return [];
-  }, [scopeModalMode, activeScopeMode, scopeSearch, employees, records, clientsList, departments, designations]);
+  }, [scopeModalMode, scopeSearch, employees, records, clientsList, departments, designations]);
 
-  // Target records matched by current selection
-  const targetRecords = useMemo(() => {
-    if (!Array.isArray(records) || records.length === 0) return [];
-    if (allEmployees) return records;
-    if (!activeScopeMode || selectedValues.length === 0) return [];
+  const activeFilterCount = useMemo(() => {
+    return Object.values(scopeFilters).reduce((acc, arr) => acc + (Array.isArray(arr) ? arr.length : 0), 0);
+  }, [scopeFilters]);
 
-    return records.filter((rec) => {
-      if (activeScopeMode === 'employee') {
+  // Read selected period metadata (status & reporting) from live MongoDB periods
+  const selectedPeriodMeta = useMemo(() => {
+    if (!Array.isArray(periods)) return null;
+    return periods.find((p) => p.monthCode === selectedMonth) || null;
+  }, [periods, selectedMonth]);
+
+  const selectedPeriodEndIso = useMemo(() => {
+    if (selectedPeriodMeta?.endDate) {
+      const raw = String(selectedPeriodMeta.endDate);
+      if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return raw.slice(0, 10);
+      const dt = new Date(raw);
+      if (!Number.isNaN(dt.getTime())) return dt.toISOString().slice(0, 10);
+    }
+    if (selectedMonth && /^\d{4}-\d{2}$/.test(selectedMonth)) {
+      const [y, m] = selectedMonth.split('-').map(Number);
+      const lastDay = new Date(y, m, 0).getDate();
+      return `${selectedMonth}-${String(lastDay).padStart(2, '0')}`;
+    }
+    return '9999-12-31';
+  }, [selectedPeriodMeta, selectedMonth]);
+
+  const heldEmployeeIdSet = useMemo(() => {
+    const set = new Set();
+    (activeHolds || []).forEach((h) => {
+      if (!h?.holdFrom || selectedPeriodEndIso >= h.holdFrom) {
+        if (h.employeeId) set.add(String(h.employeeId).trim().toLowerCase());
+      }
+    });
+    return set;
+  }, [activeHolds, selectedPeriodEndIso]);
+
+  // Combined active employee universe so releasing a hold immediately re-includes the employee even if absent from prior PayrollRun
+  const combinedCandidateRecords = useMemo(() => {
+    const list = Array.isArray(records) ? [...records] : [];
+    const seen = new Set();
+    list.forEach((r) => {
+      [r.employeeId, r.empId, r.employeeCode, r.id, r._id].forEach((k) => {
+        if (k) seen.add(String(k).trim().toLowerCase());
+      });
+    });
+    (employees || []).forEach((emp) => {
+      if (emp.status && String(emp.status).toLowerCase() !== 'active') return;
+      const keys = [emp.employeeId, emp.empId, emp.employeeCode, emp.id, emp._id]
+        .filter(Boolean)
+        .map((k) => String(k).trim().toLowerCase());
+      if (keys.some((k) => seen.has(k))) return;
+      const eid = String(emp.employeeId || emp.empId || emp.employeeCode || emp.id || emp._id || '');
+      if (!eid) return;
+      list.push({
+        id: eid,
+        employeeId: eid,
+        empId: eid,
+        employeeCode: emp.employeeCode || '',
+        employeeName: emp.name || emp.fullName || emp.employeeName || eid,
+        clientName: emp.clientName || emp.client || '',
+        location: emp.location || emp.workLocation || emp.siteLocation || emp.site || emp.branch || '',
+        department: emp.department || '',
+        designation: emp.designation || '',
+        grossSalary: emp.grossSalary || 0,
+        totalDeductions: 0,
+        netSalary: 0,
+      });
+      keys.forEach((k) => seen.add(k));
+    });
+    return list;
+  }, [records, employees]);
+
+  const isRecordHeld = useCallback(
+    (rec) => {
+      if (!rec) return false;
+      if (rec.isOnHold || rec.status === 'On Hold') return true;
+      const keys = [rec.employeeId, rec.empId, rec.employeeCode, rec.id, rec._id];
+      return keys.some((k) => k && heldEmployeeIdSet.has(String(k).trim().toLowerCase()));
+    },
+    [heldEmployeeIdSet]
+  );
+
+  // Scoped records before Hold Salary exclusion (to distinguish empty vs all-on-hold)
+  const scopedMatchedRecords = useMemo(() => {
+    if (combinedCandidateRecords.length === 0) return [];
+    if (allEmployees) return combinedCandidateRecords;
+    if (activeFilterCount === 0) return [];
+
+    return combinedCandidateRecords.filter((rec) => {
+      if (scopeFilters.employee.length > 0) {
         const key = String(rec.employeeId || rec.empId || rec.id || rec._id || rec.employeeName);
-        return selectedValues.includes(key);
+        if (!scopeFilters.employee.includes(key)) return false;
       }
-      if (activeScopeMode === 'client') {
-        return selectedValues.includes(rec.clientName);
+      if (scopeFilters.client.length > 0) {
+        if (!scopeFilters.client.includes(rec.clientName)) return false;
       }
-      if (activeScopeMode === 'location') {
+      if (scopeFilters.location.length > 0) {
         const empKey = String(rec.employeeId || rec.empId || rec.employeeCode || rec.id || rec._id || '');
         const loc = rec.location || rec.workLocation || rec.siteLocation || rec.site || employeeLocationMap.get(empKey) || '';
-        return selectedValues.includes(loc);
+        if (!scopeFilters.location.includes(loc)) return false;
       }
-      if (activeScopeMode === 'department') {
-        return selectedValues.includes(rec.department);
+      if (scopeFilters.department.length > 0) {
+        if (!scopeFilters.department.includes(rec.department)) return false;
       }
-      if (activeScopeMode === 'designation') {
-        return selectedValues.includes(rec.designation);
+      if (scopeFilters.designation.length > 0) {
+        if (!scopeFilters.designation.includes(rec.designation)) return false;
       }
-      return false;
+      return true;
     });
-  }, [records, allEmployees, activeScopeMode, selectedValues, employeeLocationMap]);
+  }, [combinedCandidateRecords, allEmployees, activeFilterCount, scopeFilters, employeeLocationMap]);
 
-  // Read / sync selected period metadata (status & reporting) from New Month Create store
-  const selectedPeriodMeta = useMemo(() => {
-    try {
-      const raw = localStorage.getItem(periodsStorageKey);
-      const list = raw ? JSON.parse(raw) : [];
-      if (Array.isArray(list)) {
-        return list.find((p) => p.monthCode === selectedMonth) || null;
-      }
-    } catch {
-      // Ignore storage read error
-    }
-    return null;
-  }, [periodsStorageKey, selectedMonth, periodVersion]);
+  // Target records after excluding employees on active Salary Hold for this period
+  const targetRecords = useMemo(() => {
+    return scopedMatchedRecords.filter((rec) => !isRecordHeld(rec));
+  }, [scopedMatchedRecords, isRecordHeld]);
+
+  const excludedHeldCount = Math.max(0, scopedMatchedRecords.length - targetRecords.length);
 
   const isSelectedPeriodClosed = selectedPeriodMeta?.status === 'Closed';
   const isReportingEnabled = Boolean(selectedPeriodMeta?.reporting);
 
-  const updateSelectedPeriodField = (updater) => {
+  const handleConfirmPeriodCloseOption = async () => {
+    const nextStatus = isSelectedPeriodClosed ? 'Open' : 'Closed';
     try {
-      const raw = localStorage.getItem(periodsStorageKey);
-      const list = raw ? JSON.parse(raw) : [];
-      const arr = Array.isArray(list) ? [...list] : [];
-      const idx = arr.findIndex((p) => p.monthCode === selectedMonth);
-
-      if (idx >= 0) {
-        arr[idx] = updater(arr[idx]);
-      } else if (selectedMonth && /^\d{4}-\d{2}$/.test(selectedMonth)) {
-        const [y, m] = selectedMonth.split('-').map(Number);
-        const lastDay = new Date(y, m, 0).getDate();
-        const base = {
-          id: `period-${selectedMonth}`,
-          monthCode: selectedMonth,
-          label: formatMonthCodeLabel(selectedMonth),
-          year: y,
-          month: m,
-          startDate: `${selectedMonth}-01`,
-          endDate: `${selectedMonth}-${String(lastDay).padStart(2, '0')}`,
-          days: lastDay,
-          status: 'Open',
-          reporting: false
-        };
-        arr.unshift(updater(base));
-      }
-
-      localStorage.setItem(periodsStorageKey, JSON.stringify(arr));
-      setPeriodVersion((v) => v + 1);
-    } catch {
-      // Ignore storage error
+      const targetId = selectedPeriodMeta?._id || selectedPeriodMeta?.id || selectedMonth;
+      const updated = await payrollService.togglePayrollPeriodStatus(companyId, targetId, nextStatus);
+      updatePeriodsState((prev) => {
+        const exists = prev.some((p) => p.monthCode === updated.monthCode);
+        return exists
+          ? prev.map((p) => (p.monthCode === updated.monthCode ? updated : p))
+          : [updated, ...prev].sort((a, b) => b.monthCode.localeCompare(a.monthCode));
+      });
+      setConfirmModalType(null);
+      onNotify?.(
+        `Period ${formatMonthCodeLabel(selectedMonth)} is now ${nextStatus}.`,
+        nextStatus === 'Open' ? 'success' : 'info'
+      );
+    } catch (err) {
+      onNotify?.(err?.message || 'Failed to update period status.', 'error');
     }
   };
 
-  const handleConfirmPeriodCloseOption = () => {
-    const nextStatus = isSelectedPeriodClosed ? 'Open' : 'Closed';
-    updateSelectedPeriodField((item) => ({ ...item, status: nextStatus }));
-    setConfirmModalType(null);
-    onNotify?.(
-      `Period ${formatMonthCodeLabel(selectedMonth)} is now ${nextStatus}.`,
-      nextStatus === 'Open' ? 'success' : 'info'
-    );
-  };
-
-  const handleConfirmReportingOption = () => {
+  const handleConfirmReportingOption = async () => {
     const nextReporting = !isReportingEnabled;
-    updateSelectedPeriodField((item) => ({ ...item, reporting: nextReporting }));
-    setConfirmModalType(null);
-    onNotify?.(
-      `Reporting ${nextReporting ? 'enabled' : 'disabled'} for ${formatMonthCodeLabel(selectedMonth)}.`,
-      nextReporting ? 'success' : 'info'
-    );
+    try {
+      const targetId = selectedPeriodMeta?._id || selectedPeriodMeta?.id || selectedMonth;
+      const updated = await payrollService.togglePayrollPeriodReporting(companyId, targetId, nextReporting);
+      updatePeriodsState((prev) => {
+        const exists = prev.some((p) => p.monthCode === updated.monthCode);
+        return exists
+          ? prev.map((p) => (p.monthCode === updated.monthCode ? updated : p))
+          : [updated, ...prev].sort((a, b) => b.monthCode.localeCompare(a.monthCode));
+      });
+      setConfirmModalType(null);
+      onNotify?.(
+        `Reporting ${nextReporting ? 'enabled' : 'disabled'} for ${formatMonthCodeLabel(selectedMonth)}.`,
+        nextReporting ? 'success' : 'info'
+      );
+    } catch (err) {
+      onNotify?.(err?.message || 'Failed to update reporting state.', 'error');
+    }
   };
 
   const handleToggleAllEmployees = () => {
     const next = !allEmployees;
     setAllEmployees(next);
     if (next) {
-      setActiveScopeMode(null);
-      setSelectedValues([]);
-      setSelectedDisplayLabel('');
+      setScopeFilters({ client: [], location: [], designation: [], department: [], employee: [] });
+      setSelectedEmployeeLabel('');
       setScopeModalMode(null);
       setScopeSearch('');
     }
@@ -350,10 +446,10 @@ export default function RunPayrollTab({
 
   const handleOpenScopeModal = (modeKey) => {
     setAllEmployees(false);
-    const isSameCommittedMode = activeScopeMode === modeKey;
-    setDraftScopeValues(isSameCommittedMode ? [...selectedValues] : []);
+    const existing = scopeFilters[modeKey] || [];
+    setDraftScopeValues([...existing]);
     if (modeKey === 'employee') {
-      const existingLabel = isSameCommittedMode ? selectedDisplayLabel : '';
+      const existingLabel = existing.length > 0 ? selectedEmployeeLabel : '';
       setScopeSearch(existingLabel);
       setDraftEmployeeLabel(existingLabel);
     } else {
@@ -379,62 +475,86 @@ export default function RunPayrollTab({
       );
       return;
     }
-    setActiveScopeMode(scopeModalMode);
-    setSelectedValues(draftScopeValues);
+    setScopeFilters((prev) => ({ ...prev, [scopeModalMode]: draftScopeValues }));
     if (scopeModalMode === 'employee') {
-      setSelectedDisplayLabel(draftEmployeeLabel || draftScopeValues[0]);
-    } else {
-      setSelectedDisplayLabel(draftScopeValues.join(', '));
+      setSelectedEmployeeLabel(draftEmployeeLabel || draftScopeValues[0]);
     }
     setScopeModalMode(null);
   };
 
-  const handleClearScopeSelection = () => {
-    setActiveScopeMode(null);
-    setSelectedValues([]);
-    setSelectedDisplayLabel('');
+  const handleClearScopeCategory = (modeKey) => {
+    setScopeFilters((prev) => ({ ...prev, [modeKey]: [] }));
+    if (modeKey === 'employee') setSelectedEmployeeLabel('');
   };
 
-  // Execute live payroll run via existing payrollService APIs
+  const handleClearScopeSelection = () => {
+    setScopeFilters({ client: [], location: [], designation: [], department: [], employee: [] });
+    setSelectedEmployeeLabel('');
+  };
+
+  const hasRemoteRunningLog = useMemo(() => {
+    return runs.some((r) => r.monthCode === selectedMonth && r.status === 'Running');
+  }, [runs, selectedMonth]);
+
+  // Execute live payroll run via payrollService APIs (with concurrent lock & batch merge support)
   const handleStartRunPayroll = async () => {
-    if (isRunning) return;
+    if (isRunning || hasRemoteRunningLog) {
+      onNotify?.('A payroll run is already in progress. Please wait until it completes.', 'info');
+      return;
+    }
 
     if (isSelectedPeriodClosed) {
       onNotify?.(
-        `Period ${formatMonthCodeLabel(selectedMonth)} is Closed. Reopen it in New Month Create before running payroll.`,
+        `Period ${formatMonthCodeLabel(selectedMonth)} is Closed. Open it in Options or New Month Create before running payroll.`,
         'error'
       );
       return;
     }
 
-    if (!allEmployees && selectedValues.length === 0) {
+    if (isDataLoading) {
+      onNotify?.('Syncing employee data for this month. Please wait a moment.', 'info');
+      return;
+    }
+
+    if (!allEmployees && activeFilterCount === 0) {
       onNotify?.("Please make selections or choose 'All Employees' to run payroll.", 'error');
       return;
     }
 
     if (targetRecords.length === 0) {
+      if (excludedHeldCount > 0) {
+        onNotify?.(
+          `Selected employee(s) have an active Salary Hold for ${formatMonthCodeLabel(selectedMonth)} and are excluded from payroll processing.`,
+          'error'
+        );
+        return;
+      }
       onNotify?.(`No payroll records available for selected scope in ${formatMonthCodeLabel(selectedMonth)}.`, 'error');
       return;
     }
 
     const startTime = Date.now();
-    const runId = `run-${startTime}`;
+    const runId = `run-${companyId || 'cmp'}-${startTime}`;
     const periodLabel = formatMonthCodeLabel(selectedMonth);
-    const adminName = (() => {
-      try {
-        const u = JSON.parse(localStorage.getItem('user') || '{}');
-        return u.name || u.fullName || 'Admin';
-      } catch {
-        return 'Admin';
-      }
-    })();
+    const currentUser = authService.getCurrentUser();
+    const adminName = currentUser?.name || currentUser?.fullName || 'Admin';
 
+    const activeModeLabels = SCOPE_MODES
+      .filter((m) => (scopeFilters[m.key] || []).length > 0)
+      .map((m) => m.label);
     const scopeSummary = allEmployees
       ? 'All Employees'
-      : SCOPE_MODES.find((m) => m.key === activeScopeMode)?.label || 'Selected';
+      : activeModeLabels.length > 0
+      ? activeModeLabels.join(' + ')
+      : 'Filtered Batch';
+
+    const targetEmployeeIds = targetRecords
+      .map((r) => r.employeeId || r.empId || r.id)
+      .filter(Boolean);
 
     const runningEntry = {
       id: runId,
+      runId,
       monthCode: selectedMonth,
       periodLabel,
       description: `Payroll run started for ${targetRecords.length} employee(s) (${scopeSummary}) by ${adminName} at ${formatRunTimestamp(new Date(startTime))}`,
@@ -453,28 +573,43 @@ export default function RunPayrollTab({
       }))
     };
 
-    const listWithRunning = [runningEntry, ...runs];
-    persistRuns(listWithRunning);
+    setRuns((prev) => [runningEntry, ...prev]);
     setRunsPage(1);
     setIsRunning(true);
     setRunProgress(28);
 
     try {
       setTimeout(() => setRunProgress((p) => (p < 72 ? 72 : p)), 250);
-      await payrollService.runPayroll(companyId, selectedMonth, targetRecords);
+      const runRes = await payrollService.runPayroll(companyId, selectedMonth, targetRecords, {
+        scope: allEmployees ? 'all' : 'filtered',
+        employeeIds: allEmployees ? [] : targetEmployeeIds,
+        runId,
+        scopeLabel: scopeSummary,
+      });
       setRunProgress(90);
-      await payrollService.generateSalarySlips(companyId, selectedMonth).catch(() => null);
 
-      const elapsed = Math.max(1, Math.round((Date.now() - startTime) / 1000));
-      const completedEntry = {
+      // Generate salary slips strictly for the processed scope
+      await payrollService
+        .generateSalarySlips(
+          companyId,
+          selectedMonth,
+          allEmployees
+            ? {}
+            : { generationType: 'selective', employeeIds: targetEmployeeIds }
+        )
+        .catch(() => null);
+
+      const savedLog = runRes?.runLog || {
         ...runningEntry,
         status: 'Completed',
-        tookSecs: elapsed
+        tookSecs: Math.max(1, Math.round((Date.now() - startTime) / 1000))
       };
-      persistRuns(listWithRunning.map((r) => (r.id === runId ? completedEntry : r)));
+      const processedCount = savedLog?.employeeCount ?? targetRecords.length;
+      const skippedOnHold = runRes?.excludedOnHoldCount ?? excludedHeldCount;
+      setRuns((prev) => prev.map((r) => (r.id === runId || r.runId === runId ? savedLog : r)));
       setRunProgress(100);
       onNotify?.(
-        `Payroll processed for ${targetRecords.length} employee(s) in ${periodLabel}.`,
+        `Payroll processed for ${processedCount} employee(s) (${scopeSummary}) in ${periodLabel}.${skippedOnHold > 0 ? ` (${skippedOnHold} on salary hold excluded)` : ''}`,
         'success'
       );
       await onRefreshData?.();
@@ -486,7 +621,7 @@ export default function RunPayrollTab({
         tookSecs: elapsed,
         errorMessage: err?.message || 'Execution failed'
       };
-      persistRuns(listWithRunning.map((r) => (r.id === runId ? failedEntry : r)));
+      setRuns((prev) => prev.map((r) => (r.id === runId || r.runId === runId ? failedEntry : r)));
       setRunProgress(0);
       onNotify?.(err?.message || 'Failed to run payroll.', 'error');
     } finally {
@@ -500,14 +635,7 @@ export default function RunPayrollTab({
     setIsRefreshingRuns(true);
     const minSpin = new Promise((resolve) => setTimeout(resolve, 450));
     try {
-      try {
-        const raw = localStorage.getItem(runsStorageKey);
-        const parsed = raw ? JSON.parse(raw) : [];
-        if (Array.isArray(parsed)) setRuns(parsed);
-      } catch {
-        // Ignore parse error
-      }
-      await Promise.all([onRefreshData?.(), minSpin]);
+      await Promise.all([fetchExecutionLogs(), onRefreshData?.(), minSpin]);
       onNotify?.('✓ Recent payroll runs refreshed.', 'info');
     } finally {
       setIsRefreshingRuns(false);
@@ -586,17 +714,21 @@ export default function RunPayrollTab({
   }, [runs, runsPage]);
 
   const helperStatusMessage = useMemo(() => {
-    if (isRunning) {
+    if (isDataLoading) {
+      return `Loading payroll data for ${formatMonthCodeLabel(selectedMonth)}...`;
+    }
+    if (isRunning || hasRemoteRunningLog) {
       return `Running payroll calculation for ${targetRecords.length} employee(s) in ${formatMonthCodeLabel(selectedMonth)}...`;
     }
     if (isSelectedPeriodClosed) {
-      return `${formatMonthCodeLabel(selectedMonth)} is currently Closed. Reopen it in New Month Create to process payroll.`;
+      return `${formatMonthCodeLabel(selectedMonth)} is currently Closed. Click Options → Open to unlock and run payroll.`;
     }
-    if (allEmployees || selectedValues.length > 0) {
-      return `Ready to process ${targetRecords.length} employee(s) for ${formatMonthCodeLabel(selectedMonth)}.`;
+    if (allEmployees || activeFilterCount > 0) {
+      const holdNote = excludedHeldCount > 0 ? ` (${excludedHeldCount} excluded on salary hold)` : '';
+      return `Ready to process ${targetRecords.length} employee(s) for ${formatMonthCodeLabel(selectedMonth)}${holdNote}.`;
     }
-    return "Click 'Start' to begin payroll processing";
-  }, [isRunning, isSelectedPeriodClosed, allEmployees, selectedValues.length, targetRecords.length, selectedMonth]);
+    return "Select 'All Employees' or one or more filters, then click 'Start' to begin payroll processing";
+  }, [isDataLoading, isRunning, hasRemoteRunningLog, isSelectedPeriodClosed, allEmployees, activeFilterCount, targetRecords.length, excludedHeldCount, selectedMonth]);
 
   return (
     <div className={styles.wrapper}>
@@ -607,26 +739,56 @@ export default function RunPayrollTab({
           <Settings size={108} className={styles.gearWatermark} aria-hidden="true" />
 
           <div className={styles.execTopRow}>
-            <div className={styles.periodStepper}>
-              <button
-                type="button"
-                className={styles.stepperNavBtn}
-                onClick={() => onMonthChange?.(shiftMonthCode(selectedMonth, -1))}
-                aria-label="Previous Period"
-              >
-                <ArrowLeftCircle size={17} />
-              </button>
-              <div className={styles.stepperValueBox}>
-                {formatMonthCodeLabel(selectedMonth)}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <div className={styles.periodStepper}>
+                <button
+                  type="button"
+                  className={styles.stepperNavBtn}
+                  onClick={() => onMonthChange?.(shiftMonthCode(selectedMonth, -1))}
+                  aria-label="Previous Period"
+                >
+                  <ArrowLeftCircle size={17} />
+                </button>
+                <div className={styles.stepperValueBox}>
+                  {formatMonthCodeLabel(selectedMonth)}
+                </div>
+                <button
+                  type="button"
+                  className={styles.stepperNavBtn}
+                  onClick={() => onMonthChange?.(shiftMonthCode(selectedMonth, 1))}
+                  aria-label="Next Period"
+                >
+                  <ArrowRightCircle size={17} />
+                </button>
               </div>
-              <button
-                type="button"
-                className={styles.stepperNavBtn}
-                onClick={() => onMonthChange?.(shiftMonthCode(selectedMonth, 1))}
-                aria-label="Next Period"
-              >
-                <ArrowRightCircle size={17} />
-              </button>
+              {selectedPeriodMeta && (
+                <span
+                  style={{
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    padding: '3px 8px',
+                    borderRadius: '999px',
+                    background: isSelectedPeriodClosed ? '#fee2e2' : '#dcfce7',
+                    color: isSelectedPeriodClosed ? '#b91c1c' : '#166534'
+                  }}
+                >
+                  {isSelectedPeriodClosed ? 'Closed' : 'Open'}
+                </span>
+              )}
+              {isReportingEnabled && (
+                <span
+                  style={{
+                    fontSize: '11px',
+                    fontWeight: 600,
+                    padding: '3px 8px',
+                    borderRadius: '999px',
+                    background: '#e0f2fe',
+                    color: '#0369a1'
+                  }}
+                >
+                  Reporting ON
+                </span>
+              )}
             </div>
 
             <div className={styles.optionsWrap} ref={optionsRef}>
@@ -658,7 +820,7 @@ export default function RunPayrollTab({
                     >
                       <path d="M5 3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17h2v2H3v-2h2V3Zm10 8.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z" />
                     </svg>
-                    <span>{isSelectedPeriodClosed ? 'Reopen' : 'Close'}</span>
+                    <span>{isSelectedPeriodClosed ? 'Open' : 'Close'}</span>
                   </button>
                   <button
                     type="button"
@@ -705,34 +867,55 @@ export default function RunPayrollTab({
                 key={mode.key}
                 type="button"
                 className={`${styles.scopePillBtn} ${
-                  !allEmployees && activeScopeMode === mode.key && selectedValues.length > 0
+                  !allEmployees && (scopeFilters[mode.key] || []).length > 0
                     ? styles.scopePillActive
                     : ''
                 }`}
                 onClick={() => handleOpenScopeModal(mode.key)}
               >
                 {mode.label}
+                {!allEmployees && (scopeFilters[mode.key] || []).length > 0
+                  ? ` (${scopeFilters[mode.key].length})`
+                  : ''}
               </button>
             ))}
           </div>
 
-          {!allEmployees && activeScopeMode && selectedValues.length > 0 && (
-            <div className={styles.selectedScopeSummary}>
-              <span className={styles.selectedScopeBadge}>
-                <strong>
-                  {SCOPE_MODES.find((m) => m.key === activeScopeMode)?.label}:
-                </strong>{' '}
-                {selectedDisplayLabel || `${selectedValues.length} selected`}
-              </span>
-              <button
-                type="button"
-                className={styles.selectedScopeClearBtn}
-                onClick={handleClearScopeSelection}
-                aria-label="Clear selection"
-                title="Clear selection"
-              >
-                <X size={13} />
-              </button>
+          {!allEmployees && activeFilterCount > 0 && (
+            <div className={styles.selectedScopeSummary} style={{ flexWrap: 'wrap', gap: '6px' }}>
+              {SCOPE_MODES.map((mode) => {
+                const vals = scopeFilters[mode.key] || [];
+                if (vals.length === 0) return null;
+                const display = mode.key === 'employee'
+                  ? (selectedEmployeeLabel || vals[0])
+                  : vals.join(', ');
+                return (
+                  <span key={mode.key} className={styles.selectedScopeBadge} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                    <strong>{mode.label}:</strong> {display}
+                    <button
+                      type="button"
+                      className={styles.selectedScopeClearBtn}
+                      onClick={() => handleClearScopeCategory(mode.key)}
+                      aria-label={`Remove ${mode.label} filter`}
+                      title={`Remove ${mode.label} filter`}
+                    >
+                      <X size={12} />
+                    </button>
+                  </span>
+                );
+              })}
+              {activeFilterCount > 1 && (
+                <button
+                  type="button"
+                  className={styles.selectedScopeClearBtn}
+                  onClick={handleClearScopeSelection}
+                  aria-label="Clear all filters"
+                  title="Clear all filters"
+                  style={{ fontSize: '11px', padding: '2px 6px' }}
+                >
+                  Clear All
+                </button>
+              )}
             </div>
           )}
 
@@ -741,10 +924,10 @@ export default function RunPayrollTab({
               type="button"
               className={styles.startBtn}
               onClick={handleStartRunPayroll}
-              disabled={isRunning}
+              disabled={isRunning || hasRemoteRunningLog || isDataLoading}
             >
-              {isRunning ? <Loader2 size={14} className={styles.spinning} /> : <CheckCircle2 size={14} />}
-              <span>{isRunning ? 'Processing...' : 'Start'}</span>
+              {isRunning || hasRemoteRunningLog || isDataLoading ? <Loader2 size={14} className={styles.spinning} /> : <CheckCircle2 size={14} />}
+              <span>{isRunning || hasRemoteRunningLog ? 'Processing...' : isDataLoading ? 'Loading...' : 'Start'}</span>
             </button>
 
             <div className={styles.progressTrack}>

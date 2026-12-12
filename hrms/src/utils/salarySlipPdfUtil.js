@@ -313,12 +313,23 @@ export async function generateSalarySlipPdf({
 
   // Top Right Payslip Month Tag
   const rightTagX = pageWidth - marginX - 6;
+  const isProvisionalSlip = slip.isProvisional !== undefined ? Boolean(slip.isProvisional) : (slip.periodStatus !== 'Closed');
   doc.setFillColor(15, 23, 42);
   doc.roundedRect(rightTagX - 70, headerY, 70, 18, 3, 3, 'F');
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
   doc.text('PAYSLIP', rightTagX - 35, headerY + 12, { align: 'center' });
+
+  if (isProvisionalSlip) {
+    doc.setFillColor(254, 243, 199);
+    doc.setDrawColor(245, 158, 11);
+    doc.roundedRect(rightTagX - 152, headerY, 76, 18, 3, 3, 'FD');
+    doc.setTextColor(180, 83, 9);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.text('PROVISIONAL', rightTagX - 114, headerY + 12, { align: 'center' });
+  }
 
   doc.setTextColor(15, 23, 42);
   doc.setFontSize(11);

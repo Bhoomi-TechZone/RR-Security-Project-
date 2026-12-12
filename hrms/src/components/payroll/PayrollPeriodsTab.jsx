@@ -8,9 +8,10 @@ import {
   Unlock,
   RotateCcw,
   Trash2,
-  X
+  X,
+  Loader2
 } from 'lucide-react';
-import attendanceService from '../../services/attendanceService';
+import payrollService from '../../services/payrollService';
 import styles from './PayrollPeriodsTab.module.css';
 
 const SHORT_MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
@@ -46,44 +47,44 @@ const DIFF_MONTH_INFO =
 
 const RESET_PAYROLL_ITEMS = [
   {
-    key: 'dailyPunches',
-    label: 'Daily Punches',
-    info: 'Clears imported biometric punch logs and check-in/out entries synced for this period.'
+    key: 'duplicateTimePunches',
+    label: 'Duplicate Time Punches',
+    info: 'Automatically deletes duplicate time punches within a ±2 minute time difference.'
   },
   {
     key: 'dailyAttendance',
     label: 'Daily Attendance',
-    info: 'Clears synced working days, present/absent counts, and manual attendance overrides.'
+    info: 'Deletes Present/Absent/Leave data for the entire month while keeping time punches.'
   },
   {
-    key: 'overtime',
-    label: 'Overtime',
-    info: 'Resets calculated overtime hours and extra-shift payout adjustments for this month.'
+    key: 'dailyTimeData',
+    label: 'Daily Time Data',
+    info: 'Deletes time punches for the entire month (biometric, Gatekeeper, Remote, or Missed punches).'
   },
   {
-    key: 'arrears',
-    label: 'Arrears',
-    info: 'Clears rate-revision arrear amounts included in this payroll cycle.'
+    key: 'variableSalaryCapture',
+    label: 'Variable Salary Capture (Units & Amount)',
+    info: 'All variable salary data captured for the current month will be deleted.'
   },
   {
-    key: 'bonus',
-    label: 'Bonus Management',
-    info: 'Resets statutory or performance bonus payouts prepared for this month.'
+    key: 'variableDeductionCapture',
+    label: 'Variable Deduction Capture',
+    info: 'All variable deduction data captured for the current month will be deleted.'
   },
   {
-    key: 'loans',
-    label: 'Loans & EMI Deductions',
-    info: 'Clears scheduled loan EMI deductions queued for this payroll run.'
+    key: 'extraDays',
+    label: 'Extra Days',
+    info: 'All extra days captured for this month will be deleted.'
   },
   {
-    key: 'reimbursements',
-    label: 'Reimbursements',
-    info: 'Resets approved expense reimbursement claims linked to this period.'
+    key: 'extraHours',
+    label: 'Extra Hours',
+    info: 'All extra hours and overtime captured for this month will be deleted.'
   },
   {
-    key: 'incomeTax',
-    label: 'Income Tax (TDS)',
-    info: 'Clears monthly TDS tax deduction overrides calculated from IT declarations.'
+    key: 'statutoryBonus',
+    label: 'Statutory Bonus',
+    info: 'Resets statutory bonus calculations prepared for this month.'
   },
   {
     key: 'payrollCalculations',
@@ -174,12 +175,13 @@ const createPeriodObject = (year, month1Based, overrides = {}) => {
 export default function PayrollPeriodsTab({
   companyId,
   selectedMonth,
+  periods: parentPeriods,
+  isPeriodsLoading: parentLoading,
+  onPeriodsChange,
   addPeriodTrigger = 0,
   onResetMonthPayroll,
   onNotify
 }) {
-  const storageKey = `novaspark_payroll_periods_${companyId || 'default'}`;
-
   const [selectedYear, setSelectedYear] = useState(() => {
     if (selectedMonth && /^\d{4}-\d{2}$/.test(selectedMonth)) {
       return parseInt(selectedMonth.split('-')[0], 10);
@@ -187,7 +189,26 @@ export default function PayrollPeriodsTab({
     return new Date().getFullYear();
   });
 
-  const [periods, setPeriods] = useState([]);
+  const [localPeriods, setLocalPeriods] = useState([]);
+  const [localLoading, setLocalLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+
+  const periods = parentPeriods !== undefined ? parentPeriods : localPeriods;
+  const isLoading = parentPeriods !== undefined ? Boolean(parentLoading) : localLoading;
+
+  const updatePeriodsState = useCallback(
+    (updaterOrList) => {
+      if (parentPeriods !== undefined && onPeriodsChange) {
+        onPeriodsChange(updaterOrList);
+      } else {
+        setLocalPeriods((prev) =>
+          typeof updaterOrList === 'function' ? updaterOrList(prev) : updaterOrList
+        );
+      }
+    },
+    [parentPeriods, onPeriodsChange]
+  );
+
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [editingPeriod, setEditingPeriod] = useState(null);
   const [statusToggleTarget, setStatusToggleTarget] = useState(null);
@@ -217,70 +238,31 @@ export default function PayrollPeriodsTab({
   const [editCustomDays, setEditCustomDays] = useState('0');
   const [editDiffCalendarMonth, setEditDiffCalendarMonth] = useState(false);
 
-  const persistPeriods = useCallback(
-    (nextList) => {
-      setPeriods(nextList);
-      try {
-        localStorage.setItem(storageKey, JSON.stringify(nextList));
-      } catch {
-        // Ignore storage quota errors
-      }
-    },
-    [storageKey]
-  );
-
-  // Load saved periods and discover any attendance months from backend (without modifying backend)
+  // Load live company-isolated payroll periods from MongoDB when not managed by parent
   useEffect(() => {
+    if (parentPeriods !== undefined) return;
     let cancelled = false;
 
     const loadPeriods = async () => {
-      let saved = [];
-      try {
-        const raw = localStorage.getItem(storageKey);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) saved = parsed;
-        }
-      } catch {
-        saved = [];
-      }
-
-      if (saved.length > 0) {
-        if (!cancelled) setPeriods(saved);
+      if (!companyId) {
+        setLocalPeriods([]);
+        setLocalLoading(false);
         return;
       }
-
-      // Initialize from existing attendance months + current selectedMonth
-      const discovered = new Map();
-      if (selectedMonth && /^\d{4}-\d{2}$/.test(selectedMonth)) {
-        const [y, m] = selectedMonth.split('-').map(Number);
-        discovered.set(selectedMonth, createPeriodObject(y, m));
-      } else {
-        const now = new Date();
-        const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-        discovered.set(ym, createPeriodObject(now.getFullYear(), now.getMonth() + 1));
-      }
-
+      setLocalPeriods([]);
+      setLocalLoading(true);
       try {
-        if (companyId) {
-          const attMonths = await attendanceService.getAttendanceMonths(companyId);
-          (attMonths || []).forEach((item) => {
-            if (item?.month && /^\d{4}-\d{2}$/.test(item.month) && !discovered.has(item.month)) {
-              const [y, m] = item.month.split('-').map(Number);
-              discovered.set(item.month, createPeriodObject(y, m));
-            }
-          });
+        const list = await payrollService.getPayrollPeriods(companyId);
+        if (!cancelled) {
+          setLocalPeriods(Array.isArray(list) ? list : []);
         }
-      } catch {
-        // Fallback silently to initial discovered period(s)
-      }
-
-      const initialList = Array.from(discovered.values()).sort((a, b) =>
-        b.monthCode.localeCompare(a.monthCode)
-      );
-
-      if (!cancelled) {
-        persistPeriods(initialList);
+      } catch (err) {
+        if (!cancelled) {
+          setLocalPeriods([]);
+          onNotify?.(err?.message || 'Failed to load payroll periods.', 'error');
+        }
+      } finally {
+        if (!cancelled) setLocalLoading(false);
       }
     };
 
@@ -288,7 +270,7 @@ export default function PayrollPeriodsTab({
     return () => {
       cancelled = true;
     };
-  }, [companyId, storageKey, selectedMonth, persistPeriods]);
+  }, [companyId, parentPeriods, onNotify]);
 
   const yearPeriods = useMemo(() => {
     return periods
@@ -328,8 +310,9 @@ export default function PayrollPeriodsTab({
     }
   }, [addPeriodTrigger, handleOpenAddModal]);
 
-  const handleSaveNewPeriod = (e) => {
+  const handleSaveNewPeriod = async (e) => {
     e.preventDefault();
+    if (isSaving) return;
     if (!newStartDate || !newEndDate || newEndDate < newStartDate) {
       onNotify?.('End date must be on or after start date.', 'error');
       return;
@@ -353,24 +336,33 @@ export default function PayrollPeriodsTab({
     }
 
     const finalDays = newCustomDaysEnabled ? Number(newCustomDays) : spanDays;
-    const created = createPeriodObject(y, m, {
-      label: newName.trim() || `${SHORT_MONTHS[m - 1]}-${y}`,
-      startDate: newStartDate,
-      endDate: newEndDate,
-      days: finalDays,
-      customDays: newCustomDaysEnabled,
-      differentCalendarMonth: newDiffCalendarMonth,
-      reporting: false,
-      status: 'Open'
-    });
+    setIsSaving(true);
+    try {
+      const created = await payrollService.createPayrollPeriod(companyId, {
+        monthCode,
+        year: y,
+        month: m,
+        label: newName.trim() || `${SHORT_MONTHS[m - 1]}-${y}`,
+        startDate: newStartDate,
+        endDate: newEndDate,
+        days: finalDays,
+        customDays: newCustomDaysEnabled,
+        differentCalendarMonth: newDiffCalendarMonth,
+      });
 
-    const updated = [created, ...periods].sort((a, b) =>
-      b.monthCode.localeCompare(a.monthCode)
-    );
-    persistPeriods(updated);
-    setSelectedYear(y);
-    setIsAddOpen(false);
-    onNotify?.(`Period ${created.label} created successfully.`, 'success');
+      updatePeriodsState((prev) =>
+        [created, ...prev.filter((p) => p.monthCode !== created.monthCode)].sort((a, b) =>
+          b.monthCode.localeCompare(a.monthCode)
+        )
+      );
+      setSelectedYear(y);
+      setIsAddOpen(false);
+      onNotify?.(`Period ${created.label} created successfully.`, 'success');
+    } catch (err) {
+      onNotify?.(err?.message || 'Failed to create payroll period.', 'error');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleOpenEditModal = (period) => {
@@ -387,9 +379,9 @@ export default function PayrollPeriodsTab({
     setEditDiffCalendarMonth(Boolean(period.differentCalendarMonth));
   };
 
-  const handleSaveEditPeriod = (e) => {
+  const handleSaveEditPeriod = async (e) => {
     e.preventDefault();
-    if (!editingPeriod) return;
+    if (!editingPeriod || isSaving) return;
     if (!editStartDate || !editEndDate || editEndDate < editStartDate) {
       onNotify?.('End date must be on or after start date.', 'error');
       return;
@@ -416,56 +408,89 @@ export default function PayrollPeriodsTab({
     }
     const finalDays = editCustomDaysEnabled ? Number(editCustomDays) : spanDays;
 
-    const updated = periods
-      .map((p) =>
-        p.id === editingPeriod.id
-          ? {
-              ...p,
-              monthCode: nextMonthCode,
-              year: nextY,
-              month: nextM,
-              label: editName.trim() || `${SHORT_MONTHS[nextM - 1]}-${nextY}`,
-              startDate: editStartDate,
-              endDate: editEndDate,
-              days: finalDays,
-              customDays: editCustomDaysEnabled,
-              differentCalendarMonth: editDiffCalendarMonth,
-              isEdited: true
-            }
-          : p
-      )
-      .sort((a, b) => b.monthCode.localeCompare(a.monthCode));
+    setIsSaving(true);
+    try {
+      const updatedPeriod = await payrollService.updatePayrollPeriod(
+        companyId,
+        editingPeriod._id || editingPeriod.id || editingPeriod.monthCode,
+        {
+          year: nextY,
+          month: nextM,
+          label: editName.trim() || `${SHORT_MONTHS[nextM - 1]}-${nextY}`,
+          startDate: editStartDate,
+          endDate: editEndDate,
+          days: finalDays,
+          customDays: editCustomDaysEnabled,
+          differentCalendarMonth: editDiffCalendarMonth,
+        }
+      );
 
-    persistPeriods(updated);
-    setSelectedYear(nextY);
-    onNotify?.(`Period ${editName.trim() || editingPeriod.label} updated successfully.`, 'success');
-    setEditingPeriod(null);
+      updatePeriodsState((prev) =>
+        prev
+          .map((p) => (p.id === editingPeriod.id || p.monthCode === editingPeriod.monthCode ? updatedPeriod : p))
+          .sort((a, b) => b.monthCode.localeCompare(a.monthCode))
+      );
+      setSelectedYear(nextY);
+      onNotify?.(`Period ${updatedPeriod.label} updated successfully.`, 'success');
+      setEditingPeriod(null);
+    } catch (err) {
+      onNotify?.(err?.message || 'Failed to update payroll period.', 'error');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  const handleToggleReporting = (period) => {
+  const handleToggleReporting = async (period) => {
     const nextVal = !period.reporting;
-    const updated = periods.map((p) =>
-      p.id === period.id ? { ...p, reporting: nextVal } : p
+    // Optimistic update
+    updatePeriodsState((prev) =>
+      prev.map((p) => (p.id === period.id ? { ...p, reporting: nextVal } : p))
     );
-    persistPeriods(updated);
-    onNotify?.(
-      `Reporting ${nextVal ? 'enabled' : 'disabled'} for ${period.label}.`,
-      nextVal ? 'success' : 'info'
-    );
+    try {
+      const updatedPeriod = await payrollService.togglePayrollPeriodReporting(
+        companyId,
+        period._id || period.id || period.monthCode,
+        nextVal
+      );
+      updatePeriodsState((prev) =>
+        prev.map((p) => (p.id === period.id ? updatedPeriod : p))
+      );
+      onNotify?.(
+        `Reporting ${nextVal ? 'enabled' : 'disabled'} for ${period.label}.`,
+        nextVal ? 'success' : 'info'
+      );
+    } catch (err) {
+      // Revert on failure
+      updatePeriodsState((prev) =>
+        prev.map((p) => (p.id === period.id ? { ...p, reporting: period.reporting } : p))
+      );
+      onNotify?.(err?.message || 'Failed to update reporting state.', 'error');
+    }
   };
 
-  const handleConfirmStatusToggle = () => {
-    if (!statusToggleTarget) return;
+  const handleConfirmStatusToggle = async () => {
+    if (!statusToggleTarget || isSaving) return;
     const nextStatus = statusToggleTarget.status === 'Closed' ? 'Open' : 'Closed';
-    const updated = periods.map((p) =>
-      p.id === statusToggleTarget.id ? { ...p, status: nextStatus } : p
-    );
-    persistPeriods(updated);
-    onNotify?.(
-      `Period ${statusToggleTarget.label} is now ${nextStatus}.`,
-      nextStatus === 'Open' ? 'success' : 'info'
-    );
-    setStatusToggleTarget(null);
+    setIsSaving(true);
+    try {
+      const updatedPeriod = await payrollService.togglePayrollPeriodStatus(
+        companyId,
+        statusToggleTarget._id || statusToggleTarget.id || statusToggleTarget.monthCode,
+        nextStatus
+      );
+      updatePeriodsState((prev) =>
+        prev.map((p) => (p.id === statusToggleTarget.id ? updatedPeriod : p))
+      );
+      onNotify?.(
+        `Period ${statusToggleTarget.label} is now ${nextStatus}.`,
+        nextStatus === 'Open' ? 'success' : 'info'
+      );
+      setStatusToggleTarget(null);
+    } catch (err) {
+      onNotify?.(err?.message || 'Failed to update period status.', 'error');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleOpenResetModal = (period) => {
@@ -480,46 +505,43 @@ export default function PayrollPeriodsTab({
   };
 
   const handleConfirmReset = async () => {
-    if (!resetTarget) return;
+    if (!resetTarget || isSaving) return;
     if (selectedResetItems.length === 0) {
       onNotify?.('Please select at least one item to reset.', 'error');
       return;
     }
 
-    if (selectedResetItems.includes('payrollCalculations')) {
-      const lastDay = getDaysInMonth(resetTarget.year, resetTarget.month);
-      const resetStart = toIsoDate(resetTarget.year, resetTarget.month, 1);
-      const resetEnd = toIsoDate(resetTarget.year, resetTarget.month, lastDay);
-
-      const updated = periods.map((p) =>
-        p.id === resetTarget.id
-          ? {
-              ...p,
-              startDate: resetStart,
-              endDate: resetEnd,
-              days: lastDay,
-              customDays: false,
-              isEdited: false,
-              status: 'Open',
-              reporting: false
-            }
-          : p
+    setIsSaving(true);
+    try {
+      const res = await payrollService.resetPayrollPeriod(
+        companyId,
+        resetTarget._id || resetTarget.id || resetTarget.monthCode,
+        selectedResetItems
       );
-      persistPeriods(updated);
-    }
 
-    if (onResetMonthPayroll) {
-      await onResetMonthPayroll(resetTarget.monthCode);
+      if (res?.period) {
+        updatePeriodsState((prev) =>
+          prev.map((p) => (p.id === resetTarget.id ? res.period : p))
+        );
+      }
+
+      if (onResetMonthPayroll) {
+        await onResetMonthPayroll(resetTarget.monthCode);
+      }
+      const chosenLabels = RESET_PAYROLL_ITEMS.filter((item) =>
+        selectedResetItems.includes(item.key)
+      ).map((item) => item.label);
+      onNotify?.(
+        `Reset completed for ${resetTarget.label}: ${chosenLabels.join(', ')}.`,
+        'info'
+      );
+      setSelectedResetItems([]);
+      setResetTarget(null);
+    } catch (err) {
+      onNotify?.(err?.message || 'Failed to reset payroll period.', 'error');
+    } finally {
+      setIsSaving(false);
     }
-    const chosenLabels = RESET_PAYROLL_ITEMS.filter((item) =>
-      selectedResetItems.includes(item.key)
-    ).map((item) => item.label);
-    onNotify?.(
-      `Reset completed for ${resetTarget.label}: ${chosenLabels.join(', ')}.`,
-      'info'
-    );
-    setSelectedResetItems([]);
-    setResetTarget(null);
   };
 
   const handleOpenDeleteModal = (period) => {
@@ -527,18 +549,31 @@ export default function PayrollPeriodsTab({
     setDeleteTarget(period);
   };
 
-  const handleConfirmDelete = (e) => {
+  const handleConfirmDelete = async (e) => {
     e?.preventDefault();
-    if (!deleteTarget) return;
+    if (!deleteTarget || isSaving) return;
     if (deleteConfirmText.trim().toLowerCase() !== 'delete') {
       onNotify?.("Please enter 'delete' to confirm.", 'error');
       return;
     }
-    const updated = periods.filter((p) => p.id !== deleteTarget.id);
-    persistPeriods(updated);
-    onNotify?.(`Period ${deleteTarget.label} deleted.`, 'info');
-    setDeleteConfirmText('');
-    setDeleteTarget(null);
+    setIsSaving(true);
+    try {
+      await payrollService.deletePayrollPeriod(
+        companyId,
+        deleteTarget._id || deleteTarget.id || deleteTarget.monthCode
+      );
+      updatePeriodsState((prev) => prev.filter((p) => p.id !== deleteTarget.id));
+      if (onResetMonthPayroll) {
+        await onResetMonthPayroll(deleteTarget.monthCode);
+      }
+      onNotify?.(`Period ${deleteTarget.label} deleted.`, 'info');
+      setDeleteConfirmText('');
+      setDeleteTarget(null);
+    } catch (err) {
+      onNotify?.(err?.message || 'Failed to delete payroll period.', 'error');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -589,7 +624,16 @@ export default function PayrollPeriodsTab({
               </tr>
             </thead>
             <tbody>
-              {yearPeriods.length === 0 ? (
+              {isLoading ? (
+                <tr>
+                  <td colSpan={3} className={styles.emptyRow}>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', color: '#64748b' }}>
+                      <Loader2 size={18} style={{ animation: 'spin 1s linear infinite' }} />
+                      <span>Loading company payroll periods...</span>
+                    </div>
+                  </td>
+                </tr>
+              ) : yearPeriods.length === 0 ? (
                 <tr>
                   <td colSpan={3} className={styles.emptyRow}>
                     No payroll periods created for {selectedYear}. Click <strong>Add Period</strong> to create a new month.
@@ -669,7 +713,7 @@ export default function PayrollPeriodsTab({
                             onClick={() => setStatusToggleTarget(period)}
                           >
                             {isClosed ? <Unlock size={11} /> : <FileLock2 size={11} />}
-                            <span>{isClosed ? 'Reopen' : 'Close'}</span>
+                            <span>{isClosed ? 'Open' : 'Close'}</span>
                           </button>
 
                           <button
@@ -1123,8 +1167,9 @@ export default function PayrollPeriodsTab({
                 type="button"
                 className={styles.saveSolidBtn}
                 onClick={handleConfirmReset}
+                disabled={isSaving}
               >
-                Reset Selected
+                {isSaving ? 'Resetting...' : 'Reset Selected Items'}
               </button>
             </div>
           </div>

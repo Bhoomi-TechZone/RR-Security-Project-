@@ -49,9 +49,9 @@ class PayrollService {
   }
 
   /**
-   * Run / calculate and persist payroll in MongoDB
+   * Run / calculate and persist payroll in MongoDB (supports all or filtered batch processing)
    */
-  async runPayroll(companyId, month, records = []) {
+  async runPayroll(companyId, month, records = [], options = {}) {
     const res = await fetch(`${API_BASE_URL}/payroll/run`, {
       method: 'POST',
       headers: this.getHeaders(companyId),
@@ -59,6 +59,7 @@ class PayrollService {
         companyId,
         month,
         records,
+        ...options,
       }),
     });
 
@@ -235,6 +236,252 @@ class PayrollService {
     if (!res.ok) {
       throw new Error(data.message || 'Failed to delete arrear record');
     }
+    return data;
+  }
+
+  /**
+   * Get Payroll Periods ("New Month Create") from MongoDB scoped by companyId
+   */
+  async getPayrollPeriods(companyId, year) {
+    const query = new URLSearchParams();
+    if (companyId) query.append('companyId', companyId);
+    if (year) query.append('year', year);
+
+    const res = await fetch(`${API_BASE_URL}/payroll/periods?${query.toString()}`, {
+      method: 'GET',
+      headers: this.getHeaders(companyId),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.message || 'Failed to fetch payroll periods');
+    }
+    return data.periods || [];
+  }
+
+  async createPayrollPeriod(companyId, periodData) {
+    const res = await fetch(`${API_BASE_URL}/payroll/periods`, {
+      method: 'POST',
+      headers: this.getHeaders(companyId),
+      body: JSON.stringify({ companyId, ...periodData }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.message || 'Failed to create payroll period');
+    }
+    return data.period;
+  }
+
+  async updatePayrollPeriod(companyId, id, periodData) {
+    const res = await fetch(`${API_BASE_URL}/payroll/periods/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      headers: this.getHeaders(companyId),
+      body: JSON.stringify({ companyId, ...periodData }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.message || 'Failed to update payroll period');
+    }
+    return data.period;
+  }
+
+  async togglePayrollPeriodStatus(companyId, idOrMonthCode, status) {
+    const res = await fetch(`${API_BASE_URL}/payroll/periods/${encodeURIComponent(idOrMonthCode)}/status`, {
+      method: 'PATCH',
+      headers: this.getHeaders(companyId),
+      body: JSON.stringify({ companyId, ...(status ? { status } : {}) }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.message || 'Failed to update period status');
+    }
+    return data.period;
+  }
+
+  async togglePayrollPeriodReporting(companyId, idOrMonthCode, reporting) {
+    const res = await fetch(`${API_BASE_URL}/payroll/periods/${encodeURIComponent(idOrMonthCode)}/reporting`, {
+      method: 'PATCH',
+      headers: this.getHeaders(companyId),
+      body: JSON.stringify({ companyId, ...(reporting !== undefined ? { reporting } : {}) }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.message || 'Failed to update reporting visibility');
+    }
+    return data.period;
+  }
+
+  async resetPayrollPeriod(companyId, idOrMonthCode, items = []) {
+    const res = await fetch(`${API_BASE_URL}/payroll/periods/${encodeURIComponent(idOrMonthCode)}/reset`, {
+      method: 'POST',
+      headers: this.getHeaders(companyId),
+      body: JSON.stringify({ companyId, items }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.message || 'Failed to reset payroll period');
+    }
+    return data;
+  }
+
+  async deletePayrollPeriod(companyId, idOrMonthCode) {
+    const res = await fetch(`${API_BASE_URL}/payroll/periods/${encodeURIComponent(idOrMonthCode)}?companyId=${companyId || ''}`, {
+      method: 'DELETE',
+      headers: this.getHeaders(companyId),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.message || 'Failed to delete payroll period');
+    }
+    return data;
+  }
+
+  /**
+   * Payroll Execution Logs ("Recent Payroll Runs")
+   */
+  async getPayrollExecutionLogs(companyId) {
+    const res = await fetch(`${API_BASE_URL}/payroll/runs?companyId=${companyId || ''}`, {
+      method: 'GET',
+      headers: this.getHeaders(companyId),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.message || 'Failed to fetch payroll execution logs');
+    }
+    return data.runs || [];
+  }
+
+  async createPayrollExecutionLog(companyId, logData) {
+    const res = await fetch(`${API_BASE_URL}/payroll/runs`, {
+      method: 'POST',
+      headers: this.getHeaders(companyId),
+      body: JSON.stringify({ companyId, ...logData }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.message || 'Failed to save payroll execution log');
+    }
+    return data.run;
+  }
+
+  /**
+   * Salary Holds ("Hold Salary")
+   */
+  async getSalaryHolds(companyId) {
+    const res = await fetch(`${API_BASE_URL}/payroll/holds?companyId=${companyId || ''}`, {
+      method: 'GET',
+      headers: this.getHeaders(companyId),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.message || 'Failed to fetch salary holds');
+    }
+    return data.holds || [];
+  }
+
+  async createSalaryHold(companyId, holdData) {
+    const res = await fetch(`${API_BASE_URL}/payroll/holds`, {
+      method: 'POST',
+      headers: this.getHeaders(companyId),
+      body: JSON.stringify({ companyId, ...holdData }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.message || 'Failed to save salary hold');
+    }
+    return data.hold;
+  }
+
+  async updateSalaryHold(companyId, id, holdData) {
+    const res = await fetch(`${API_BASE_URL}/payroll/holds/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      headers: this.getHeaders(companyId),
+      body: JSON.stringify({ companyId, ...holdData }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.message || 'Failed to update salary hold');
+    }
+    return data.hold;
+  }
+
+  async deleteSalaryHold(companyId, id) {
+    const res = await fetch(`${API_BASE_URL}/payroll/holds/${encodeURIComponent(id)}?companyId=${companyId || ''}`, {
+      method: 'DELETE',
+      headers: this.getHeaders(companyId),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.message || 'Failed to remove salary hold');
+    }
+    return data;
+  }
+
+  /**
+   * Bonus & Gratuity Batches
+   */
+  async getBonusBatches(companyId) {
+    const res = await fetch(`${API_BASE_URL}/payroll/bonus-batches?companyId=${companyId || ''}`, {
+      method: 'GET',
+      headers: this.getHeaders(companyId),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to fetch bonus batches');
+    return data.batches || [];
+  }
+
+  async saveBonusBatch(companyId, payload) {
+    const res = await fetch(`${API_BASE_URL}/payroll/bonus-batches`, {
+      method: 'POST',
+      headers: this.getHeaders(companyId),
+      body: JSON.stringify({ companyId, ...payload }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to save bonus batch');
+    return data.batch;
+  }
+
+  async getGratuityBatches(companyId) {
+    const res = await fetch(`${API_BASE_URL}/payroll/gratuity-batches?companyId=${companyId || ''}`, {
+      method: 'GET',
+      headers: this.getHeaders(companyId),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to fetch gratuity batches');
+    return data.batches || [];
+  }
+
+  async saveGratuityBatch(companyId, payload) {
+    const res = await fetch(`${API_BASE_URL}/payroll/gratuity-batches`, {
+      method: 'POST',
+      headers: this.getHeaders(companyId),
+      body: JSON.stringify({ companyId, ...payload }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to save gratuity batch');
+    return data.batch;
+  }
+
+  /**
+   * Recalculation Quota Status & Trigger (100% Backend + Company Isolated)
+   */
+  async getRecalculationStatus(companyId) {
+    const res = await fetch(`${API_BASE_URL}/payroll/recalculate/status?companyId=${companyId || ''}`, {
+      method: 'GET',
+      headers: this.getHeaders(companyId),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to fetch recalculation status');
+    return data;
+  }
+
+  async recalculateAttendancePayroll(companyId, payload) {
+    const res = await fetch(`${API_BASE_URL}/payroll/recalculate`, {
+      method: 'POST',
+      headers: this.getHeaders(companyId),
+      body: JSON.stringify({ companyId, ...payload }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to recalculate attendance and payroll');
     return data;
   }
 }

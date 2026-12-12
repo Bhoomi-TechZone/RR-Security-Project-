@@ -2,6 +2,7 @@ import Attendance from '../models/attendanceModel.js';
 import AttendanceCorrection from '../models/attendanceCorrectionModel.js';
 import Employee from '../models/employeeModel.js';
 import { resolveClient, buildAssignedEmployeeFilter } from './clientPortalController.js';
+import { rejectIfPeriodClosed } from '../services/periodLockService.js';
 
 const escapeRegex = (s) => String(s || '').replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&');
 
@@ -732,6 +733,10 @@ export const bulkImportAttendance = async (req, res) => {
       const monthDateKey = `${targetYear}-${targetMonthNum}-01`;
       const recordDate = rec.date || defaultDate || monthDateKey;
 
+      if (await rejectIfPeriodClosed({ companyId: targetCompanyId, month: monthKey, date: recordDate }, res, 'import attendance')) {
+        return;
+      }
+
       const daysInThisMonth = new Date(targetYear, Number(targetMonthNum), 0).getDate();
       const workingDays = (rec.workingDays !== undefined && Number(rec.workingDays) > 1)
         ? Number(rec.workingDays)
@@ -936,6 +941,10 @@ export const saveAttendanceRecord = async (req, res) => {
     const finalFatherName = rawFatherName || matchedEmp?.fatherName || '';
     const finalCompanyId = matchedEmp?.companyId || companyId || 'RRS8392014SEC';
 
+    if (await rejectIfPeriodClosed({ companyId: finalCompanyId, date, month }, res, 'modify attendance')) {
+      return;
+    }
+
     const initials =
       (finalEmpName || 'EM')
         .split(' ')
@@ -975,6 +984,7 @@ export const saveAttendanceRecord = async (req, res) => {
           lateMinutes: Number(lateMinutes) || 0,
           earlyOutMinutes: Number(earlyOutMinutes) || 0,
           remarks: req.body.remarks !== undefined ? req.body.remarks : '',
+          isManual: true,
           adminEmail,
           companyId: finalCompanyId,
         },
@@ -1014,6 +1024,10 @@ export const deleteAttendanceRecord = async (req, res) => {
     if (shouldDeleteAllMonth && (month || employeeId)) {
       const targetEmpId = employeeId || id;
       const targetMonth = month || '';
+
+      if (await rejectIfPeriodClosed({ companyId, month: targetMonth }, res, 'delete attendance')) {
+        return;
+      }
 
       const cleanEmpId = String(targetEmpId).replace(/[-_ ]/g, '');
       const flexIdRegex = cleanEmpId ? new RegExp(`^${cleanEmpId.split('').join('[-_ ]?')}$`, 'i') : null;
@@ -1108,6 +1122,10 @@ export const deleteAttendanceRecord = async (req, res) => {
         success: false,
         message: 'Attendance record not found in database.',
       });
+    }
+
+    if (await rejectIfPeriodClosed({ companyId: record.companyId || companyId, date: record.date, month: record.month }, res, 'delete attendance')) {
+      return;
     }
 
     // 3. If deleteAllMonth was requested without explicit month param, use the found record's month
@@ -1269,6 +1287,14 @@ export const submitCorrectionRequest = async (req, res) => {
       reason,
     } = req.body;
 
+    if (!date) {
+      return res.status(400).json({ success: false, message: 'Date is required for correction request.' });
+    }
+
+    if (await rejectIfPeriodClosed({ companyId, date }, res, 'submit attendance correction requests')) {
+      return;
+    }
+
     const empName = employeeName || req.user?.name || 'Employee';
     const initials =
       empName
@@ -1353,6 +1379,10 @@ export const reviewCorrectionRequest = async (req, res) => {
       });
     }
 
+    if (await rejectIfPeriodClosed({ companyId: correction.companyId, date: correction.date }, res, 'review attendance correction requests')) {
+      return;
+    }
+
     correction.reviewedBy = req.user?.name || 'Admin';
     correction.reviewedAt = new Date().toISOString();
 
@@ -1400,6 +1430,8 @@ export const reviewCorrectionRequest = async (req, res) => {
             status: (correction.requestedStatus || 'present').toLowerCase().replace(/\s+/g, ''),
             lateMinutes: 0,
             earlyOutMinutes: 0,
+            isManual: true,
+            remarks: `Correction approved: ${correction.reason || ''}`.trim(),
           },
         },
         { upsert: true, new: true }

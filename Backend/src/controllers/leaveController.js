@@ -5,6 +5,7 @@ import Attendance from '../models/attendanceModel.js';
 import Employee from '../models/employeeModel.js';
 import Master from '../models/masterModel.js';
 import { createSystemNotification } from './notificationController.js';
+import { rejectIfPeriodClosed } from '../services/periodLockService.js';
 
 // Default standard leave types to auto-seed if none exist for a company
 const DEFAULT_LEAVE_TYPES = [
@@ -272,6 +273,11 @@ export const createLeaveRequest = async (req, res) => {
       });
     }
 
+    const effectiveCompId = companyId || req.user?.companyId || 'RRS8392014SEC';
+    if (await rejectIfPeriodClosed({ companyId: effectiveCompId, startDate: fromDate, endDate: toDate || fromDate }, res, 'submit or create leave requests')) {
+      return;
+    }
+
     const totalDays = Number(days) || 1;
     const leaveId = `LV-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
     const initials =
@@ -479,6 +485,10 @@ export const reviewLeaveRequest = async (req, res) => {
       });
     }
 
+    if (await rejectIfPeriodClosed({ companyId: leaveDoc.companyId, startDate: leaveDoc.fromDate, endDate: leaveDoc.toDate || leaveDoc.fromDate }, res, 'review leave requests')) {
+      return;
+    }
+
     if (action === 'approve') {
       leaveDoc.status = 'Approved';
       leaveDoc.workflowStage = 3;
@@ -671,6 +681,10 @@ export const cancelLeaveRequest = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Leave request not found.' });
     }
 
+    if (await rejectIfPeriodClosed({ companyId: leaveDoc.companyId, startDate: leaveDoc.fromDate, endDate: leaveDoc.toDate || leaveDoc.fromDate }, res, 'cancel leave requests')) {
+      return;
+    }
+
     if (leaveDoc.status === 'Approved') {
       return res.status(400).json({ success: false, message: 'Approved leaves cannot be directly cancelled. Please contact HR.' });
     }
@@ -736,6 +750,15 @@ export const updateLeaveRequest = async (req, res) => {
 
     if (!leaveDoc) {
       return res.status(404).json({ success: false, message: 'Leave record not found in database.' });
+    }
+
+    const checkStart = req.body.fromDate || leaveDoc.fromDate;
+    const checkEnd = req.body.toDate || req.body.fromDate || leaveDoc.toDate || leaveDoc.fromDate;
+    if (
+      (await rejectIfPeriodClosed({ companyId: leaveDoc.companyId, startDate: leaveDoc.fromDate, endDate: leaveDoc.toDate || leaveDoc.fromDate }, res, 'update leave requests')) ||
+      (await rejectIfPeriodClosed({ companyId: leaveDoc.companyId, startDate: checkStart, endDate: checkEnd }, res, 'update leave requests'))
+    ) {
+      return;
     }
 
     const prevEmployeeId = leaveDoc.employeeId;
@@ -883,6 +906,10 @@ export const deleteLeaveRequest = async (req, res) => {
 
     if (!leaveDoc) {
       return res.status(404).json({ success: false, message: 'Leave record not found in database.' });
+    }
+
+    if (await rejectIfPeriodClosed({ companyId: leaveDoc.companyId, startDate: leaveDoc.fromDate, endDate: leaveDoc.toDate || leaveDoc.fromDate }, res, 'delete leave requests')) {
+      return;
     }
 
     const { companyId, employeeId, leaveCode, days, status } = leaveDoc;

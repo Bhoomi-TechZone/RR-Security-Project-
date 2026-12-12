@@ -1,12 +1,24 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { CheckCircle2, Loader2, X } from 'lucide-react';
-import attendanceService from '../../services/attendanceService';
 import payrollService from '../../services/payrollService';
 import styles from './RecalculationTab.module.css';
 
 const SHORT_MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
-const ROLLING_WINDOW_MS = 30 * 60 * 1000;
-const MAX_ALL_EMP_RUNS_IN_WINDOW = 3;
+const DEFAULT_QUOTA = {
+  usedInWindow: 0,
+  maxInWindow: 3,
+  remainingInWindow: 3,
+  windowMinutes: 30,
+  nextAvailableAt: null
+};
+
+const toIsoDateOnly = (val) => {
+  if (!val) return '';
+  if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}/.test(val)) return val.slice(0, 10);
+  const dt = new Date(val);
+  if (Number.isNaN(dt.getTime())) return '';
+  return dt.toISOString().slice(0, 10);
+};
 
 const formatTodayIso = () => {
   const now = new Date();
@@ -26,12 +38,10 @@ export default function RecalculationTab({
   companyId,
   employees = [],
   records = [],
+  periods = [],
   onRefreshData,
   onNotify
 }) {
-  const periodsStorageKey = `novaspark_payroll_periods_${companyId || 'default'}`;
-  const recalcLimitKey = `novaspark_recalc_timestamps_${companyId || 'default'}`;
-
   const [startDate, setStartDate] = useState(formatTodayIso);
   const [endDate, setEndDate] = useState(formatTodayIso);
   const [allEmployees, setAllEmployees] = useState(false);
@@ -48,6 +58,40 @@ export default function RecalculationTab({
   const [isRecalculating, setIsRecalculating] = useState(false);
   const [progress, setProgress] = useState(0);
   const [statusMessage, setStatusMessage] = useState("Click 'Start' to begin recalculation");
+  const [recalcQuota, setRecalcQuota] = useState(DEFAULT_QUOTA);
+
+  const fetchRecalcQuota = useCallback(async () => {
+    if (!companyId) {
+      setRecalcQuota(DEFAULT_QUOTA);
+      return;
+    }
+    try {
+      const res = await payrollService.getRecalculationStatus(companyId);
+      if (res && typeof res.maxInWindow === 'number') {
+        setRecalcQuota({
+          usedInWindow: Number(res.usedInWindow || 0),
+          maxInWindow: Number(res.maxInWindow || 3),
+          remainingInWindow: Number(res.remainingInWindow ?? Math.max(0, 3 - Number(res.usedInWindow || 0))),
+          windowMinutes: Number(res.windowMinutes || 30),
+          nextAvailableAt: res.nextAvailableAt || null
+        });
+      }
+    } catch {
+      // Non-fatal: backend still enforces authoritative quota on POST
+    }
+  }, [companyId]);
+
+  useEffect(() => {
+    setSelectedEmpValue('');
+    setSelectedEmpLabel('');
+    setDraftEmpValue('');
+    setDraftEmpLabel('');
+    setEmpSearch('');
+    setIsEmpModalOpen(false);
+    setProgress(0);
+    setStatusMessage("Click 'Start' to begin recalculation");
+    fetchRecalcQuota();
+  }, [companyId, fetchRecalcQuota]);
 
   const employeeOptions = useMemo(() => {
     const q = empSearch.trim().toLowerCase();
@@ -97,58 +141,70 @@ export default function RecalculationTab({
     setIsEmpModalOpen(false);
   };
 
-  const isPeriodClosed = (ym) => {
-    try {
-      const raw = localStorage.getItem(periodsStorageKey);
-      const list = raw ? JSON.parse(raw) : [];
-      const found = Array.isArray(list) && list.find((p) => p.monthCode === ym);
-      return found?.status === 'Closed';
-    } catch {
-      return false;
-    }
-  };
+  const resolveTargetPeriod = (fromStr, toStr) => {
+    const validPeriods = (Array.isArray(periods) ? periods : [])
+      .map((p) => ({
+        ...p,
+        _startIso: toIsoDateOnly(p.startDate),
+        _endIso: toIsoDateOnly(p.endDate)
+      }))
+      .filter((p) => p._startIso && p._endIso);
 
-  const getRecentAllEmpTimestamps = () => {
-    try {
-      const raw = localStorage.getItem(recalcLimitKey);
-      const list = raw ? JSON.parse(raw) : [];
-      const cutoff = Date.now() - ROLLING_WINDOW_MS;
-      return Array.isArray(list) ? list.filter((ts) => Number(ts) > cutoff) : [];
-    } catch {
-      return [];
-    }
-  };
+    const overlapping = validPeriods.filter((p) => p._startIso <= toStr && p._endIso >= fromStr);
+    const containing = overlapping.filter((p) => p._startIso <= fromStr && p._endIso >= toStr);
 
-  const recordAllEmpTimestamp = () => {
-    try {
-      const valid = getRecentAllEmpTimestamps();
-      valid.push(Date.now());
-      localStorage.setItem(recalcLimitKey, JSON.stringify(valid));
-    } catch {
-      // Ignore storage error
+    if (overlapping.length > 1 || (overlapping.length === 1 && containing.length === 0)) {
+      return {
+        error: 'The selected date range must fall within a single payroll period. Recalculation cannot span across multiple payroll periods.'
+      };
     }
+
+    if (containing.length === 1) {
+      const target = containing[0];
+      const periodName = target.periodName || formatYmLabel(target.monthCode);
+      if (target.status === 'Closed') {
+        return {
+          error: `Period ${periodName} is Closed. Reopen it in Periods before recalculating.`
+        };
+      }
+      return { period: target, monthCode: target.monthCode, label: periodName };
+    }
+
+    const startYm = fromStr.slice(0, 7);
+    const endYm = toStr.slice(0, 7);
+    if (startYm !== endYm) {
+      return {
+        error: 'The selected date range must fall within a single payroll period. Recalculation cannot span across multiple payroll periods.'
+      };
+    }
+
+    const matchedMonth = validPeriods.find((p) => p.monthCode === startYm)
+      || (Array.isArray(periods) ? periods.find((p) => p.monthCode === startYm) : null);
+    const label = matchedMonth?.periodName || formatYmLabel(startYm);
+    if (matchedMonth?.status === 'Closed') {
+      return {
+        error: `Period ${label} is Closed. Reopen it in Periods before recalculating.`
+      };
+    }
+    return { period: matchedMonth || null, monthCode: startYm, label };
   };
 
   const handleStartRecalculation = async () => {
     if (isRecalculating) return;
+
+    if (!companyId) {
+      onNotify?.('Please select an active company first.', 'error');
+      return;
+    }
 
     if (!startDate || !endDate || endDate < startDate) {
       onNotify?.('End date must be on or after start date.', 'error');
       return;
     }
 
-    const startYm = startDate.slice(0, 7);
-    const endYm = endDate.slice(0, 7);
-    if (startYm !== endYm) {
-      onNotify?.('The selected date range must fall within a single payroll period.', 'error');
-      return;
-    }
-
-    if (isPeriodClosed(startYm)) {
-      onNotify?.(
-        `Period ${formatYmLabel(startYm)} is Closed. Reopen it in New Month Create before recalculating.`,
-        'error'
-      );
+    const periodCheck = resolveTargetPeriod(startDate, endDate);
+    if (periodCheck.error) {
+      onNotify?.(periodCheck.error, 'error');
       return;
     }
 
@@ -157,60 +213,57 @@ export default function RecalculationTab({
       return;
     }
 
-    if (allEmployees && getRecentAllEmpTimestamps().length >= MAX_ALL_EMP_RUNS_IN_WINDOW) {
+    if (allEmployees && recalcQuota.remainingInWindow <= 0) {
       onNotify?.(
-        'Recalculation for all employees is limited to 3 times in a 30-minute rolling period.',
+        `Recalculation for all employees is limited to ${recalcQuota.maxInWindow} executions within a rolling ${recalcQuota.windowMinutes}-minute window.`,
         'error'
       );
       return;
     }
 
     setIsRecalculating(true);
-    setProgress(25);
+    setProgress(30);
     setStatusMessage(
       allEmployees
-        ? `Recalculating attendance & payroll data for All Employees (${startDate} to ${endDate})...`
-        : `Recalculating attendance & payroll data for ${selectedEmpLabel} (${startDate} to ${endDate})...`
+        ? `Recalculating attendance & leave data for All Employees (${startDate} to ${endDate})...`
+        : `Recalculating attendance & leave data for ${selectedEmpLabel} (${startDate} to ${endDate})...`
     );
 
     try {
-      const attParams = {
-        month: startYm,
-        fromDate: startDate,
-        toDate: endDate,
-        ...(allEmployees ? {} : { employeeId: selectedEmpValue })
-      };
+      const res = await payrollService.recalculateAttendancePayroll(companyId, {
+        startDate,
+        endDate,
+        allEmployees,
+        employeeId: allEmployees ? '' : selectedEmpValue
+      });
 
-      const [, payrollRes] = await Promise.all([
-        attendanceService.getAttendanceRecords(companyId, attParams).catch(() => null),
-        payrollService.getPayrollRecords(companyId, startYm).catch(() => ({ records: [] }))
-      ]);
-
-      setProgress(65);
-      const monthRecords = Array.isArray(payrollRes?.records) ? payrollRes.records : [];
-      const scopedRecords = allEmployees
-        ? monthRecords
-        : monthRecords.filter(
-            (r) => String(r.employeeId || r.empId || r.id || r._id) === selectedEmpValue
-          );
-
-      if (scopedRecords.length > 0) {
-        await payrollService.runPayroll(companyId, startYm, scopedRecords);
-      }
-
-      if (allEmployees) {
-        recordAllEmpTimestamp();
+      const summary = res?.summary || {};
+      if (allEmployees && typeof summary.maxInWindow === 'number') {
+        setRecalcQuota({
+          usedInWindow: Number(summary.usedInWindow || 0),
+          maxInWindow: Number(summary.maxInWindow || 3),
+          remainingInWindow: Number(summary.remainingInWindow ?? 0),
+          windowMinutes: Number(summary.windowMinutes || 30),
+          nextAvailableAt: recalcQuota.nextAvailableAt
+        });
+      } else {
+        fetchRecalcQuota();
       }
 
       setProgress(100);
+      const empCount = summary.processedEmployees ?? (allEmployees ? employees.length : 1);
+      const recCount = summary.recalculatedRecords ?? 0;
+      const leaveCount = summary.syncedLeaves ?? 0;
+      const skippedManual = summary.skippedManualRecords ?? 0;
       setStatusMessage(
-        `Recalculation completed for ${allEmployees ? `${scopedRecords.length || employees.length} employee(s)` : selectedEmpLabel}.`
+        `Recalculation completed for ${allEmployees ? `${empCount} employee(s)` : selectedEmpLabel}: ${recCount} record(s) refreshed, ${leaveCount} leave(s) synced, ${skippedManual} manual override(s) preserved.`
       );
-      onNotify?.('✓ Attendance and payroll recalculation completed.', 'success');
+      onNotify?.(res?.message || '✓ Attendance and leave recalculation completed.', 'success');
       await onRefreshData?.();
     } catch (err) {
       setProgress(0);
       setStatusMessage("Click 'Start' to begin recalculation");
+      fetchRecalcQuota();
       onNotify?.(err?.message || 'Failed to recalculate records.', 'error');
     } finally {
       setIsRecalculating(false);
@@ -253,6 +306,14 @@ export default function RecalculationTab({
           <span className={styles.allEmpLabel} onClick={handleToggleAllEmployees}>
             All Employees
           </span>
+          {allEmployees && (
+            <span
+              className={styles.helperStatusText}
+              style={{ marginLeft: 'auto', fontSize: '0.78rem' }}
+            >
+              {recalcQuota.remainingInWindow}/{recalcQuota.maxInWindow} runs left in {recalcQuota.windowMinutes}m
+            </span>
+          )}
         </div>
 
         <div>

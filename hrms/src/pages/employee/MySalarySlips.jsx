@@ -33,7 +33,7 @@ function MySalarySlips() {
   const [searchParams] = useSearchParams();
   const activeTab = searchParams.get('tab') || 'slips';
   const currentUser = authService.getCurrentUser() || authService.getUser() || {};
-  const companyName = activeCompany?.name || currentUser.companyName || 'RR Security & Facilities';
+  const companyName = currentUser.companyName || activeCompany?.name || 'Company';
 
   const employeeName = currentUser.name || currentUser.employeeName || 'Employee';
   const employeeInitials = (employeeName.split(' ').map((n) => n[0]).join('').substring(0, 2) || 'EM').toUpperCase();
@@ -48,7 +48,7 @@ function MySalarySlips() {
   const loadSalarySlips = useCallback(async () => {
     try {
       setLoading(true);
-      const compId = activeCompany?._id || activeCompany?.companyId || currentUser.companyId || 'RRS8392014SEC';
+      const compId = currentUser.companyId || activeCompany?.companyId || activeCompany?._id || '';
       const empId = currentUser.employeeId || currentUser.employeeCode || currentUser.id;
 
       const data = await payrollService.getSalarySlips(compId, { employeeId: empId });
@@ -87,8 +87,8 @@ function MySalarySlips() {
           employeeId: s.employeeId || empId || '—',
           designation: s.designation || currentUser.designation || 'Staff',
           department: s.department || currentUser.department || 'Operations',
-          company: s.companyName || activeCompany?.name || currentUser.companyName || 'RR Security & Facilities',
-          companyName: s.companyName || activeCompany?.name || currentUser.companyName || 'RR Security & Facilities',
+          company: s.companyName || currentUser.companyName || activeCompany?.name || '',
+          companyName: s.companyName || currentUser.companyName || activeCompany?.name || '',
           companyAddress: s.companyAddress || [activeCompany?.address, activeCompany?.city, activeCompany?.state, activeCompany?.pinCode].filter(Boolean).join(', ') || activeCompany?.address || '',
           companyEmail: s.companyEmail || activeCompany?.email || '',
           companyPhone: s.companyPhone || activeCompany?.phone || '',
