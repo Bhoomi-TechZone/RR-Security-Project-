@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -7,6 +7,7 @@ import {
   Check,
   Download
 } from 'lucide-react';
+import payrollService from '../../services/payrollService';
 import styles from './GratuityManagementTab.module.css';
 
 const MONTH_NAMES = [
@@ -14,110 +15,8 @@ const MONTH_NAMES = [
   'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'
 ];
 
-const DEFAULT_GRATUITY_EMPLOYEES = [
-  {
-    id: 'emp_g01',
-    employeeCode: 'RRS002',
-    name: 'Mahesh Chandra Sharma',
-    clientName: 'HDFC Bank Cash Vault',
-    companyName: 'HDFC Bank Cash Vault',
-    location: 'Head Office',
-    siteLocation: 'Head Office',
-    department: 'Security',
-    designation: 'Head Armoured Guard',
-    joiningDate: '2019-03-01',
-    exitDate: '2026-09-30',
-    isExited: true,
-    basic: 20000,
-    da: 0,
-    hra: 4000,
-    conveyance: 1000,
-    specialAllowance: 1500,
-    otherAllowance: 0
-  },
-  {
-    id: 'emp_g02',
-    employeeCode: 'RRS003',
-    name: 'Harish Babulal Patel',
-    clientName: 'Max Super Speciality Hospital',
-    companyName: 'Max Super Speciality Hospital',
-    location: 'Bareilly HQ',
-    siteLocation: 'Bareilly HQ',
-    department: 'Facility Management',
-    designation: 'Technical Facility Supervisor',
-    joiningDate: '2021-04-15',
-    exitDate: '2026-10-15',
-    isExited: true,
-    basic: 18000,
-    da: 0,
-    hra: 3500,
-    conveyance: 800,
-    specialAllowance: 1000,
-    otherAllowance: 0
-  },
-  {
-    id: 'emp_g03',
-    employeeCode: 'RRS004',
-    name: 'Surender Kumar Verma',
-    clientName: 'Tata Consultancy Services Campus',
-    companyName: 'Tata Consultancy Services Campus',
-    location: 'Noida Branch',
-    siteLocation: 'Noida Branch',
-    department: 'Security',
-    designation: 'Patrol Guard Grade 1',
-    joiningDate: '2018-07-01',
-    exitDate: '2026-08-31',
-    isExited: true,
-    basic: 16500,
-    da: 0,
-    hra: 3000,
-    conveyance: 800,
-    specialAllowance: 1000,
-    otherAllowance: 0
-  },
-  {
-    id: 'emp_g04',
-    employeeCode: 'RRS001',
-    name: 'Bandna Rana',
-    clientName: 'DLF CyberCity Tech Park',
-    companyName: 'DLF CyberCity Tech Park',
-    location: 'Head Office',
-    siteLocation: 'Head Office',
-    department: 'Security',
-    designation: 'Security Supervisor',
-    joiningDate: '2020-01-10',
-    exitDate: null,
-    isExited: false,
-    basic: 15000,
-    da: 0,
-    hra: 3000,
-    conveyance: 1000,
-    specialAllowance: 1000,
-    otherAllowance: 0
-  },
-  {
-    id: 'emp_g05',
-    employeeCode: 'EMP001',
-    name: 'Rahul Kumar',
-    clientName: 'ABC Security Services',
-    companyName: 'ABC Security Services',
-    location: 'Site Gate 1',
-    siteLocation: 'Site Gate 1',
-    department: 'Security',
-    designation: 'Security Guard',
-    joiningDate: '2025-01-15',
-    exitDate: null,
-    isExited: false,
-    basic: 16000,
-    da: 1000,
-    hra: 4000,
-    conveyance: 1000,
-    specialAllowance: 1500,
-    otherAllowance: 0
-  }
-];
-
 export default function GratuityManagementTab({
+  activeCompanyId,
   employees = [],
   clients = [],
   departments = [],
@@ -125,19 +24,12 @@ export default function GratuityManagementTab({
   selectedMonth,
   onNotify
 }) {
-  // Combine live employees with reference dataset
+  // Strictly company-isolated live employees
   const employeePool = useMemo(() => {
-    if (Array.isArray(employees) && employees.length > 0) {
-      const hasSeparated = employees.some((e) => Boolean(e.exitDate || e.isExited));
-      if (!hasSeparated) {
-        return [...DEFAULT_GRATUITY_EMPLOYEES, ...employees];
-      }
-      return employees;
-    }
-    return DEFAULT_GRATUITY_EMPLOYEES;
+    return Array.isArray(employees) ? employees : [];
   }, [employees]);
 
-  // Dynamic filter option lists matching NovaSpark HRMS
+  // Dynamic filter option lists for active company only
   const clientOptions = useMemo(() => {
     const fromProps = Array.isArray(clients)
       ? clients.map((c) => c.name || c.companyName || c.clientName).filter(Boolean)
@@ -152,7 +44,7 @@ export default function GratuityManagementTab({
       .map((e) => e.location || e.joiningLocation || e.siteLocation)
       .filter(Boolean);
     const combined = Array.from(new Set(fromEmps));
-    return ['All Locations', ...(combined.length > 0 ? combined : ['Head Office', 'Site Gate 1', 'Noida Branch', 'Bareilly HQ'])];
+    return ['All Locations', ...combined];
   }, [employeePool]);
 
   const departmentOptions = useMemo(() => {
@@ -161,7 +53,7 @@ export default function GratuityManagementTab({
       : [];
     const fromEmps = employeePool.map((e) => e.department).filter(Boolean);
     const combined = Array.from(new Set([...fromProps, ...fromEmps]));
-    return ['All Departments', ...(combined.length > 0 ? combined : ['Security', 'Operations', 'Housekeeping', 'Facility Management'])];
+    return ['All Departments', ...combined];
   }, [departments, employeePool]);
 
   const designationOptions = useMemo(() => {
@@ -170,7 +62,7 @@ export default function GratuityManagementTab({
       : [];
     const fromEmps = employeePool.map((e) => e.designation).filter(Boolean);
     const combined = Array.from(new Set([...fromProps, ...fromEmps]));
-    return ['All Designations', ...(combined.length > 0 ? combined : ['Head Armoured Guard', 'Security Supervisor', 'Technical Facility Supervisor', 'Security Guard'])];
+    return ['All Designations', ...combined];
   }, [designations, employeePool]);
 
   // NovaSpark Filters State
@@ -235,8 +127,26 @@ export default function GratuityManagementTab({
       ? Number(monthDays) > Number(payableDays)
       : true;
 
-  // Summary Rows State (Initially empty with "No eligible employees found" matching screenshot)
+  // Summary Rows State (company-isolated from MongoDB)
   const [summaryRows, setSummaryRows] = useState([]);
+
+  useEffect(() => {
+    setSelectedClient('All Clients');
+    setSelectedLocation('All Locations');
+    setSelectedDepartment('All Departments');
+    setSelectedDesignation('All Designations');
+    setSelectedEmployee('All Employees');
+    setSummaryRows([]);
+
+    if (!activeCompanyId) return;
+    payrollService.getGratuityBatches(activeCompanyId)
+      .then((batches) => {
+        if (Array.isArray(batches) && batches.length > 0 && Array.isArray(batches[0].records)) {
+          setSummaryRows(batches[0].records);
+        }
+      })
+      .catch(() => {});
+  }, [activeCompanyId]);
 
   // Compute Base Salary
   const computeBaseSalary = (emp) => {
@@ -371,34 +281,35 @@ export default function GratuityManagementTab({
     }
   };
 
-  // Process Gratuity
-  const handleProcess = () => {
+  // Process Gratuity (persisted in MongoDB per companyId)
+  const handleProcess = async () => {
     if (summaryRows.length === 0) {
       alert('No gratuity records to process. Please generate summary first.');
       return;
     }
 
     try {
-      const processBatch = {
+      const monthCode = `${periodDate.getFullYear()}-${String(periodDate.getMonth() + 1).padStart(2, '0')}`;
+      await payrollService.saveGratuityBatch(activeCompanyId, {
         period: formattedPeriod,
-        processedAt: new Date().toISOString(),
+        monthCode,
         client: selectedClient,
         payableDays,
         monthDays,
         records: summaryRows
-      };
-      localStorage.setItem('novaspark_last_processed_gratuity', JSON.stringify(processBatch));
+      });
+      if (onNotify) {
+        onNotify(
+          `✓ Gratuity processed successfully for ${summaryRows.length} employee(s) for period ${formattedPeriod}!`,
+          'success'
+        );
+      }
     } catch (err) {
-      console.error(err);
-    }
-
-    if (onNotify) {
-      onNotify(
-        `✓ Gratuity processed successfully for ${summaryRows.length} employee(s) for period ${formattedPeriod}!`,
-        'success'
-      );
-    } else {
-      alert(`Gratuity processed successfully for ${summaryRows.length} employee(s)!`);
+      if (onNotify) {
+        onNotify(err?.message || 'Failed to save gratuity batch.', 'error');
+      } else {
+        alert(err?.message || 'Failed to save gratuity batch.');
+      }
     }
   };
 

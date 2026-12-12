@@ -7,6 +7,7 @@ import {
   Check,
   Download
 } from 'lucide-react';
+import payrollService from '../../services/payrollService';
 import styles from './BonusManagementTab.module.css';
 
 const MONTH_NAMES = [
@@ -14,78 +15,8 @@ const MONTH_NAMES = [
   'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'
 ];
 
-const DEFAULT_EMPLOYEES = [
-  {
-    id: 'emp_001',
-    employeeCode: 'RRS001',
-    name: 'Bandna Rana',
-    clientName: 'DLF CyberCity Tech Park',
-    companyName: 'DLF CyberCity Tech Park',
-    location: 'Head Office',
-    siteLocation: 'Head Office',
-    department: 'Security',
-    designation: 'Security Supervisor',
-    basic: 15000,
-    da: 0,
-    hra: 3000,
-    conveyance: 1000,
-    specialAllowance: 1000,
-    otherAllowance: 0
-  },
-  {
-    id: 'emp_002',
-    employeeCode: 'EMP001',
-    name: 'Rahul Kumar',
-    clientName: 'ABC Security Services',
-    companyName: 'ABC Security Services',
-    location: 'Site Gate 1',
-    siteLocation: 'Site Gate 1',
-    department: 'Security',
-    designation: 'Security Guard',
-    basic: 16000,
-    da: 1000,
-    hra: 4000,
-    conveyance: 1000,
-    specialAllowance: 1500,
-    otherAllowance: 0
-  },
-  {
-    id: 'emp_003',
-    employeeCode: 'EMP002',
-    name: 'Amit Sharma',
-    clientName: 'HDFC Bank Cash Vault',
-    companyName: 'HDFC Bank Cash Vault',
-    location: 'Noida Branch',
-    siteLocation: 'Noida Branch',
-    department: 'Operations',
-    designation: 'Operations Supervisor',
-    basic: 18500,
-    da: 1500,
-    hra: 5000,
-    conveyance: 1200,
-    specialAllowance: 2000,
-    otherAllowance: 500
-  },
-  {
-    id: 'emp_004',
-    employeeCode: 'EMP003',
-    name: 'Raj Kumar',
-    clientName: 'Max Super Speciality Hospital',
-    companyName: 'Max Super Speciality Hospital',
-    location: 'Bareilly HQ',
-    siteLocation: 'Bareilly HQ',
-    department: 'Housekeeping',
-    designation: 'Housekeeping Staff',
-    basic: 14000,
-    da: 0,
-    hra: 3500,
-    conveyance: 800,
-    specialAllowance: 1000,
-    otherAllowance: 0
-  }
-];
-
 export default function BonusManagementTab({
+  activeCompanyId,
   employees = [],
   clients = [],
   departments = [],
@@ -93,19 +24,12 @@ export default function BonusManagementTab({
   selectedMonth,
   onNotify
 }) {
-  // Combine live employees with reference dataset
+  // Strictly company-isolated employee pool from MongoDB
   const employeePool = useMemo(() => {
-    if (Array.isArray(employees) && employees.length > 0) {
-      const hasRRS = employees.some((e) => (e.employeeCode || e.code) === 'RRS001');
-      if (!hasRRS) {
-        return [DEFAULT_EMPLOYEES[0], ...employees];
-      }
-      return employees;
-    }
-    return DEFAULT_EMPLOYEES;
+    return Array.isArray(employees) ? employees : [];
   }, [employees]);
 
-  // Dynamic filter option lists matching NovaSpark HRMS
+  // Dynamic filter option lists for active company only
   const clientOptions = useMemo(() => {
     const fromProps = Array.isArray(clients)
       ? clients.map((c) => c.name || c.companyName || c.clientName).filter(Boolean)
@@ -120,7 +44,7 @@ export default function BonusManagementTab({
       .map((e) => e.location || e.joiningLocation || e.siteLocation)
       .filter(Boolean);
     const combined = Array.from(new Set(fromEmps));
-    return ['All Locations', ...(combined.length > 0 ? combined : ['Head Office', 'Site Gate 1', 'Noida Branch', 'Bareilly HQ'])];
+    return ['All Locations', ...combined];
   }, [employeePool]);
 
   const departmentOptions = useMemo(() => {
@@ -129,7 +53,7 @@ export default function BonusManagementTab({
       : [];
     const fromEmps = employeePool.map((e) => e.department).filter(Boolean);
     const combined = Array.from(new Set([...fromProps, ...fromEmps]));
-    return ['All Departments', ...(combined.length > 0 ? combined : ['Security', 'Operations', 'Housekeeping', 'Facility Management'])];
+    return ['All Departments', ...combined];
   }, [departments, employeePool]);
 
   const designationOptions = useMemo(() => {
@@ -138,7 +62,7 @@ export default function BonusManagementTab({
       : [];
     const fromEmps = employeePool.map((e) => e.designation).filter(Boolean);
     const combined = Array.from(new Set([...fromProps, ...fromEmps]));
-    return ['All Designations', ...(combined.length > 0 ? combined : ['Security Supervisor', 'Security Guard', 'Operations Supervisor', 'Housekeeping Staff'])];
+    return ['All Designations', ...combined];
   }, [designations, employeePool]);
 
   // NovaSpark Filters State
@@ -212,10 +136,6 @@ export default function BonusManagementTab({
     if (components.specialAllowance) base += specVal;
     if (components.otherAllowance) base += otherVal;
 
-    // Fallback if 0 for reference employee
-    if (base === 0 && (emp.employeeCode === 'RRS001' || emp.code === 'RRS001')) {
-      base = 15000;
-    }
     return base;
   };
 
@@ -241,18 +161,28 @@ export default function BonusManagementTab({
     return { isEligible: true, bonusAmount: bonus };
   };
 
-  // Initial reference summary row (Bandna Rana)
-  const [summaryRows, setSummaryRows] = useState(() => [
-    {
-      sn: 1,
-      eCode: 'RRS001',
-      employeeName: 'Bandna Rana',
-      baseSalary: 15000,
-      bonusAmount: 14994
-    }
-  ]);
+  const [summaryRows, setSummaryRows] = useState([]);
 
-  // Generate Summary Handler (filtered by NovaSpark HRMS filters)
+  // Reset filters and summary rows on company change, and restore latest saved bonus batch from MongoDB
+  useEffect(() => {
+    setSelectedClient('All Clients');
+    setSelectedLocation('All Locations');
+    setSelectedDepartment('All Departments');
+    setSelectedDesignation('All Designations');
+    setSelectedEmployee('All Employees');
+    setSummaryRows([]);
+
+    if (!activeCompanyId) return;
+    payrollService.getBonusBatches(activeCompanyId)
+      .then((batches) => {
+        if (Array.isArray(batches) && batches.length > 0 && Array.isArray(batches[0].records)) {
+          setSummaryRows(batches[0].records);
+        }
+      })
+      .catch(() => {});
+  }, [activeCompanyId]);
+
+  // Generate Summary Handler (filtered by company employees)
   const handleGenerateSummary = () => {
     let filtered = [...employeePool];
 
@@ -287,11 +217,6 @@ export default function BonusManagementTab({
           (e.id || e.employeeCode || e.code) === selectedEmployee ||
           (e.name || e.employeeName) === selectedEmployee
       );
-    }
-
-    // Fallback if empty and All Employees chosen
-    if (filtered.length === 0 && selectedEmployee === 'All Employees') {
-      filtered = [DEFAULT_EMPLOYEES[0]];
     }
 
     const rows = [];
@@ -329,33 +254,34 @@ export default function BonusManagementTab({
     }
   };
 
-  // Process Bonus
-  const handleProcess = () => {
+  // Process Bonus (persisted in MongoDB per companyId)
+  const handleProcess = async () => {
     if (summaryRows.length === 0) {
       alert('No bonus records to process. Please generate summary first.');
       return;
     }
 
     try {
-      const processBatch = {
+      const monthCode = `${periodDate.getFullYear()}-${String(periodDate.getMonth() + 1).padStart(2, '0')}`;
+      await payrollService.saveBonusBatch(activeCompanyId, {
         period: formattedPeriod,
-        processedAt: new Date().toISOString(),
+        monthCode,
         client: selectedClient,
         bonusRate,
         records: summaryRows
-      };
-      localStorage.setItem('novaspark_last_processed_bonus', JSON.stringify(processBatch));
+      });
+      if (onNotify) {
+        onNotify(
+          `✓ Bonus processed successfully for ${summaryRows.length} employee(s) for period ${formattedPeriod}!`,
+          'success'
+        );
+      }
     } catch (err) {
-      console.error(err);
-    }
-
-    if (onNotify) {
-      onNotify(
-        `✓ Bonus processed successfully for ${summaryRows.length} employee(s) for period ${formattedPeriod}!`,
-        'success'
-      );
-    } else {
-      alert(`Bonus processed successfully for ${summaryRows.length} employee(s)!`);
+      if (onNotify) {
+        onNotify(err?.message || 'Failed to save bonus batch.', 'error');
+      } else {
+        alert(err?.message || 'Failed to save bonus batch.');
+      }
     }
   };
 

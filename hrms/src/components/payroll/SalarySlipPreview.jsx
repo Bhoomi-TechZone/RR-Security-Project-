@@ -36,13 +36,14 @@ export default function SalarySlipPreview({
     }
   };
 
-  // Resolve dynamic company fields with fallbacks
+  // Resolve dynamic company fields with company-isolated fallbacks
   const companyName =
     slip.companyName ||
     company?.name ||
+    company?.companyName ||
     slip.company ||
     slip.clientName ||
-    'RR Security & Facilities';
+    'Company';
 
   const companyAddress =
     slip.companyAddress ||
@@ -58,7 +59,6 @@ export default function SalarySlipPreview({
     slip.companyLogo ||
     company?.logo ||
     company?.logoUrl ||
-    (typeof window !== 'undefined' ? localStorage.getItem('novaspark_company_logo_preview') : null) ||
     null;
 
   // Visibility toggles from config (or default all true)
@@ -119,6 +119,22 @@ export default function SalarySlipPreview({
           <div className={styles.toolbarLeft}>
             <span className={styles.slipIdBadge}>{slip.slipNumber || 'SALARY SLIP'}</span>
             <span className={styles.monthBadge}>{slip.salaryMonth || slip.monthLabel || slip.month || 'Current Month'}</span>
+            {(slip.isProvisional !== undefined ? slip.isProvisional : slip.periodStatus !== 'Closed') && (
+              <span
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 700,
+                  padding: '3px 8px',
+                  borderRadius: '4px',
+                  background: '#fef3c7',
+                  color: '#b45309',
+                  border: '1px solid #fcd34d',
+                  letterSpacing: '0.04em',
+                }}
+              >
+                PROVISIONAL
+              </span>
+            )}
           </div>
 
           <div className={styles.toolbarRight}>
@@ -189,6 +205,23 @@ export default function SalarySlipPreview({
 
                 <div className={styles.payslipTitleBadge}>
                   <div className={styles.payslipTag}>PAYSLIP</div>
+                  {(slip.isProvisional !== undefined ? slip.isProvisional : slip.periodStatus !== 'Closed') && (
+                    <div
+                      style={{
+                        fontSize: '10px',
+                        fontWeight: 800,
+                        color: '#b45309',
+                        background: '#fef3c7',
+                        border: '1px solid #f59e0b',
+                        borderRadius: '3px',
+                        padding: '1px 6px',
+                        marginTop: '4px',
+                        letterSpacing: '0.06em',
+                      }}
+                    >
+                      PROVISIONAL
+                    </div>
+                  )}
                   <h3 className={styles.payslipMonthText}>{slip.salaryMonth || slip.monthLabel || slip.month}</h3>
                   <span className={styles.payslipSlipNo}>{slip.slipNumber || 'OFFICIAL SLIP'}</span>
                 </div>

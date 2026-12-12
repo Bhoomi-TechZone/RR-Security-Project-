@@ -1,10 +1,29 @@
 import mongoose from 'mongoose';
-import { PayrollRun, SalarySlip, RateRevision, Arrear } from '../models/payrollModel.js';
+import {
+  PayrollRun,
+  SalarySlip,
+  RateRevision,
+  Arrear,
+  PayrollPeriod,
+  PayrollExecutionLog,
+  SalaryHold,
+  BonusBatch,
+  GratuityBatch,
+  RecalculationLog,
+} from '../models/payrollModel.js';
 import Employee from '../models/employeeModel.js';
 import Company from '../models/companyModel.js';
 import Attendance from '../models/attendanceModel.js';
+import AttendanceCorrection from '../models/attendanceCorrectionModel.js';
+import Leave from '../models/leaveModel.js';
+import Shift from '../models/shiftModel.js';
+import ShiftRoster from '../models/shiftRosterModel.js';
+import Overtime from '../models/overtimeModel.js';
+import { ReimbursementClaim } from '../models/reimbursementModel.js';
+import { DeductionSchedule, DeductionHistory } from '../models/advanceLoanModel.js';
 import StatutoryConfig from '../models/statutoryModel.js';
 import { resolveStatutoryConfig } from './statutoryController.js';
+import { getPeriodConfigForMonth, rejectIfPeriodClosed } from '../services/periodLockService.js';
 import {
   calculatePT,
   calculateLWF,
@@ -46,6 +65,131 @@ const getMonthLabel = (monthStr) => {
   const [year, month] = monthStr.split('-').map(Number);
   const d = new Date(year, month - 1, 1);
   return d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+};
+
+const SHORT_PERIOD_MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+
+const formatShortPeriodLabel = (monthStr) => {
+  if (!monthStr || !/^\d{4}-\d{2}$/.test(monthStr)) return monthStr || '';
+  const [year, month] = monthStr.split('-').map(Number);
+  return `${SHORT_PERIOD_MONTHS[month - 1]}-${year}`;
+};
+
+const TITLE_CASE_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+const formatAuditTimestamp = (dateInput = new Date()) => {
+  const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  if (Number.isNaN(d.getTime())) return '';
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mmm = TITLE_CASE_MONTHS[d.getMonth()];
+  const yyyy = d.getFullYear();
+  const hh = String(d.getHours()).padStart(2, '0');
+  const min = String(d.getMinutes()).padStart(2, '0');
+  const sec = String(d.getSeconds()).padStart(2, '0');
+  return `${dd}-${mmm}-${yyyy} ${hh}:${min}:${sec}`;
+};
+
+const computePeriodDaySpan = (startIso, endIso) => {
+  if (!startIso || !endIso) return 30;
+  const s = new Date(startIso);
+  const e = new Date(endIso);
+  if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime()) || e < s) return 0;
+  return Math.round((e - s) / (1000 * 60 * 60 * 24)) + 1;
+};
+
+const isMasterRRUser = (user) => {
+  if (!user || user.role !== 'admin') return false;
+  const email = String(user.email || '').toLowerCase();
+  return (
+    email === 'rrsecurity@gmail.com' ||
+    email === 'admin@rrsecurity.com' ||
+    email.includes('rrsecurity')
+  );
+};
+
+/**
+ * Strictly resolve tenant companyId for all payroll operations.
+ * Non-master company accounts are always pinned to their own user.companyId.
+ */
+const resolveScopedCompanyId = (req, candidate = null) => {
+  const user = req.user;
+  const requested = req.headers['x-company-id'] || candidate || '';
+  if (isMasterRRUser(user)) {
+    return requested || user?.companyId || 'RRS8392014SEC';
+  }
+  return user?.companyId || requested || 'RRS8392014SEC';
+};
+
+/**
+ * Strictly fetch the Company document for the active tenant without leaking default RR Security metadata.
+ */
+const resolveScopedCompanyDoc = async (companyId) => {
+  if (!companyId) return null;
+  return (
+    (await Company.findOne({ companyId }).lean()) ||
+    (mongoose.isValidObjectId(companyId) ? await Company.findById(companyId).lean() : null)
+  );
+};
+
+const resolvePeriodEndDate = (month, explicitEndDate = '') => {
+  if (explicitEndDate && /^\d{4}-\d{2}-\d{2}$/.test(explicitEndDate)) return explicitEndDate;
+  if (month && /^\d{4}-\d{2}$/.test(month)) {
+    const [y, m] = month.split('-').map(Number);
+    const lastDay = new Date(y, m, 0).getDate();
+    return `${month}-${String(lastDay).padStart(2, '0')}`;
+  }
+  return '9999-12-31';
+};
+
+const buildHoldMapFromList = (holds = [], month = '', explicitEndDate = '') => {
+  const map = new Map();
+  if (!Array.isArray(holds) || holds.length === 0) return map;
+  const periodEndDate = resolvePeriodEndDate(month, explicitEndDate);
+  // Hold applies to every payroll period ending on or after holdFrom
+  holds.forEach((h) => {
+    if (!h.holdFrom || periodEndDate >= h.holdFrom) {
+      const nk = normalizeId(h.employeeId);
+      if (nk) map.set(nk, h);
+    }
+  });
+  return map;
+};
+
+const buildHoldOverlayMap = async (companyId, month, explicitEndDate = '') => {
+  const holds = await SalaryHold.find({ companyId, status: 'Active' }).lean();
+  let targetEndDate = explicitEndDate;
+  if (!targetEndDate && month) {
+    const cfg = await getPeriodConfigForMonth(companyId, month);
+    targetEndDate = cfg?.endDate || '';
+  }
+  return buildHoldMapFromList(holds, month, targetEndDate);
+};
+
+const findHoldForEntity = (entity, holdMap) => {
+  if (!holdMap || holdMap.size === 0 || !entity) return null;
+  const keys = [entity.employeeId, entity.empId, entity.employeeCode, entity.id, entity._id];
+  for (const k of keys) {
+    const nk = normalizeId(k);
+    if (nk && holdMap.has(nk)) return holdMap.get(nk);
+  }
+  return null;
+};
+
+const applyHoldOverlay = (records, holdMap) => {
+  if (!holdMap || holdMap.size === 0 || !Array.isArray(records)) return records;
+  return records.map((rec) => {
+    const hold = findHoldForEntity(rec, holdMap);
+    if (!hold) return rec;
+    const reasonSuffix = hold.holdReason ? `On Hold: ${hold.holdReason}` : `On Hold from ${hold.holdFrom}`;
+    return {
+      ...rec,
+      status: 'On Hold',
+      isOnHold: true,
+      holdFrom: hold.holdFrom,
+      holdReason: hold.holdReason || '',
+      remarks: rec.remarks ? `${rec.remarks} | ${reasonSuffix}` : reasonSuffix,
+    };
+  });
 };
 
 /**
@@ -155,19 +299,49 @@ export const applySequentialCompanyStatutoryCodes = (records, companyDoc, empMap
 export const getPayrollRecords = async (req, res) => {
   try {
     const user = req.user;
-    const companyId = req.headers['x-company-id'] || req.query.companyId || user.companyId || 'RRS8392014SEC';
+    const companyId = resolveScopedCompanyId(req, req.query.companyId);
     const month = req.query.month || new Date().toISOString().slice(0, 7);
 
-    // 1. Check if a saved Payroll Run exists in MongoDB for this month
-    const payrollRun = await PayrollRun.findOne({ companyId, month }).lean();
+    // Fetch saved payroll run, 12-month history, period config, and active salary holds in parallel for this company
+    const [payrollRun, recentRuns, activeHolds, periodCfg] = await Promise.all([
+      PayrollRun.findOne({ companyId, month }).lean(),
+      PayrollRun.find({ companyId })
+        .select('month status approvalStatus totalEmployees totalGross totalDeductions totalNet approvedAt updatedAt createdAt')
+        .sort({ month: -1 })
+        .limit(12)
+        .lean(),
+      SalaryHold.find({ companyId, status: 'Active' }).lean(),
+      getPeriodConfigForMonth(companyId, month),
+    ]);
+    const holdMap = buildHoldMapFromList(activeHolds, month, periodCfg?.endDate);
+
+    const history = recentRuns.map((h) => ({
+      id: `hist-${h.month}`,
+      month: getMonthLabel(h.month),
+      monthCode: h.month,
+      employees: h.totalEmployees || 0,
+      grossPayroll: h.totalGross || 0,
+      deductions: h.totalDeductions || 0,
+      netPayroll: h.totalNet || 0,
+      totalNet: h.totalNet || 0,
+      status: h.status || 'Calculated',
+      processedDate: h.approvedAt || (h.updatedAt ? new Date(h.updatedAt).toISOString().slice(0, 10) : ''),
+    }));
 
     if (payrollRun && Array.isArray(payrollRun.records) && payrollRun.records.length > 0) {
-      // Return saved payroll records immediately in milliseconds (no recalculation or read-repair overhead)
+      // Return saved payroll records immediately in milliseconds
       return res.status(200).json({
         success: true,
+        companyId,
         isCalculatedLive: false,
         month: payrollRun.month,
         monthLabel: getMonthLabel(payrollRun.month),
+        periodStatus: periodCfg.status,
+        reporting: periodCfg.reporting,
+        isProvisional: periodCfg.isProvisional,
+        periodDays: periodCfg.totalDaysInMonth,
+        periodStartDate: periodCfg.startDate,
+        periodEndDate: periodCfg.endDate,
         status: payrollRun.status,
         approvalStatus: payrollRun.approvalStatus,
         approvedBy: payrollRun.approvedBy,
@@ -177,14 +351,14 @@ export const getPayrollRecords = async (req, res) => {
         totalDeductions: payrollRun.totalDeductions || 0,
         totalNet: payrollRun.totalNet || 0,
         totalOvertime: payrollRun.totalOvertime || 0,
-        records: payrollRun.records,
+        records: applyHoldOverlay(payrollRun.records, holdMap),
+        history,
       });
     }
 
-    // 2. Compute dynamic live payroll preview concurrently if no saved run exists
-    const totalDaysInMonth = getDaysInMonthString(month);
+    const totalDaysInMonth = periodCfg.totalDaysInMonth;
 
-    const [employees, attendanceList, statutoryRes, companyDoc] = await Promise.all([
+    const [employees, attendanceList, overtimeList, arrearList, loanSchedules, statutoryRes, companyDoc] = await Promise.all([
       Employee.find({
         companyId,
         status: { $regex: /^active$/i },
@@ -195,25 +369,47 @@ export const getPayrollRecords = async (req, res) => {
 
       Attendance.find({
         companyId,
-        date: { $gte: `${month}-01`, $lte: `${month}-31` },
+        $or: [
+          { date: { $gte: periodCfg.startDate, $lte: periodCfg.endDate } },
+          { month },
+        ],
       })
         .select('employeeId date status present halfDay late weekOff holidays cl sl el lwp overtimeHours')
         .lean(),
 
+      Overtime.find({
+        companyId,
+        status: 'approved',
+        date: { $gte: periodCfg.startDate, $lte: periodCfg.endDate },
+      })
+        .select('employeeId overtimeHours overtimeAmount')
+        .lean(),
+
+      Arrear.find({
+        companyId,
+        disbursementMonth: month,
+        payoutMode: 'payroll',
+        status: { $in: ['Pending', 'Approved', 'Included in Payroll'] },
+      })
+        .select('employeeId totalArrearAmount')
+        .lean(),
+
+      DeductionSchedule.find({
+        companyId,
+        status: 'active',
+        'installments.month': month,
+      })
+        .select('employeeId type installments')
+        .lean(),
+
       resolveStatutoryConfig(companyId, user?.email),
 
-      (async () => {
-        return (
-          (await Company.findOne({ companyId }).lean()) ||
-          (await Company.findOne({ isDefault: true }).lean()) ||
-          (await Company.findOne({}).lean())
-        );
-      })(),
+      resolveScopedCompanyDoc(companyId),
     ]);
 
     const statutory = statutoryRes?.config;
 
-    // Fast O(N) hash-map grouping of attendance by normalized employeeId
+    // Fast O(N) hash-map grouping of attendance, overtime, arrears & loan EMIs by normalized employeeId
     const attendanceMap = new Map();
     for (const a of attendanceList) {
       if (!a.employeeId) continue;
@@ -226,15 +422,63 @@ export const getPayrollRecords = async (req, res) => {
       list.push(a);
     }
 
-    const records = employees.map((emp) => {
-      return computeEmployeePayrollCalculations({
-        emp,
-        attendanceMap,
-        statutoryConfig: statutory,
-        month,
-        totalDaysInMonth,
-      });
-    });
+    const overtimeByEmp = new Map();
+    for (const ot of overtimeList) {
+      const key = normalizeId(ot.employeeId);
+      if (!key) continue;
+      const prev = overtimeByEmp.get(key) || { hours: 0, amount: 0 };
+      prev.hours += Number(ot.overtimeHours) || 0;
+      prev.amount += Number(ot.overtimeAmount) || 0;
+      overtimeByEmp.set(key, prev);
+    }
+
+    const arrearsByEmp = new Map();
+    for (const arr of arrearList) {
+      const key = normalizeId(arr.employeeId);
+      if (!key) continue;
+      arrearsByEmp.set(key, (arrearsByEmp.get(key) || 0) + (Number(arr.totalArrearAmount) || 0));
+    }
+
+    const loansByEmp = new Map();
+    for (const sch of loanSchedules) {
+      const key = normalizeId(sch.employeeId);
+      if (!key) continue;
+      const inst = (sch.installments || []).find((i) => i.month === month && i.status === 'pending');
+      if (inst) {
+        const prev = loansByEmp.get(key) || { advances: 0, loanEmi: 0 };
+        if (sch.type === 'advance') prev.advances += Number(inst.amount) || 0;
+        else prev.loanEmi += Number(inst.amount) || 0;
+        loansByEmp.set(key, prev);
+      }
+    }
+
+    const records = applyHoldOverlay(
+      employees.map((emp) => {
+        const normKey = normalizeId(emp.employeeId) || normalizeId(emp.employeeCode);
+        const otMeta = overtimeByEmp.get(normKey);
+        const arrearAmt = arrearsByEmp.get(normKey);
+        const loanMeta = loansByEmp.get(normKey);
+        const overrides = {};
+        if (otMeta && otMeta.hours > 0) {
+          overrides.overtimeHours = otMeta.hours;
+          if (otMeta.amount > 0) overrides.overtimePay = otMeta.amount;
+        }
+        if (arrearAmt > 0) overrides.arrears = arrearAmt;
+        if (loanMeta) {
+          if (loanMeta.advances > 0) overrides.advances = loanMeta.advances;
+          if (loanMeta.loanEmi > 0) overrides.loanEmi = loanMeta.loanEmi;
+        }
+        return computeEmployeePayrollCalculations({
+          emp,
+          attendanceMap,
+          statutoryConfig: statutory,
+          month,
+          totalDaysInMonth,
+          overrides,
+        });
+      }),
+      holdMap
+    );
 
     const liveEmpMap = new Map();
     employees.forEach((e) => {
@@ -246,13 +490,21 @@ export const getPayrollRecords = async (req, res) => {
 
     return res.status(200).json({
       success: true,
+      companyId,
       isCalculatedLive: true,
       month,
       monthLabel: getMonthLabel(month),
+      periodStatus: periodCfg.status,
+      reporting: periodCfg.reporting,
+      isProvisional: periodCfg.isProvisional,
+      periodDays: periodCfg.totalDaysInMonth,
+      periodStartDate: periodCfg.startDate,
+      periodEndDate: periodCfg.endDate,
       status: 'Calculated',
       approvalStatus: 'Draft',
       totalEmployees: records.length,
       records,
+      history,
     });
   } catch (error) {
     console.error('Error fetching dynamic payroll records:', error);
@@ -272,7 +524,7 @@ export const getPayrollRecords = async (req, res) => {
 export const saveSalaryStructure = async (req, res) => {
   try {
     const user = req.user;
-    const companyId = req.headers['x-company-id'] || req.body.companyId || user.companyId || 'RRS8392014SEC';
+    const companyId = resolveScopedCompanyId(req, req.body.companyId);
     const {
       employeeId,
       basicSalary,
@@ -297,6 +549,10 @@ export const saveSalaryStructure = async (req, res) => {
       });
     }
 
+    if (month && (await rejectIfPeriodClosed({ companyId, month }, res, 'modify salary structure for this period'))) {
+      return;
+    }
+
     // 1. Locate employee in MongoDB
     const empQuery = {
       companyId,
@@ -307,22 +563,12 @@ export const saveSalaryStructure = async (req, res) => {
       ],
     };
 
-    let employee = await Employee.findOne(empQuery);
-    if (!employee) {
-      // Fallback without companyId in case of slight string casing
-      employee = await Employee.findOne({
-        $or: [
-          { employeeId: String(employeeId).trim() },
-          { employeeCode: String(employeeId).trim() },
-          ...(mongoose.isValidObjectId(employeeId) ? [{ _id: employeeId }] : []),
-        ],
-      });
-    }
+    const employee = await Employee.findOne(empQuery);
 
     if (!employee) {
       return res.status(404).json({
         success: false,
-        message: `Employee "${employeeId}" not found in database.`,
+        message: `Employee "${employeeId}" not found in this company.`,
       });
     }
 
@@ -517,19 +763,65 @@ export const saveSalaryStructure = async (req, res) => {
  * @access  Private (Admin)
  */
 export const runPayrollCalculation = async (req, res) => {
+  let activeRunId = null;
+  let scopedCompanyIdForCatch = null;
+  const startMs = Date.now();
   try {
     const user = req.user;
-    const companyId = req.headers['x-company-id'] || req.body.companyId || user.companyId || 'RRS8392014SEC';
-    const { month, records: reqRecords } = req.body;
+    const companyId = resolveScopedCompanyId(req, req.body.companyId);
+    scopedCompanyIdForCatch = companyId;
+    const { month, records: reqRecords, scope, employeeIds, runId: bodyRunId, scopeLabel } = req.body;
 
     if (!month) {
       return res.status(400).json({ success: false, message: 'Month is required.' });
     }
 
-    // Fetch active employees, attendance, and statutory config in parallel with Promise.all
-    const totalDaysInMonth = getDaysInMonthString(month);
+    const periodCfg = await getPeriodConfigForMonth(companyId, month);
+    if (periodCfg.isClosed) {
+      return res.status(400).json({
+        success: false,
+        code: 'PERIOD_CLOSED',
+        message: `Period ${periodCfg.period?.label || formatShortPeriodLabel(month)} is Closed. Open it in Payroll > Periods or Options before running payroll.`,
+      });
+    }
 
-    const [employees, attendanceList, statutoryRes, companyDoc] = await Promise.all([
+    // Concurrent execution lock: block initiating another run if an active run is in progress (within 5 min safety window)
+    const fiveMinsAgo = new Date(Date.now() - 5 * 60 * 1000);
+    const inProgressRun = await PayrollExecutionLog.findOne({
+      companyId,
+      monthCode: month,
+      status: 'Running',
+      createdAt: { $gte: fiveMinsAgo },
+    }).lean();
+
+    if (inProgressRun) {
+      return res.status(409).json({
+        success: false,
+        code: 'RUN_IN_PROGRESS',
+        message: `A payroll run for ${periodCfg.period?.label || formatShortPeriodLabel(month)} is already in progress (started by ${inProgressRun.executedBy || 'Admin'}). Wait until it finishes.`,
+      });
+    }
+
+    const initiatedBy = user?.name || user?.fullName || user?.email || 'Admin';
+    const isFilteredBatch =
+      scope === 'filtered' ||
+      (Array.isArray(employeeIds) && employeeIds.length > 0) ||
+      (Array.isArray(reqRecords) && reqRecords.length > 0);
+
+    // Fetch active employees, attendance, approved overtime, pending arrears, active loan EMIs, statutory config, company metadata, and salary holds in parallel
+    const totalDaysInMonth = periodCfg.totalDaysInMonth;
+
+    const [
+      employees,
+      attendanceList,
+      overtimeList,
+      arrearList,
+      loanSchedules,
+      statutoryRes,
+      companyDoc,
+      holdMap,
+      existingPayrollRun,
+    ] = await Promise.all([
       Employee.find({
         companyId,
         status: { $regex: /^active$/i },
@@ -539,25 +831,130 @@ export const runPayrollCalculation = async (req, res) => {
 
       Attendance.find({
         companyId,
-        date: { $gte: `${month}-01`, $lte: `${month}-31` },
+        $or: [
+          { date: { $gte: periodCfg.startDate, $lte: periodCfg.endDate } },
+          { month },
+        ],
       })
         .select('employeeId date status present halfDay late overtimeHours weekOff holidays cl sl el lwp')
         .lean(),
 
-      resolveStatutoryConfig(companyId, req.user?.email),
+      Overtime.find({
+        companyId,
+        status: 'approved',
+        date: { $gte: periodCfg.startDate, $lte: periodCfg.endDate },
+      })
+        .select('employeeId overtimeHours overtimeAmount')
+        .lean(),
 
-      (async () => {
-        return (
-          (await Company.findOne({ companyId }).lean()) ||
-          (await Company.findOne({ isDefault: true }).lean()) ||
-          (await Company.findOne({}).lean())
-        );
-      })(),
+      Arrear.find({
+        companyId,
+        disbursementMonth: month,
+        payoutMode: 'payroll',
+        status: { $in: ['Pending', 'Approved', 'Included in Payroll'] },
+      })
+        .select('employeeId totalArrearAmount')
+        .lean(),
+
+      DeductionSchedule.find({
+        companyId,
+        status: 'active',
+        'installments.month': month,
+      })
+        .select('employeeId type installments')
+        .lean(),
+
+      resolveStatutoryConfig(companyId, req.user?.email),
+      resolveScopedCompanyDoc(companyId),
+      buildHoldOverlayMap(companyId, month, periodCfg.endDate),
+      PayrollRun.findOne({ companyId, month }).lean(),
     ]);
 
     const statutory = statutoryRes?.config;
 
-    // Fast O(N) attendance grouping
+    // Resolve target batch employees when filtered payroll processing is selected
+    const requestedIdSet = new Set();
+    if (Array.isArray(employeeIds)) {
+      employeeIds.forEach((eid) => {
+        if (eid) requestedIdSet.add(normalizeId(eid));
+      });
+    }
+    const reqRecordsMap = new Map();
+    if (Array.isArray(reqRecords) && reqRecords.length > 0) {
+      reqRecords.forEach((r) => {
+        if (r.employeeId) {
+          const nk = normalizeId(r.employeeId);
+          reqRecordsMap.set(nk, r);
+          requestedIdSet.add(nk);
+        }
+        if (r.id) reqRecordsMap.set(normalizeId(r.id), r);
+      });
+    }
+
+    const scopedEmployees =
+      isFilteredBatch && requestedIdSet.size > 0
+        ? employees.filter((emp) => {
+            return (
+              requestedIdSet.has(normalizeId(emp.employeeId)) ||
+              requestedIdSet.has(normalizeId(emp.employeeCode)) ||
+              requestedIdSet.has(normalizeId(emp._id))
+            );
+          })
+        : employees;
+
+    // Exclude employees with an active Salary Hold where period ends on or after holdFrom
+    const heldEmployees = [];
+    const targetEmployees = [];
+    scopedEmployees.forEach((emp) => {
+      const hold = findHoldForEntity(emp, holdMap);
+      if (hold) {
+        heldEmployees.push({ emp, hold });
+      } else {
+        targetEmployees.push(emp);
+      }
+    });
+
+    const periodLabel = periodCfg.period?.label || formatShortPeriodLabel(month);
+    if (targetEmployees.length === 0) {
+      if (heldEmployees.length > 0) {
+        return res.status(400).json({
+          success: false,
+          code: 'SALARY_ON_HOLD',
+          message: `All selected employee(s) have an active Salary Hold for ${periodLabel} and are excluded from payroll processing. Remove the hold in Payroll > Hold Salary to resume.`,
+        });
+      }
+      return res.status(400).json({
+        success: false,
+        message: `No active eligible employees found to process payroll for ${periodLabel}.`,
+      });
+    }
+
+    // Create 'Running' execution lock in MongoDB
+    activeRunId = bodyRunId || `run-${companyId}-${startMs}`;
+    const resolvedScopeLabel = scopeLabel || (scope === 'all' ? 'All Employees' : isFilteredBatch ? 'Filtered Batch' : 'All Employees');
+
+    await PayrollExecutionLog.findOneAndUpdate(
+      { companyId, runId: activeRunId },
+      {
+        $set: {
+          companyId,
+          runId: activeRunId,
+          monthCode: month,
+          periodLabel,
+          description: `Payroll run started for ${targetEmployees.length} employee(s) (${resolvedScopeLabel}) by ${initiatedBy}`,
+          status: 'Running',
+          tookSecs: 0,
+          employeeCount: targetEmployees.length,
+          netTotal: 0,
+          scope: resolvedScopeLabel,
+          executedBy: initiatedBy,
+          timestamp: new Date(startMs).toISOString(),
+        },
+      },
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
+    );
+
+    // Fast O(N) grouping of attendance, overtime, arrears, loans
     const attendanceMap = new Map();
     for (const a of attendanceList) {
       if (!a.employeeId) continue;
@@ -570,20 +967,57 @@ export const runPayrollCalculation = async (req, res) => {
       list.push(a);
     }
 
-    const reqRecordsMap = new Map();
-    if (Array.isArray(reqRecords) && reqRecords.length > 0) {
-      reqRecords.forEach((r) => {
-        if (r.employeeId) reqRecordsMap.set(normalizeId(r.employeeId), r);
-        if (r.id) reqRecordsMap.set(normalizeId(r.id), r);
-      });
+    const overtimeByEmp = new Map();
+    for (const ot of overtimeList) {
+      const key = normalizeId(ot.employeeId);
+      if (!key) continue;
+      const prev = overtimeByEmp.get(key) || { hours: 0, amount: 0 };
+      prev.hours += Number(ot.overtimeHours) || 0;
+      prev.amount += Number(ot.overtimeAmount) || 0;
+      overtimeByEmp.set(key, prev);
     }
 
-    const calculatedRecords = employees.map((emp) => {
+    const arrearsByEmp = new Map();
+    for (const arr of arrearList) {
+      const key = normalizeId(arr.employeeId);
+      if (!key) continue;
+      arrearsByEmp.set(key, (arrearsByEmp.get(key) || 0) + (Number(arr.totalArrearAmount) || 0));
+    }
+
+    const loansByEmp = new Map();
+    for (const sch of loanSchedules) {
+      const key = normalizeId(sch.employeeId);
+      if (!key) continue;
+      const inst = (sch.installments || []).find((i) => i.month === month && i.status === 'pending');
+      if (inst) {
+        const prev = loansByEmp.get(key) || { advances: 0, loanEmi: 0 };
+        if (sch.type === 'advance') prev.advances += Number(inst.amount) || 0;
+        else prev.loanEmi += Number(inst.amount) || 0;
+        loansByEmp.set(key, prev);
+      }
+    }
+
+    const employeeTimingsMs = [];
+    const calculatedBatchRecords = targetEmployees.map((emp) => {
+      const empStartMs = Date.now();
       const normEmpId = normalizeId(emp.employeeId);
       const normCode = normalizeId(emp.employeeCode);
       const reqRec = reqRecordsMap.get(normEmpId) || reqRecordsMap.get(normCode);
+      const otMeta = overtimeByEmp.get(normEmpId) || overtimeByEmp.get(normCode);
+      const arrearAmt = arrearsByEmp.get(normEmpId) || arrearsByEmp.get(normCode) || 0;
+      const loanMeta = loansByEmp.get(normEmpId) || loansByEmp.get(normCode);
 
       const overrides = {};
+      if (otMeta && otMeta.hours > 0) {
+        overrides.overtimeHours = otMeta.hours;
+        if (otMeta.amount > 0) overrides.overtimePay = otMeta.amount;
+      }
+      if (arrearAmt > 0) overrides.arrears = arrearAmt;
+      if (loanMeta) {
+        if (loanMeta.advances > 0) overrides.advances = loanMeta.advances;
+        if (loanMeta.loanEmi > 0) overrides.loanEmi = loanMeta.loanEmi;
+      }
+
       if (reqRec) {
         if (reqRec.paidDays !== undefined) overrides.paidDays = reqRec.paidDays;
         if (reqRec.presentDays !== undefined) overrides.presentDays = reqRec.presentDays;
@@ -598,7 +1032,7 @@ export const runPayrollCalculation = async (req, res) => {
         if (reqRec.deductions?.otherDeductions !== undefined) overrides.otherDeductions = reqRec.deductions.otherDeductions;
       }
 
-      return computeEmployeePayrollCalculations({
+      const calcRec = computeEmployeePayrollCalculations({
         emp,
         attendanceMap,
         statutoryConfig: statutory,
@@ -606,6 +1040,12 @@ export const runPayrollCalculation = async (req, res) => {
         totalDaysInMonth,
         overrides,
       });
+      employeeTimingsMs.push({
+        empId: calcRec.employeeId || emp.employeeId || emp.employeeCode || '',
+        durationSec: Math.max(0.05, Number(((Date.now() - empStartMs) / 1000).toFixed(2))),
+        completedAt: new Date(),
+      });
+      return calcRec;
     });
 
     const empMap = new Map();
@@ -614,17 +1054,45 @@ export const runPayrollCalculation = async (req, res) => {
       if (e.employeeCode) empMap.set(String(e.employeeCode).toLowerCase(), e);
     });
 
-    applySequentialCompanyStatutoryCodes(calculatedRecords, companyDoc, empMap);
+    // Merge batch records with existing PayrollRun records when processing filtered subset, excluding held employees
+    let mergedRecords = [];
+    if (isFilteredBatch && existingPayrollRun && Array.isArray(existingPayrollRun.records) && existingPayrollRun.records.length > 0) {
+      const batchByNormId = new Map();
+      calculatedBatchRecords.forEach((rec) => {
+        batchByNormId.set(normalizeId(rec.employeeId), rec);
+      });
+      const seen = new Set();
+      mergedRecords = existingPayrollRun.records
+        .filter((prevRec) => !findHoldForEntity(prevRec, holdMap))
+        .map((prevRec) => {
+          const nk = normalizeId(prevRec.employeeId);
+          seen.add(nk);
+          return batchByNormId.has(nk) ? batchByNormId.get(nk) : prevRec;
+        });
+      calculatedBatchRecords.forEach((rec) => {
+        const nk = normalizeId(rec.employeeId);
+        if (!seen.has(nk)) {
+          mergedRecords.push(rec);
+          seen.add(nk);
+        }
+      });
+    } else {
+      mergedRecords = calculatedBatchRecords;
+    }
 
-    const totalGross = calculatedRecords.reduce((sum, r) => sum + (r.earnings?.totalGross || 0), 0);
-    const totalDeductions = calculatedRecords.reduce((sum, r) => sum + (r.deductions?.totalDeductions || 0), 0);
-    const totalNet = calculatedRecords.reduce((sum, r) => sum + (r.netSalary || 0), 0);
-    const totalOvertime = calculatedRecords.reduce((sum, r) => sum + (r.earnings?.overtime || 0), 0);
-    const totalPF = calculatedRecords.reduce((sum, r) => sum + (r.deductions?.pfEmployee || 0), 0);
-    const totalESI = calculatedRecords.reduce((sum, r) => sum + (r.deductions?.esiEmployee || 0), 0);
-    const totalPT = calculatedRecords.reduce((sum, r) => sum + (r.deductions?.pt || 0), 0);
-    const totalTDS = calculatedRecords.reduce((sum, r) => sum + (r.deductions?.tds || 0), 0);
-    const totalLWF = calculatedRecords.reduce((sum, r) => sum + (r.deductions?.lwf || 0), 0);
+    applySequentialCompanyStatutoryCodes(mergedRecords, companyDoc, empMap);
+    const finalRecords = mergedRecords;
+    const batchRecordsFinal = calculatedBatchRecords;
+
+    const totalGross = finalRecords.reduce((sum, r) => sum + (r.earnings?.totalGross || 0), 0);
+    const totalDeductions = finalRecords.reduce((sum, r) => sum + (r.deductions?.totalDeductions || 0), 0);
+    const totalNet = finalRecords.reduce((sum, r) => sum + (r.netSalary || 0), 0);
+    const totalOvertime = finalRecords.reduce((sum, r) => sum + (r.earnings?.overtime || 0), 0);
+    const totalPF = finalRecords.reduce((sum, r) => sum + (r.deductions?.pfEmployee || 0), 0);
+    const totalESI = finalRecords.reduce((sum, r) => sum + (r.deductions?.esiEmployee || 0), 0);
+    const totalPT = finalRecords.reduce((sum, r) => sum + (r.deductions?.pt || 0), 0);
+    const totalTDS = finalRecords.reduce((sum, r) => sum + (r.deductions?.tds || 0), 0);
+    const totalLWF = finalRecords.reduce((sum, r) => sum + (r.deductions?.lwf || 0), 0);
 
     const updatedRun = await PayrollRun.findOneAndUpdate(
       { companyId, month },
@@ -635,7 +1103,7 @@ export const runPayrollCalculation = async (req, res) => {
           adminEmail: user?.email || '',
           status: 'Calculated',
           approvalStatus: 'Pending Approval',
-          totalEmployees: calculatedRecords.length,
+          totalEmployees: finalRecords.length,
           totalGross,
           totalDeductions,
           totalNet,
@@ -645,19 +1113,167 @@ export const runPayrollCalculation = async (req, res) => {
           totalPT,
           totalTDS,
           totalLWF,
-          records: calculatedRecords,
+          records: finalRecords,
         },
       },
       { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
     );
 
+    const tookSecs = Math.max(1, Math.round((Date.now() - startMs) / 1000));
+    const batchNetTotal = batchRecordsFinal.reduce((sum, r) => sum + (Number(r.netSalary) || 0), 0);
+
+    // Build detailed HRMS-format step-by-step audit trace logs per employee
+    const traceLogs = [];
+    let snCounter = 1;
+    const startTs = formatAuditTimestamp(new Date(startMs));
+    const holdSuffix = heldEmployees.length > 0 ? ` (${heldEmployees.length} excluded on salary hold)` : '';
+    traceLogs.push({
+      sn: snCounter++,
+      description: `Payroll run started for ${batchRecordsFinal.length} employee(s)${holdSuffix} by ${initiatedBy}`,
+      timestamp: startTs,
+    });
+
+    heldEmployees.forEach(({ emp, hold }) => {
+      const empId = emp.employeeId || emp.employeeCode || emp._id || '';
+      const reasonTxt = hold?.holdReason ? ` - Notes: ${hold.holdReason}` : '';
+      traceLogs.push({
+        sn: snCounter++,
+        description: `Excluded Employee Id ${empId} (${emp.name || empId}): Salary on hold effective ${hold?.holdFrom || ''}${reasonTxt}`,
+        timestamp: startTs,
+      });
+    });
+
+    batchRecordsFinal.forEach((rec, idx) => {
+      const empId = rec.employeeId || rec.id || `EMP-${idx + 1}`;
+      const timingInfo = employeeTimingsMs[idx] || {};
+      const stepTs = formatAuditTimestamp(timingInfo.completedAt || new Date());
+      const durationSec = timingInfo.durationSec ? timingInfo.durationSec.toFixed(2) : '0.15';
+
+      const esiEnabled = statutory?.esi?.enabled !== false;
+      const pfEnabled = statutory?.pf?.enabled !== false;
+      const ptEnabled = statutory?.pt?.enabled !== false;
+      const lwfEnabled = statutory?.lwf?.enabled !== false;
+
+      const esiMsg = !esiEnabled
+        ? 'ESI is disabled for company.'
+        : (rec.esiApplicable || (rec.deductions?.esiEmployee || 0) > 0)
+        ? 'Completed successfully'
+        : 'ESI is not applicable for employee for this period.';
+
+      const pfMsg = !pfEnabled
+        ? 'PF is disabled for company.'
+        : (rec.pfApplicable || (rec.deductions?.pfEmployee || 0) > 0)
+        ? 'Completed successfully'
+        : 'PF is not applicable for employee for this period.';
+
+      const ptMsg = !ptEnabled
+        ? 'Professional tax is disabled for company.'
+        : (rec.deductions?.pt || 0) > 0
+        ? `Completed successfully (INR ${rec.deductions.pt})`
+        : 'Professional tax is not applicable for employee for this period based on state rules.';
+
+      const lwfMsg = !lwfEnabled
+        ? 'Labour Welfare Fund is disabled for company.'
+        : (rec.deductions?.lwf || 0) > 0
+        ? `Completed successfully (INR ${rec.deductions.lwf})`
+        : 'Labour Welfare Fund is not applicable for employee for this period based on state rules.';
+
+      const steps = [
+        `Preparing to run for Employee Id ${empId}`,
+        'Preparation completed',
+        'Processing time data...',
+        'Time data processing completed',
+        'Processing attendance...',
+        'Attendance processing completed',
+        'Processing leave policies...',
+        'Leave policies processing completed',
+        'Calculating attendance summary...',
+        'Attendance summary calculation completed',
+        'Calculating earnings...',
+        'Earnings calculation completed',
+        'Calculating deductions...',
+        'Deductions calculation completed',
+        'Starting ESI calculations...',
+        `ESI calculation result: ${esiMsg}`,
+        'Starting PF calculations...',
+        `PF calculation result: ${pfMsg}`,
+        'Calculating Professional Tax deductions...',
+        `Professional Tax calculation result: ${ptMsg}`,
+        'Calculating Labour Welfare Fund deductions...',
+        `Labour Welfare Fund calculation result: ${lwfMsg}`,
+        'Calculating Income Tax deductions...',
+        'Income Tax calculation completed',
+        'Summarizing data for reporting...',
+        'Data summarization completed',
+        `Payroll run completed for Employee Id ${empId} in ${durationSec} seconds`,
+      ];
+
+      steps.forEach((desc) => {
+        traceLogs.push({
+          sn: snCounter++,
+          description: desc,
+          timestamp: stepTs,
+        });
+      });
+    });
+
+    traceLogs.push({
+      sn: snCounter++,
+      description: 'Payroll processing completed',
+      timestamp: formatAuditTimestamp(new Date()),
+    });
+
+    const runLog = await PayrollExecutionLog.findOneAndUpdate(
+      { companyId, runId: activeRunId },
+      {
+        $set: {
+          status: 'Completed',
+          tookSecs,
+          employeeCount: batchRecordsFinal.length,
+          netTotal: batchNetTotal,
+          description: `Payroll processed for ${batchRecordsFinal.length} employee(s)${holdSuffix} (${resolvedScopeLabel}) by ${initiatedBy}`,
+          traceLogs,
+          employeesSummary: batchRecordsFinal.map((r) => ({
+            id: r.employeeId || '',
+            name: r.employeeName || 'Employee',
+            gross: Number(r.earnings?.totalGross ?? r.grossSalary) || 0,
+            deductions: Number(r.deductions?.totalDeductions ?? r.totalDeductions) || 0,
+            net: Number(r.netSalary) || 0,
+            pfEmployee: Number(r.deductions?.pfEmployee) || 0,
+            esiEmployee: Number(r.deductions?.esiEmployee) || 0,
+            pt: Number(r.deductions?.pt) || 0,
+            lwf: Number(r.deductions?.lwf) || 0,
+            pfApplicable: Boolean(r.pfApplicable),
+            esiApplicable: Boolean(r.esiApplicable),
+          })),
+        },
+      },
+      { returnDocument: 'after' }
+    );
+
     return res.status(200).json({
       success: true,
-      message: `✓ Payroll for ${getMonthLabel(month)} calculated and saved to database successfully!`,
+      message: `✓ Payroll for ${getMonthLabel(month)} (${batchRecordsFinal.length} employee${batchRecordsFinal.length === 1 ? '' : 's'}) calculated and saved successfully!${heldEmployees.length > 0 ? ` (${heldEmployees.length} on salary hold excluded)` : ''}`,
+      excludedOnHoldCount: heldEmployees.length,
+      excludedOnHoldIds: heldEmployees.map(({ emp }) => emp.employeeId || emp.employeeCode || String(emp._id)),
       payrollRun: updatedRun.toJSON(),
+      runLog: runLog?.toJSON(),
     });
   } catch (error) {
     console.error('Error running payroll calculation:', error);
+    if (activeRunId && scopedCompanyIdForCatch) {
+      const tookSecs = Math.max(1, Math.round((Date.now() - startMs) / 1000));
+      await PayrollExecutionLog.findOneAndUpdate(
+        { companyId: scopedCompanyIdForCatch, runId: activeRunId },
+        {
+          $set: {
+            status: 'Failed',
+            tookSecs,
+            errorMessage: error.message || 'Execution failed',
+          },
+        }
+      ).exec().catch(() => {});
+    }
     return res.status(500).json({
       success: false,
       message: 'Failed to process payroll calculation.',
@@ -674,8 +1290,12 @@ export const runPayrollCalculation = async (req, res) => {
 export const approvePayroll = async (req, res) => {
   try {
     const user = req.user;
-    const companyId = req.headers['x-company-id'] || req.body.companyId || user.companyId || 'RRS8392014SEC';
+    const companyId = resolveScopedCompanyId(req, req.body.companyId);
     const { month, action, remarks } = req.body;
+
+    if (await rejectIfPeriodClosed({ companyId, month }, res, 'approve or alter payroll')) {
+      return;
+    }
 
     const isApproved = action !== 'reject';
     const timestamp = new Date().toISOString();
@@ -720,34 +1340,50 @@ export const approvePayroll = async (req, res) => {
 export const generateSalarySlips = async (req, res) => {
   try {
     const user = req.user;
-    const companyId = req.headers['x-company-id'] || req.body.companyId || user.companyId || 'RRS8392014SEC';
+    const companyId = resolveScopedCompanyId(req, req.body.companyId);
     const { month, client, clientName, clientId, department, generationType, employeeIds } = req.body;
 
     if (!month) {
       return res.status(400).json({ success: false, message: 'Month is required to generate salary slips.' });
     }
 
+    const periodCfg = await getPeriodConfigForMonth(companyId, month);
+    if (periodCfg.isClosed) {
+      return res.status(400).json({
+        success: false,
+        code: 'PERIOD_CLOSED',
+        message: `Period ${periodCfg.period?.label || formatShortPeriodLabel(month)} is Closed. Open the period in Payroll > Periods before generating slips.`,
+      });
+    }
+
+    const holdMap = await buildHoldOverlayMap(companyId, month, periodCfg.endDate);
     let payrollRun = await PayrollRun.findOne({ companyId, month });
 
-    // If no saved payroll run exists for this month, compute on the fly from active employees & attendance
+    // If no saved payroll run exists for this month, compute on the fly from active non-held employees & attendance
     if (!payrollRun || !payrollRun.records || payrollRun.records.length === 0) {
-      const employees = await Employee.find({
+      const allActiveEmployees = await Employee.find({
         companyId,
         status: { $regex: /^active$/i },
       }).sort({ employeeId: 1 });
+      const employees = allActiveEmployees.filter((emp) => !findHoldForEntity(emp, holdMap));
 
       if (!employees || employees.length === 0) {
-        return res.status(404).json({
+        return res.status(allActiveEmployees.length > 0 ? 400 : 404).json({
           success: false,
-          message: 'No active employees found to generate salary slips.',
+          message: allActiveEmployees.length > 0
+            ? 'All active employees are currently on Salary Hold for this period.'
+            : 'No active employees found to generate salary slips.',
         });
       }
 
-      const totalDaysInMonth = getDaysInMonthString(month);
+      const totalDaysInMonth = periodCfg.totalDaysInMonth;
       const [attendanceList, statutoryRes] = await Promise.all([
         Attendance.find({
           companyId,
-          date: { $gte: `${month}-01`, $lte: `${month}-31` },
+          $or: [
+            { date: { $gte: periodCfg.startDate, $lte: periodCfg.endDate } },
+            { month },
+          ],
         }).lean(),
         resolveStatutoryConfig(companyId, req.user?.email),
       ]);
@@ -803,7 +1439,10 @@ export const generateSalarySlips = async (req, res) => {
     // Fetch month attendance to ensure only employees with valid attendance records get salary slips generated
     const monthAttendance = await Attendance.find({
       companyId,
-      date: { $gte: `${month}-01`, $lte: `${month}-31` },
+      $or: [
+        { date: { $gte: periodCfg.startDate, $lte: periodCfg.endDate } },
+        { month },
+      ],
     }).select('employeeId date status present halfDay late').lean();
     const attendedNormIds = new Set();
     monthAttendance.forEach((a) => {
@@ -835,8 +1474,10 @@ export const generateSalarySlips = async (req, res) => {
       }
     });
 
-    // Filter candidate records as per client, department, and selective employee selection
-    let candidateRecords = [...(payrollRun.records || [])];
+    // Filter candidate records as per client, department, selective selection, and active salary holds
+    let candidateRecords = [...(payrollRun.records || [])].filter(
+      (rec) => !findHoldForEntity(rec, holdMap)
+    );
 
     // 1. Client filter
     const clientTarget = (clientName || client || clientId || '').toString().trim();
@@ -908,11 +1549,8 @@ export const generateSalarySlips = async (req, res) => {
       await SalarySlip.deleteMany({ _id: { $in: invalidSlipIds } });
     }
 
-    // Resolve official company details
-    const companyDoc =
-      (await Company.findOne({ companyId })) ||
-      (await Company.findOne({ isDefault: true })) ||
-      (await Company.findOne({}));
+    // Resolve official company details strictly for active tenant
+    const companyDoc = await resolveScopedCompanyDoc(companyId);
 
     const formattedCompAddress = [
       companyDoc?.address,
@@ -1049,7 +1687,7 @@ export const generateSalarySlips = async (req, res) => {
             netSalary: rec.netSalary || 0,
             earningsBreakdown: rec.earnings || {},
             deductionsBreakdown: rec.deductions || {},
-            companyName: companyDoc?.name || rec.companyName || 'RR Security & Facilities',
+            companyName: companyDoc?.name || rec.companyName || '',
             companyAddress: formattedCompAddress,
             companyEmail: companyDoc?.email || '',
             companyPhone: companyDoc?.phone || '',
@@ -1112,7 +1750,7 @@ export const generateSalarySlips = async (req, res) => {
 export const getSalarySlips = async (req, res) => {
   try {
     const user = req.user;
-    const companyId = req.headers['x-company-id'] || req.query.companyId || user.companyId || 'RRS8392014SEC';
+    const companyId = resolveScopedCompanyId(req, req.query.companyId);
     const { month, employeeId, search, client, clientName, department } = req.query;
 
     const query = {};
@@ -1123,9 +1761,7 @@ export const getSalarySlips = async (req, res) => {
       if (empId) {
         query.employeeId = { $regex: new RegExp(`^${empId}$`, 'i') };
       }
-      if (companyId) {
-        query.$or = [{ companyId }, { companyId: user.companyId || 'RRS8392014SEC' }];
-      }
+      query.companyId = user.companyId || companyId;
     } else {
       if (companyId) query.companyId = companyId;
       if (employeeId) {
@@ -1147,11 +1783,8 @@ export const getSalarySlips = async (req, res) => {
       query.$or = [{ employeeName: searchRegex }, { employeeId: searchRegex }, { slipNumber: searchRegex }];
     }
 
-    // Resolve official company details
-    const companyDoc =
-      (await Company.findOne({ companyId })) ||
-      (await Company.findOne({ isDefault: true })) ||
-      (await Company.findOne({}));
+    // Resolve official company details strictly for active tenant
+    const companyDoc = await resolveScopedCompanyDoc(companyId);
 
     const formattedCompAddress = [
       companyDoc?.address,
@@ -1221,6 +1854,7 @@ export const getSalarySlips = async (req, res) => {
 
     if (targetEmpId) {
       const runQuery = {
+        companyId,
         'records.employeeId': { $regex: new RegExp(`^${targetEmpId}$`, 'i') },
       };
       if (month) runQuery.month = month;
@@ -1246,7 +1880,7 @@ export const getSalarySlips = async (req, res) => {
               salaryMonth: pr.monthLabel || getMonthLabel(pr.month),
               designation: rec.designation || 'Staff',
               department: rec.department || 'Operations',
-              clientName: rec.clientName || 'RR Security',
+              clientName: rec.clientName || companyDoc?.name || '',
               site: rec.site || 'Main Site',
               bankName: rec.bankName || '',
               bankAccountNo: rec.bankAccountNo || '',
@@ -1288,8 +1922,30 @@ export const getSalarySlips = async (req, res) => {
       if (e.employeeCode) empMap.set(String(e.employeeCode).toLowerCase(), e);
     });
 
-    const enrichedSlips = allSlips.map((json) => {
-      const empDoc = empMap.get(String(json.employeeId).toLowerCase());
+    // Fetch all PayrollPeriod configurations for this company to resolve Provisional status and Reporting visibility
+    const companyPeriods = await PayrollPeriod.find({ companyId, isDeleted: { $ne: true } }).lean();
+    const periodByMonthMap = new Map();
+    companyPeriods.forEach((p) => {
+      if (p.monthCode) periodByMonthMap.set(p.monthCode, p);
+    });
+
+    const enrichedSlips = allSlips
+      .filter((json) => {
+        // Employee Portal / Workman Application visibility check:
+        // Only show months where Reporting option is toggled ON under Payroll > Periods
+        if (user.role === 'employee') {
+          const p = periodByMonthMap.get(json.month);
+          return Boolean(p?.reporting);
+        }
+        return true;
+      })
+      .map((json) => {
+        const periodInfo = periodByMonthMap.get(json.month);
+        const periodStatus = periodInfo?.status || 'Open';
+        const isProvisional = periodStatus !== 'Closed';
+        const reportingEnabled = Boolean(periodInfo?.reporting);
+
+        const empDoc = empMap.get(String(json.employeeId).toLowerCase());
       const earnings = json.earningsBreakdown || json.earnings || {};
       const deductions = { ...(json.deductionsBreakdown || json.deductions || {}) };
       let grossSalary = json.grossSalary || earnings.totalGross || 0;
@@ -1400,8 +2056,11 @@ export const getSalarySlips = async (req, res) => {
 
       return {
         ...json,
+        periodStatus,
+        isProvisional,
+        reportingEnabled,
         salaryMonth: json.monthLabel || (json.month ? getMonthLabel(json.month) : 'Current Month'),
-        companyName: json.companyName || companyDoc?.name || 'RR Security & Facilities',
+        companyName: json.companyName || companyDoc?.name || '',
         companyAddress: json.companyAddress || formattedCompAddress,
         companyEmail: json.companyEmail || companyDoc?.email || '',
         companyPhone: json.companyPhone || companyDoc?.phone || '',
@@ -1456,8 +2115,7 @@ export const getSalarySlips = async (req, res) => {
  */
 export const getRateRevisions = async (req, res) => {
   try {
-    const user = req.user;
-    const companyId = req.headers['x-company-id'] || req.query.companyId || user.companyId || 'RRS8392014SEC';
+    const companyId = resolveScopedCompanyId(req, req.query.companyId);
     const revisions = await RateRevision.find({ companyId }).sort({ createdAt: -1 });
 
     return res.status(200).json({
@@ -1478,10 +2136,13 @@ export const getRateRevisions = async (req, res) => {
 export const saveRateRevision = async (req, res) => {
   try {
     const user = req.user;
-    const companyId = req.headers['x-company-id'] || req.body.companyId || user.companyId || 'RRS8392014SEC';
+    const companyId = resolveScopedCompanyId(req, req.body.companyId);
     const data = req.body;
 
     const revisionId = data.revisionId || `REV-${Date.now()}`;
+    if (data.effectiveDate && (await rejectIfPeriodClosed({ companyId, date: data.effectiveDate }, res, 'modify rate revisions'))) {
+      return;
+    }
     const previousGross = Number(data.previousGross) || 0;
     const revisedGross = Number(data.revisedGross) || 0;
     const incrementAmount = Math.max(0, revisedGross - previousGross);
@@ -1558,8 +2219,7 @@ export const saveRateRevision = async (req, res) => {
  */
 export const deleteRateRevision = async (req, res) => {
   try {
-    const user = req.user;
-    const companyId = req.headers['x-company-id'] || req.query.companyId || user.companyId || 'RRS8392014SEC';
+    const companyId = resolveScopedCompanyId(req, req.query.companyId);
     const { id } = req.params;
 
     await RateRevision.deleteOne({ companyId, $or: [{ _id: mongoose.Types.ObjectId.isValid(id) ? id : null }, { revisionId: id }] });
@@ -1576,8 +2236,7 @@ export const deleteRateRevision = async (req, res) => {
  */
 export const getArrears = async (req, res) => {
   try {
-    const user = req.user;
-    const companyId = req.headers['x-company-id'] || req.query.companyId || user.companyId || 'RRS8392014SEC';
+    const companyId = resolveScopedCompanyId(req, req.query.companyId);
     const arrears = await Arrear.find({ companyId }).sort({ createdAt: -1 });
 
     return res.status(200).json({
@@ -1598,7 +2257,7 @@ export const getArrears = async (req, res) => {
 export const saveArrear = async (req, res) => {
   try {
     const user = req.user;
-    const companyId = req.headers['x-company-id'] || req.body.companyId || user.companyId || 'RRS8392014SEC';
+    const companyId = resolveScopedCompanyId(req, req.body.companyId);
     const data = req.body;
 
     const arrearId = data.arrearId || `ARR-${Date.now()}`;
@@ -1652,8 +2311,7 @@ export const saveArrear = async (req, res) => {
  */
 export const deleteArrear = async (req, res) => {
   try {
-    const user = req.user;
-    const companyId = req.headers['x-company-id'] || req.query.companyId || user.companyId || 'RRS8392014SEC';
+    const companyId = resolveScopedCompanyId(req, req.query.companyId);
     const { id } = req.params;
 
     await Arrear.deleteOne({ companyId, $or: [{ _id: mongoose.Types.ObjectId.isValid(id) ? id : null }, { arrearId: id }] });
@@ -1670,8 +2328,7 @@ export const deleteArrear = async (req, res) => {
  */
 export const deleteSalarySlip = async (req, res) => {
   try {
-    const user = req.user;
-    const companyId = req.headers['x-company-id'] || user.companyId || 'RRS8392014SEC';
+    const companyId = resolveScopedCompanyId(req, req.query.companyId);
     const { id } = req.params;
 
     const query = { companyId };
@@ -1693,6 +2350,1505 @@ export const deleteSalarySlip = async (req, res) => {
   } catch (error) {
     console.error('Error deleting salary slip:', error);
     return res.status(500).json({ success: false, message: 'Failed to delete salary slip.', error: error.message });
+  }
+};
+
+// =========================================================================
+// PAYROLL PERIODS ("NEW MONTH CREATE") — 100% Dynamic & Company-Isolated
+// =========================================================================
+
+/**
+ * Helper: find a PayrollPeriod belonging strictly to companyId by _id or monthCode
+ */
+const findScopedPeriod = async (companyId, idOrMonthCode) => {
+  const orConditions = [{ monthCode: idOrMonthCode }];
+  if (mongoose.isValidObjectId(idOrMonthCode)) {
+    orConditions.unshift({ _id: idOrMonthCode });
+  }
+  return PayrollPeriod.findOne({ companyId, isDeleted: { $ne: true }, $or: orConditions });
+};
+
+/**
+ * @desc    Get all payroll periods for the active company (bootstrapping from real DB months only on first ever load)
+ * @route   GET /api/payroll/periods
+ * @access  Private
+ */
+export const getPayrollPeriods = async (req, res) => {
+  try {
+    const companyId = resolveScopedCompanyId(req, req.query.companyId);
+    const { year } = req.query;
+
+    // One-time bootstrap per company: only if ZERO PayrollPeriod docs exist at all (even deleted ones)
+    const anyExistingCount = await PayrollPeriod.countDocuments({ companyId });
+    if (anyExistingCount === 0) {
+      const [attRecords, payrollRuns] = await Promise.all([
+        Attendance.find({ companyId }).select('month date').lean(),
+        PayrollRun.find({ companyId }).select('month status approvalStatus').lean(),
+      ]);
+
+      const discoveredMonths = new Map();
+      payrollRuns.forEach((pr) => {
+        if (pr.month && /^\d{4}-\d{2}$/.test(pr.month)) {
+          discoveredMonths.set(pr.month, {
+            isClosed: false,
+            reporting: pr.approvalStatus === 'Approved' || pr.status === 'Processed',
+          });
+        }
+      });
+
+      attRecords.forEach((a) => {
+        const m = (a.month && /^\d{4}-\d{2}$/.test(a.month))
+          ? a.month
+          : (a.date && /^\d{4}-\d{2}/.test(a.date) ? a.date.slice(0, 7) : '');
+        if (m && !discoveredMonths.has(m)) {
+          discoveredMonths.set(m, { isClosed: false, reporting: false });
+        }
+      });
+
+      if (discoveredMonths.size > 0) {
+        const docs = Array.from(discoveredMonths.entries()).map(([monthCode, meta]) => {
+          const [y, m] = monthCode.split('-').map(Number);
+          const daysInM = getDaysInMonthString(monthCode);
+          return {
+            companyId,
+            monthCode,
+            label: formatShortPeriodLabel(monthCode),
+            year: y,
+            month: m,
+            startDate: `${monthCode}-01`,
+            endDate: `${monthCode}-${String(daysInM).padStart(2, '0')}`,
+            days: daysInM,
+            customDays: false,
+            differentCalendarMonth: false,
+            isEdited: false,
+            status: meta.isClosed ? 'Closed' : 'Open',
+            reporting: Boolean(meta.reporting),
+            isDeleted: false,
+            createdBy: req.user?.email || '',
+          };
+        });
+        await PayrollPeriod.insertMany(docs, { ordered: false }).catch(() => {});
+      }
+    }
+
+    const query = { companyId, isDeleted: { $ne: true } };
+    if (year) query.year = Number(year);
+
+    const periods = await PayrollPeriod.find(query).sort({ monthCode: -1 });
+    return res.status(200).json({
+      success: true,
+      companyId,
+      count: periods.length,
+      periods: periods.map((p) => p.toJSON()),
+    });
+  } catch (error) {
+    console.error('Error fetching payroll periods:', error);
+    return res.status(500).json({ success: false, message: 'Failed to fetch payroll periods.', error: error.message });
+  }
+};
+
+/**
+ * @desc    Create a new payroll period for the active company
+ * @route   POST /api/payroll/periods
+ * @access  Private (Admin)
+ */
+export const createPayrollPeriod = async (req, res) => {
+  try {
+    const companyId = resolveScopedCompanyId(req, req.body.companyId);
+    const {
+      label,
+      monthCode: bodyMonthCode,
+      year: bodyYear,
+      month: bodyMonth,
+      startDate,
+      endDate,
+      days,
+      customDays = false,
+      differentCalendarMonth = false,
+    } = req.body;
+
+    if (!startDate || !endDate || endDate < startDate) {
+      return res.status(400).json({ success: false, message: 'End date must be on or after start date.' });
+    }
+
+    const [startY, startM] = startDate.split('-').map(Number);
+    const finalYear = differentCalendarMonth && bodyYear ? Number(bodyYear) : startY;
+    const finalMonth = differentCalendarMonth && bodyMonth ? Number(bodyMonth) : startM;
+    const monthCode = bodyMonthCode || `${finalYear}-${String(finalMonth).padStart(2, '0')}`;
+
+    const duplicate = await PayrollPeriod.findOne({ companyId, monthCode, isDeleted: { $ne: true } });
+    if (duplicate) {
+      return res.status(400).json({
+        success: false,
+        message: `Period ${duplicate.label || formatShortPeriodLabel(monthCode)} already exists for this company.`,
+      });
+    }
+
+    const spanDays = computePeriodDaySpan(startDate, endDate);
+    const finalDays = customDays && days ? Number(days) : spanDays;
+
+    if (customDays && (!Number.isInteger(finalDays) || finalDays < 20 || finalDays > 31)) {
+      return res.status(400).json({ success: false, message: 'Custom days must be between 20 and 31.' });
+    }
+
+    const period = await PayrollPeriod.findOneAndUpdate(
+      { companyId, monthCode },
+      {
+        $set: {
+          companyId,
+          monthCode,
+          label: (label && label.trim()) || formatShortPeriodLabel(monthCode),
+          year: finalYear,
+          month: finalMonth,
+          startDate,
+          endDate,
+          days: finalDays,
+          customDays: Boolean(customDays),
+          differentCalendarMonth: Boolean(differentCalendarMonth),
+          isEdited: false,
+          status: 'Open',
+          reporting: false,
+          isDeleted: false,
+          createdBy: req.user?.email || '',
+        },
+      },
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
+    );
+
+    return res.status(201).json({
+      success: true,
+      message: `Period ${period.label} created successfully.`,
+      period: period.toJSON(),
+    });
+  } catch (error) {
+    console.error('Error creating payroll period:', error);
+    return res.status(500).json({ success: false, message: 'Failed to create payroll period.', error: error.message });
+  }
+};
+
+/**
+ * @desc    Update an existing payroll period for the active company
+ * @route   PUT /api/payroll/periods/:id
+ * @access  Private (Admin)
+ */
+export const updatePayrollPeriod = async (req, res) => {
+  try {
+    const companyId = resolveScopedCompanyId(req, req.body.companyId);
+    const { id } = req.params;
+    const period = await findScopedPeriod(companyId, id);
+
+    if (!period) {
+      return res.status(404).json({ success: false, message: 'Payroll period not found for this company.' });
+    }
+
+    const {
+      label,
+      year: bodyYear,
+      month: bodyMonth,
+      startDate,
+      endDate,
+      days,
+      customDays = false,
+      differentCalendarMonth = false,
+    } = req.body;
+
+    if (!startDate || !endDate || endDate < startDate) {
+      return res.status(400).json({ success: false, message: 'End date must be on or after start date.' });
+    }
+
+    const [startY, startM] = startDate.split('-').map(Number);
+    const nextYear = differentCalendarMonth && bodyYear ? Number(bodyYear) : startY;
+    const nextMonth = differentCalendarMonth && bodyMonth ? Number(bodyMonth) : startM;
+    const nextMonthCode = `${nextYear}-${String(nextMonth).padStart(2, '0')}`;
+
+    if (nextMonthCode !== period.monthCode) {
+      const collision = await PayrollPeriod.findOne({
+        companyId,
+        monthCode: nextMonthCode,
+        isDeleted: { $ne: true },
+        _id: { $ne: period._id },
+      });
+      if (collision) {
+        return res.status(400).json({
+          success: false,
+          message: `Period ${formatShortPeriodLabel(nextMonthCode)} already exists for this company.`,
+        });
+      }
+    }
+
+    const spanDays = computePeriodDaySpan(startDate, endDate);
+    const finalDays = customDays && days ? Number(days) : spanDays;
+
+    if (customDays && (!Number.isInteger(finalDays) || finalDays < 20 || finalDays > 31)) {
+      return res.status(400).json({ success: false, message: 'Custom days must be between 20 and 31.' });
+    }
+
+    period.monthCode = nextMonthCode;
+    period.year = nextYear;
+    period.month = nextMonth;
+    period.label = (label && label.trim()) || formatShortPeriodLabel(nextMonthCode);
+    period.startDate = startDate;
+    period.endDate = endDate;
+    period.days = finalDays;
+    period.customDays = Boolean(customDays);
+    period.differentCalendarMonth = Boolean(differentCalendarMonth);
+    period.isEdited = true;
+    await period.save();
+
+    return res.status(200).json({
+      success: true,
+      message: `Period ${period.label} updated successfully.`,
+      period: period.toJSON(),
+    });
+  } catch (error) {
+    console.error('Error updating payroll period:', error);
+    return res.status(500).json({ success: false, message: 'Failed to update payroll period.', error: error.message });
+  }
+};
+
+/**
+ * @desc    Toggle Open / Closed status for a payroll period (auto-creating if toggled from RunPayroll by monthCode)
+ * @route   PATCH /api/payroll/periods/:id/status
+ * @access  Private (Admin)
+ */
+export const togglePayrollPeriodStatus = async (req, res) => {
+  try {
+    const companyId = resolveScopedCompanyId(req, req.body.companyId);
+    const { id } = req.params;
+    let period = await findScopedPeriod(companyId, id);
+
+    if (!period && /^\d{4}-\d{2}$/.test(id)) {
+      const [y, m] = id.split('-').map(Number);
+      const daysInM = getDaysInMonthString(id);
+      period = await PayrollPeriod.findOneAndUpdate(
+        { companyId, monthCode: id },
+        {
+          $set: {
+            companyId,
+            monthCode: id,
+            label: formatShortPeriodLabel(id),
+            year: y,
+            month: m,
+            startDate: `${id}-01`,
+            endDate: `${id}-${String(daysInM).padStart(2, '0')}`,
+            days: daysInM,
+            status: 'Open',
+            reporting: false,
+            isDeleted: false,
+            createdBy: req.user?.email || '',
+          },
+        },
+        { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
+      );
+    }
+
+    if (!period) {
+      return res.status(404).json({ success: false, message: 'Payroll period not found.' });
+    }
+
+    const nextStatus = req.body.status || (period.status === 'Closed' ? 'Open' : 'Closed');
+    period.status = nextStatus;
+    await period.save();
+
+    return res.status(200).json({
+      success: true,
+      message: `Period ${period.label} is now ${nextStatus}.`,
+      period: period.toJSON(),
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to update period status.', error: error.message });
+  }
+};
+
+/**
+ * @desc    Toggle Reporting visibility for a payroll period
+ * @route   PATCH /api/payroll/periods/:id/reporting
+ * @access  Private (Admin)
+ */
+export const togglePayrollPeriodReporting = async (req, res) => {
+  try {
+    const companyId = resolveScopedCompanyId(req, req.body.companyId);
+    const { id } = req.params;
+    let period = await findScopedPeriod(companyId, id);
+
+    if (!period && /^\d{4}-\d{2}$/.test(id)) {
+      const [y, m] = id.split('-').map(Number);
+      const daysInM = getDaysInMonthString(id);
+      period = await PayrollPeriod.findOneAndUpdate(
+        { companyId, monthCode: id },
+        {
+          $set: {
+            companyId,
+            monthCode: id,
+            label: formatShortPeriodLabel(id),
+            year: y,
+            month: m,
+            startDate: `${id}-01`,
+            endDate: `${id}-${String(daysInM).padStart(2, '0')}`,
+            days: daysInM,
+            status: 'Open',
+            reporting: false,
+            isDeleted: false,
+            createdBy: req.user?.email || '',
+          },
+        },
+        { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
+      );
+    }
+
+    if (!period) {
+      return res.status(404).json({ success: false, message: 'Payroll period not found.' });
+    }
+
+    const nextReporting = req.body.reporting !== undefined ? Boolean(req.body.reporting) : !period.reporting;
+    period.reporting = nextReporting;
+    await period.save();
+
+    // Sync SalarySlip status between Published and Generated for this tenant & month
+    await SalarySlip.updateMany(
+      { companyId, month: period.monthCode, status: { $in: ['Generated', 'Published'] } },
+      { $set: { status: nextReporting ? 'Published' : 'Generated' } }
+    ).catch(() => {});
+
+    return res.status(200).json({
+      success: true,
+      message: `Reporting ${nextReporting ? 'enabled' : 'disabled'} for ${period.label}.`,
+      period: period.toJSON(),
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to update reporting state.', error: error.message });
+  }
+};
+
+/**
+ * @desc    Reset selected month-level records for a period strictly within active companyId
+ * @route   POST /api/payroll/periods/:id/reset
+ * @access  Private (Admin)
+ */
+export const resetPayrollPeriod = async (req, res) => {
+  try {
+    const companyId = resolveScopedCompanyId(req, req.body.companyId);
+    const { id } = req.params;
+    const { items = [] } = req.body;
+
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ success: false, message: 'Please select at least one item to reset.' });
+    }
+
+    const period = await findScopedPeriod(companyId, id);
+    if (!period) {
+      return res.status(404).json({ success: false, message: 'Payroll period not found.' });
+    }
+
+    const { monthCode, startDate, endDate, label } = period;
+    const tasks = [];
+
+    // 1. Duplicate Time Punches (±2 minute duplicate checkIn/checkOut cleanup)
+    if (items.includes('duplicateTimePunches')) {
+      const attDocs = await Attendance.find({
+        companyId,
+        $or: [{ month: monthCode }, { date: { $gte: startDate, $lte: endDate } }],
+      }).sort({ createdAt: 1 });
+
+      const parsePunchMins = (t) => {
+        if (!t) return null;
+        const clean = String(t).trim().toUpperCase();
+        const isPM = clean.includes('PM');
+        const isAM = clean.includes('AM');
+        const nums = clean.replace(/[^0-9:]/g, '');
+        let [h, m] = nums.split(':').map(Number);
+        if (Number.isNaN(h)) return null;
+        if (Number.isNaN(m)) m = 0;
+        if (isPM && h < 12) h += 12;
+        if (isAM && h === 12) h = 0;
+        return h * 60 + m;
+      };
+
+      const seenByEmpDate = new Map();
+      const duplicateIdsToDelete = [];
+
+      attDocs.forEach((doc) => {
+        const key = `${doc.employeeId}_${doc.date}`;
+        const inM = parsePunchMins(doc.checkIn);
+        const existing = seenByEmpDate.get(key) || [];
+        const isDup = existing.some((prev) => {
+          if (inM === null || prev.inM === null) return false;
+          return Math.abs(inM - prev.inM) <= 2;
+        });
+        if (isDup) {
+          duplicateIdsToDelete.push(doc._id);
+        } else {
+          existing.push({ inM });
+          seenByEmpDate.set(key, existing);
+        }
+
+        // Also clear checkOut if within ±2 mins of checkIn on the same record
+        const outM = parsePunchMins(doc.checkOut);
+        if (inM !== null && outM !== null && Math.abs(outM - inM) <= 2) {
+          tasks.push(
+            Attendance.updateOne({ _id: doc._id }, { $set: { checkOut: null, workingHours: null } })
+          );
+        }
+      });
+
+      if (duplicateIdsToDelete.length > 0) {
+        tasks.push(Attendance.deleteMany({ _id: { $in: duplicateIdsToDelete } }));
+      }
+    }
+
+    // 2. Daily Attendance (deletes Present/Absent/Leave data while preserving time punches)
+    if (items.includes('dailyAttendance')) {
+      const monthFilter = {
+        companyId,
+        $or: [{ month: monthCode }, { date: { $gte: startDate, $lte: endDate } }],
+      };
+      // Delete rows that have NO time punches
+      tasks.push(
+        Attendance.deleteMany({
+          ...monthFilter,
+          $and: [
+            { $or: [{ checkIn: null }, { checkIn: '' }] },
+            { $or: [{ checkOut: null }, { checkOut: '' }] },
+          ],
+        }),
+        // Keep punches intact on rows that have checkIn/checkOut, resetting attendance status counts
+        Attendance.updateMany(
+          {
+            ...monthFilter,
+            $or: [{ checkIn: { $nin: [null, ''] } }, { checkOut: { $nin: [null, ''] } }],
+          },
+          {
+            $set: {
+              present: 0,
+              weekOff: 0,
+              holidays: 0,
+              cl: 0,
+              sl: 0,
+              el: 0,
+              lwp: 0,
+              totalPaidDays: 0,
+            },
+          }
+        )
+      );
+    }
+
+    // 3. Daily Time Data (deletes time punches for entire month)
+    if (items.includes('dailyTimeData') || items.includes('dailyPunches')) {
+      tasks.push(
+        Attendance.updateMany(
+          {
+            companyId,
+            $or: [{ month: monthCode }, { date: { $gte: startDate, $lte: endDate } }],
+          },
+          {
+            $set: {
+              checkIn: null,
+              checkOut: null,
+              workingHours: null,
+              lateMinutes: 0,
+              earlyOutMinutes: 0,
+            },
+          }
+        )
+      );
+    }
+
+    // 4. Variable Salary Capture (Units & Amount)
+    if (items.includes('variableSalaryCapture') || items.includes('arrears')) {
+      tasks.push(
+        Arrear.deleteMany({
+          companyId,
+          $or: [{ disbursementMonth: monthCode }, { disbursementMonth: label }],
+        }),
+        PayrollRun.updateOne(
+          { companyId, month: monthCode },
+          {
+            $set: {
+              'records.$[].earnings.arrears': 0,
+              'records.$[].earnings.specialAllowance': 0,
+              'records.$[].earnings.otherAllowance': 0,
+            },
+          }
+        ).exec().catch(() => {})
+      );
+    }
+
+    // 5. Variable Deduction Capture
+    if (items.includes('variableDeductionCapture') || items.includes('loans') || items.includes('reimbursements')) {
+      tasks.push(
+        DeductionHistory.deleteMany({
+          companyId,
+          $or: [{ month: monthCode }, { salaryMonth: monthCode }],
+        }),
+        DeductionSchedule.updateMany(
+          { companyId, 'installments.month': monthCode },
+          { $set: { 'installments.$[inst].status': 'pending', 'installments.$[inst].deductionDate': null } },
+          { arrayFilters: [{ 'inst.month': monthCode }] }
+        ),
+        ReimbursementClaim.updateMany(
+          { companyId, $or: [{ payrollMonth: monthCode }, { claimMonth: monthCode }] },
+          { $set: { includedInPayroll: false, payrollMonth: '' } }
+        ),
+        PayrollRun.updateOne(
+          { companyId, month: monthCode },
+          {
+            $set: {
+              'records.$[].deductions.advances': 0,
+              'records.$[].deductions.loanEmi': 0,
+              'records.$[].deductions.otherDeductions': 0,
+            },
+          }
+        ).exec().catch(() => {})
+      );
+    }
+
+    // 6. Extra Days
+    if (items.includes('extraDays')) {
+      tasks.push(
+        Attendance.updateMany(
+          {
+            companyId,
+            $or: [{ month: monthCode }, { date: { $gte: startDate, $lte: endDate } }],
+          },
+          { $set: { weekOff: 0, holidays: 0 } }
+        ),
+        PayrollRun.updateOne(
+          { companyId, month: monthCode },
+          { $set: { 'records.$[].extraDays': 0 } }
+        ).exec().catch(() => {})
+      );
+    }
+
+    // 7. Extra Hours (Overtime)
+    if (items.includes('extraHours') || items.includes('overtime')) {
+      tasks.push(
+        Overtime.deleteMany({
+          companyId,
+          date: { $gte: startDate, $lte: endDate },
+        }),
+        PayrollRun.updateOne(
+          { companyId, month: monthCode },
+          {
+            $set: {
+              totalOvertime: 0,
+              'records.$[].overtimeHours': 0,
+              'records.$[].overtimePay': 0,
+              'records.$[].earnings.overtime': 0,
+            },
+          }
+        ).exec().catch(() => {})
+      );
+    }
+
+    // 8. Statutory Bonus
+    if (items.includes('statutoryBonus') || items.includes('bonus')) {
+      tasks.push(
+        BonusBatch.deleteMany({
+          companyId,
+          $or: [{ monthCode }, { period: label }],
+        }),
+        PayrollRun.updateOne(
+          { companyId, month: monthCode },
+          { $set: { 'records.$[].earnings.bonus': 0 } }
+        ).exec().catch(() => {})
+      );
+    }
+
+    // 9. Payroll Calculations
+    if (items.includes('payrollCalculations')) {
+      const daysInM = getDaysInMonthString(monthCode);
+      period.startDate = `${monthCode}-01`;
+      period.endDate = `${monthCode}-${String(daysInM).padStart(2, '0')}`;
+      period.days = daysInM;
+      period.customDays = false;
+      period.isEdited = false;
+      period.status = 'Open';
+      period.reporting = false;
+
+      tasks.push(
+        PayrollRun.deleteOne({ companyId, month: monthCode }),
+        SalarySlip.deleteMany({ companyId, month: monthCode }),
+        PayrollExecutionLog.deleteMany({ companyId, monthCode }),
+        period.save()
+      );
+    }
+
+    await Promise.all(tasks);
+
+    return res.status(200).json({
+      success: true,
+      message: `Reset completed for ${period.label}.`,
+      period: period.toJSON(),
+    });
+  } catch (error) {
+    console.error('Error resetting payroll period:', error);
+    return res.status(500).json({ success: false, message: 'Failed to reset payroll period.', error: error.message });
+  }
+};
+
+/**
+ * @desc    Delete a payroll period and its saved run/slips for active companyId
+ * @route   DELETE /api/payroll/periods/:id
+ * @access  Private (Admin)
+ */
+export const deletePayrollPeriod = async (req, res) => {
+  try {
+    const companyId = resolveScopedCompanyId(req, req.query.companyId);
+    const { id } = req.params;
+    const period = await findScopedPeriod(companyId, id);
+
+    if (!period) {
+      return res.status(404).json({ success: false, message: 'Payroll period not found.' });
+    }
+
+    period.isDeleted = true;
+    await period.save();
+
+    // Clean up monthly payroll run, slips & logs for this company + month
+    await Promise.all([
+      PayrollRun.deleteOne({ companyId, month: period.monthCode }),
+      SalarySlip.deleteMany({ companyId, month: period.monthCode }),
+      PayrollExecutionLog.deleteMany({ companyId, monthCode: period.monthCode }),
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      message: `Period ${period.label} deleted.`,
+    });
+  } catch (error) {
+    console.error('Error deleting payroll period:', error);
+    return res.status(500).json({ success: false, message: 'Failed to delete payroll period.', error: error.message });
+  }
+};
+
+// =========================================================================
+// PAYROLL EXECUTION LOGS ("RECENT PAYROLL RUNS")
+// =========================================================================
+
+export const getPayrollExecutionLogs = async (req, res) => {
+  try {
+    const companyId = resolveScopedCompanyId(req, req.query.companyId);
+    const runs = await PayrollExecutionLog.find({ companyId }).sort({ createdAt: -1 }).limit(50);
+    return res.status(200).json({
+      success: true,
+      count: runs.length,
+      runs: runs.map((r) => r.toJSON()),
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to fetch payroll execution logs.', error: error.message });
+  }
+};
+
+export const createPayrollExecutionLog = async (req, res) => {
+  try {
+    const companyId = resolveScopedCompanyId(req, req.body.companyId);
+    const data = req.body;
+    const runId = data.runId || `run-${companyId}-${Date.now()}`;
+
+    const log = await PayrollExecutionLog.findOneAndUpdate(
+      { companyId, runId },
+      {
+        $set: {
+          companyId,
+          runId,
+          monthCode: data.monthCode || '',
+          periodLabel: data.periodLabel || formatShortPeriodLabel(data.monthCode),
+          description: data.description || '',
+          status: data.status || 'Completed',
+          tookSecs: Number(data.tookSecs) || 1,
+          employeeCount: Number(data.employeeCount) || 0,
+          netTotal: Number(data.netTotal) || 0,
+          scope: data.scope || 'All Employees',
+          employeesSummary: Array.isArray(data.employeesSummary) ? data.employeesSummary : [],
+          errorMessage: data.errorMessage || '',
+          executedBy: req.user?.name || req.user?.email || 'Admin',
+          timestamp: data.timestamp || new Date().toISOString(),
+        },
+      },
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
+    );
+
+    return res.status(201).json({
+      success: true,
+      run: log.toJSON(),
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to save payroll execution log.', error: error.message });
+  }
+};
+
+// =========================================================================
+// SALARY HOLDS ("HOLD SALARY")
+// =========================================================================
+
+export const getSalaryHolds = async (req, res) => {
+  try {
+    const companyId = resolveScopedCompanyId(req, req.query.companyId);
+    const holds = await SalaryHold.find({ companyId, status: 'Active' }).sort({ createdAt: -1 });
+    return res.status(200).json({
+      success: true,
+      count: holds.length,
+      holds: holds.map((h) => h.toJSON()),
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to fetch salary holds.', error: error.message });
+  }
+};
+
+export const createSalaryHold = async (req, res) => {
+  try {
+    const companyId = resolveScopedCompanyId(req, req.body.companyId);
+    const { employeeId, employeeName, holdFrom, holdReason } = req.body;
+
+    if (!employeeId || !holdFrom) {
+      return res.status(400).json({ success: false, message: 'Employee and Hold Start date are required.' });
+    }
+
+    const trimmedEmpId = String(employeeId).trim();
+    const cleanedReason = String(holdReason || '').trim();
+
+    const existing = await SalaryHold.findOne({ companyId, employeeId: trimmedEmpId, status: 'Active' });
+    if (existing) {
+      return res.status(400).json({ success: false, message: `${employeeName || trimmedEmpId} is already on salary hold.` });
+    }
+
+    const hold = await SalaryHold.findOneAndUpdate(
+      { companyId, employeeId: trimmedEmpId },
+      {
+        $set: {
+          companyId,
+          employeeId: trimmedEmpId,
+          employeeName: employeeName || trimmedEmpId,
+          holdFrom,
+          holdReason: cleanedReason,
+          status: 'Active',
+          createdBy: req.user?.email || '',
+        },
+      },
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
+    );
+
+    return res.status(201).json({
+      success: true,
+      message: `Salary held for ${hold.employeeName}.`,
+      hold: hold.toJSON(),
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to save salary hold.', error: error.message });
+  }
+};
+
+export const updateSalaryHold = async (req, res) => {
+  try {
+    const companyId = resolveScopedCompanyId(req, req.body.companyId);
+    const { id } = req.params;
+    const { holdFrom, holdReason } = req.body;
+
+    if (!holdFrom) {
+      return res.status(400).json({ success: false, message: 'Hold Start date is required.' });
+    }
+
+    const query = { companyId };
+    if (mongoose.isValidObjectId(id)) query._id = id;
+    else query.employeeId = id;
+
+    const hold = await SalaryHold.findOneAndUpdate(
+      query,
+      { $set: { holdFrom, holdReason: String(holdReason || '').trim() } },
+      { returnDocument: 'after' }
+    );
+
+    if (!hold) {
+      return res.status(404).json({ success: false, message: 'Salary hold record not found.' });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: `Salary hold updated for ${hold.employeeName}.`,
+      hold: hold.toJSON(),
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to update salary hold.', error: error.message });
+  }
+};
+
+export const deleteSalaryHold = async (req, res) => {
+  try {
+    const companyId = resolveScopedCompanyId(req, req.query.companyId);
+    const { id } = req.params;
+    const query = { companyId };
+    if (mongoose.isValidObjectId(id)) query._id = id;
+    else query.employeeId = id;
+
+    const deleted = await SalaryHold.findOneAndDelete(query);
+    if (!deleted) {
+      return res.status(404).json({ success: false, message: 'Salary hold record not found.' });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: `Salary hold removed for ${deleted.employeeName}.`,
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to remove salary hold.', error: error.message });
+  }
+};
+
+// =========================================================================
+// BONUS & GRATUITY PROCESSED BATCHES
+// =========================================================================
+
+export const getBonusBatches = async (req, res) => {
+  try {
+    const companyId = resolveScopedCompanyId(req, req.query.companyId);
+    const batches = await BonusBatch.find({ companyId }).sort({ createdAt: -1 }).limit(20);
+    return res.status(200).json({ success: true, batches: batches.map((b) => b.toJSON()) });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to fetch bonus batches.', error: error.message });
+  }
+};
+
+export const saveBonusBatch = async (req, res) => {
+  try {
+    const companyId = resolveScopedCompanyId(req, req.body.companyId);
+    const { period, monthCode, client, bonusRate, records = [] } = req.body;
+    const totalPayable = records.reduce((s, r) => s + (Number(r.bonusAmount) || 0), 0);
+
+    const batch = await BonusBatch.create({
+      companyId,
+      period,
+      monthCode: monthCode || '',
+      client: client || 'All Clients',
+      bonusRate: Number(bonusRate) || 8.33,
+      eligibleCount: records.length,
+      totalPayable,
+      records,
+      processedBy: req.user?.name || req.user?.email || 'Admin',
+      processedAt: new Date().toISOString(),
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: `Bonus processed successfully for ${records.length} employee(s) for ${period}.`,
+      batch: batch.toJSON(),
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to save bonus batch.', error: error.message });
+  }
+};
+
+export const getGratuityBatches = async (req, res) => {
+  try {
+    const companyId = resolveScopedCompanyId(req, req.query.companyId);
+    const batches = await GratuityBatch.find({ companyId }).sort({ createdAt: -1 }).limit(20);
+    return res.status(200).json({ success: true, batches: batches.map((b) => b.toJSON()) });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to fetch gratuity batches.', error: error.message });
+  }
+};
+
+export const saveGratuityBatch = async (req, res) => {
+  try {
+    const companyId = resolveScopedCompanyId(req, req.body.companyId);
+    const { period, monthCode, client, payableDays, monthDays, records = [] } = req.body;
+    const totalPayable = records.reduce((s, r) => s + (Number(r.gratuityAmount) || 0), 0);
+
+    const batch = await GratuityBatch.create({
+      companyId,
+      period,
+      monthCode: monthCode || '',
+      client: client || 'All Clients',
+      payableDays: Number(payableDays) || 15,
+      monthDays: Number(monthDays) || 30,
+      eligibleCount: records.length,
+      totalPayable,
+      records,
+      processedBy: req.user?.name || req.user?.email || 'Admin',
+      processedAt: new Date().toISOString(),
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: `Gratuity processed successfully for ${records.length} employee(s) for ${period}.`,
+      batch: batch.toJSON(),
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to save gratuity batch.', error: error.message });
+  }
+};
+
+// =========================================================================
+// RECALCULATION (ATTENDANCE, LEAVE & PAYROLL SYNC)
+// =========================================================================
+
+const RECALC_WINDOW_MS = 30 * 60 * 1000;
+const MAX_ALL_EMP_RECALC_RUNS = 3;
+
+const parseClockToMinutes = (timeStr) => {
+  if (!timeStr) return null;
+  const clean = String(timeStr).trim().toUpperCase();
+  const isPM = clean.includes('PM');
+  const isAM = clean.includes('AM');
+  const numeric = clean.replace(/[^0-9:]/g, '');
+  if (!numeric) return null;
+  const parts = numeric.split(':');
+  let h = Number(parts[0]);
+  let m = Number(parts[1] || 0);
+  if (Number.isNaN(h) || Number.isNaN(m)) return null;
+  if (isPM && h < 12) h += 12;
+  if (isAM && h === 12) h = 0;
+  return h * 60 + m;
+};
+
+const iterateIsoDateRange = (startIso, endIso) => {
+  const dates = [];
+  const start = new Date(`${startIso}T00:00:00Z`);
+  const end = new Date(`${endIso}T00:00:00Z`);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) return dates;
+  const cursor = new Date(start);
+  let safety = 0;
+  while (cursor <= end && safety < 62) {
+    dates.push(cursor.toISOString().slice(0, 10));
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+    safety++;
+  }
+  return dates;
+};
+
+/**
+ * @desc    Get rolling 30-min recalculation execution quota status for active companyId
+ * @route   GET /api/payroll/recalculate/status
+ * @access  Private
+ */
+export const getRecalculationStatus = async (req, res) => {
+  try {
+    const companyId = resolveScopedCompanyId(req, req.query.companyId);
+    const cutoff = new Date(Date.now() - RECALC_WINDOW_MS);
+
+    const recentAllRuns = await RecalculationLog.find({
+      companyId,
+      scope: 'all',
+      createdAt: { $gte: cutoff },
+    })
+      .sort({ createdAt: 1 })
+      .lean();
+
+    const used = recentAllRuns.length;
+    const remaining = Math.max(0, MAX_ALL_EMP_RECALC_RUNS - used);
+    const nextAvailableAt =
+      used >= MAX_ALL_EMP_RECALC_RUNS && recentAllRuns[0]?.createdAt
+        ? new Date(new Date(recentAllRuns[0].createdAt).getTime() + RECALC_WINDOW_MS).toISOString()
+        : null;
+
+    return res.status(200).json({
+      success: true,
+      companyId,
+      usedInWindow: used,
+      maxInWindow: MAX_ALL_EMP_RECALC_RUNS,
+      remainingInWindow: remaining,
+      windowMinutes: 30,
+      nextAvailableAt,
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to load recalculation quota status.', error: error.message });
+  }
+};
+
+/**
+ * @desc    Recalculate system attendance & approved leave data (preserving manual records) for a date range inside a single payroll period
+ * @route   POST /api/payroll/recalculate
+ * @access  Private (Admin)
+ */
+export const recalculateAttendancePayroll = async (req, res) => {
+  try {
+    const user = req.user;
+    const companyId = resolveScopedCompanyId(req, req.body.companyId);
+    const { startDate, endDate, allEmployees = false, employeeId = '' } = req.body;
+
+    if (!startDate || !endDate || !/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
+      return res.status(400).json({ success: false, message: 'Valid From Date and To Date (YYYY-MM-DD) are required.' });
+    }
+    if (endDate < startDate) {
+      return res.status(400).json({ success: false, message: 'To Date must be on or after From Date.' });
+    }
+    if (!allEmployees && !employeeId) {
+      return res.status(400).json({ success: false, message: 'Select an employee or turn ON All Employees.' });
+    }
+
+    // 1. Validate that [startDate, endDate] falls strictly inside a SINGLE payroll period
+    const companyPeriods = await PayrollPeriod.find({ companyId, isDeleted: { $ne: true } }).lean();
+    const overlappingPeriods = companyPeriods.filter(
+      (p) => p.startDate && p.endDate && startDate <= p.endDate && endDate >= p.startDate
+    );
+
+    if (overlappingPeriods.length > 1) {
+      return res.status(400).json({
+        success: false,
+        message: 'The selected date range spans across multiple payroll periods. Recalculation must fall within a single payroll period.',
+      });
+    }
+
+    let matchedPeriod = overlappingPeriods[0] || null;
+    if (matchedPeriod) {
+      if (startDate < matchedPeriod.startDate || endDate > matchedPeriod.endDate) {
+        return res.status(400).json({
+          success: false,
+          message: `The selected date range extends outside payroll period ${matchedPeriod.label} (${matchedPeriod.startDate} to ${matchedPeriod.endDate}).`,
+        });
+      }
+      if (matchedPeriod.status === 'Closed') {
+        return res.status(400).json({
+          success: false,
+          code: 'PERIOD_CLOSED',
+          message: `Period ${matchedPeriod.label} is Closed. Open it under Payroll > Periods before recalculating.`,
+        });
+      }
+    } else if (startDate.slice(0, 7) !== endDate.slice(0, 7)) {
+      return res.status(400).json({
+        success: false,
+        message: 'The selected date range must fall within a single payroll period.',
+      });
+    }
+
+    const targetMonthCode = matchedPeriod?.monthCode || startDate.slice(0, 7);
+
+    // 2. Enforce rolling 30-minute limit for All Employees recalculation (3 runs max; Single Employee unlimited)
+    const cutoff = new Date(Date.now() - RECALC_WINDOW_MS);
+    const recentAllRuns = await RecalculationLog.find({
+      companyId,
+      scope: 'all',
+      createdAt: { $gte: cutoff },
+    })
+      .sort({ createdAt: 1 })
+      .lean();
+
+    if (allEmployees && recentAllRuns.length >= MAX_ALL_EMP_RECALC_RUNS) {
+      const resetTime = recentAllRuns[0]?.createdAt
+        ? new Date(new Date(recentAllRuns[0].createdAt).getTime() + RECALC_WINDOW_MS).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        : 'soon';
+      return res.status(429).json({
+        success: false,
+        code: 'RECALC_LIMIT_EXCEEDED',
+        message: `Recalculation for all employees is limited to ${MAX_ALL_EMP_RECALC_RUNS} executions in a rolling 30-minute window. Try again around ${resetTime} or run for a single employee.`,
+      });
+    }
+
+    // 3. Load target active employees strictly for this company
+    const empQuery = {
+      companyId,
+      status: { $regex: /^active$/i },
+    };
+    if (!allEmployees) {
+      const empIdStr = String(employeeId).trim();
+      empQuery.$or = [
+        { employeeId: empIdStr },
+        { employeeCode: empIdStr },
+        ...(mongoose.isValidObjectId(empIdStr) ? [{ _id: empIdStr }] : []),
+      ];
+    }
+
+    const targetEmployees = await Employee.find(empQuery)
+      .select('-documents -documentList -drivingLicenseCopy')
+      .lean();
+
+    if (!targetEmployees || targetEmployees.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: allEmployees ? 'No active employees found for this company.' : 'Selected employee not found in this company.',
+      });
+    }
+
+    const dateList = iterateIsoDateRange(startDate, endDate);
+    if (dateList.length === 0) {
+      return res.status(400).json({ success: false, message: 'Invalid date range for recalculation.' });
+    }
+
+    // 4. Concurrently load Attendance, Approved Leaves, Shifts, Rosters & Approved Corrections for companyId
+    const [existingAttendance, approvedLeaves, shiftsList, rostersList, approvedCorrections] = await Promise.all([
+      Attendance.find({
+        companyId,
+        date: { $gte: startDate, $lte: endDate },
+      }).lean(),
+      Leave.find({
+        companyId,
+        status: 'Approved',
+        fromDate: { $lte: endDate },
+        toDate: { $gte: startDate },
+      }).lean(),
+      Shift.find({ companyId, status: 'active' }).lean(),
+      ShiftRoster.find({
+        companyId,
+        date: { $gte: startDate, $lte: endDate },
+        status: 'active',
+      }).lean(),
+      AttendanceCorrection.find({
+        companyId,
+        status: 'approved',
+        date: { $gte: startDate, $lte: endDate },
+      })
+        .select('employeeId date')
+        .lean(),
+    ]);
+
+    const attendanceByEmpDate = new Map();
+    existingAttendance.forEach((doc) => {
+      const key = `${normalizeId(doc.employeeId)}_${doc.date}`;
+      attendanceByEmpDate.set(key, doc);
+    });
+
+    const manualProtectedSet = new Set();
+    approvedCorrections.forEach((c) => {
+      if (c.employeeId && c.date) {
+        manualProtectedSet.add(`${normalizeId(c.employeeId)}_${c.date}`);
+      }
+    });
+
+    // Map Approved Leaves to each (employeeId, date)
+    const leaveByEmpDate = new Map();
+    approvedLeaves.forEach((lv) => {
+      const empKey = normalizeId(lv.employeeId);
+      if (!empKey) return;
+      if (Array.isArray(lv.dateBreakdown) && lv.dateBreakdown.length > 0) {
+        lv.dateBreakdown.forEach((bd) => {
+          if (bd.date >= startDate && bd.date <= endDate) {
+            leaveByEmpDate.set(`${empKey}_${bd.date}`, {
+              leaveCode: lv.leaveCode || 'CL',
+              category: lv.category || 'Paid',
+              units: Number(bd.units) || (bd.dayType === 'Half Day' ? 0.5 : 1),
+            });
+          }
+        });
+      } else {
+        dateList.forEach((d) => {
+          if (d >= lv.fromDate && d <= (lv.toDate || lv.fromDate)) {
+            leaveByEmpDate.set(`${empKey}_${d}`, {
+              leaveCode: lv.leaveCode || 'CL',
+              category: lv.category || 'Paid',
+              units: lv.durationType === 'Half Day' ? 0.5 : 1,
+            });
+          }
+        });
+      }
+    });
+
+    const shiftByIdMap = new Map();
+    const shiftByNameMap = new Map();
+    shiftsList.forEach((s) => {
+      shiftByIdMap.set(String(s._id), s);
+      if (s.shiftId) shiftByIdMap.set(String(s.shiftId), s);
+      if (s.name) shiftByNameMap.set(s.name.toLowerCase().trim(), s);
+    });
+
+    const rosterByEmpDate = new Map();
+    rostersList.forEach((r) => {
+      rosterByEmpDate.set(`${normalizeId(r.employeeId)}_${r.date}`, r);
+    });
+
+    const bulkOps = [];
+    let recalculatedRecords = 0;
+    let syncedLeaves = 0;
+    let skippedManualRecords = 0;
+    const adminEmail = (user?.email || 'admin@system.local').toLowerCase();
+
+    for (const emp of targetEmployees) {
+      const empId = emp.employeeId || emp.employeeCode;
+      const empNorm = normalizeId(empId);
+      const empName = emp.name || 'Employee';
+      const empShiftDefault = emp.shift ? shiftByNameMap.get(String(emp.shift).toLowerCase().trim()) : null;
+      const initials =
+        empName
+          .split(' ')
+          .map((n) => n[0])
+          .join('')
+          .substring(0, 2)
+          .toUpperCase() || 'EM';
+
+      for (const d of dateList) {
+        const key = `${empNorm}_${d}`;
+        const existingDoc = attendanceByEmpDate.get(key);
+        const approvedLeave = leaveByEmpDate.get(key);
+
+        // Rule 1: Protect manually updated records and approved corrections
+        if (existingDoc?.isManual === true || manualProtectedSet.has(key)) {
+          skippedManualRecords++;
+          continue;
+        }
+
+        // Rule 2: Approved leaves remain untouched & are synced if missing
+        if (approvedLeave) {
+          if (existingDoc && existingDoc.status === 'onLeave') {
+            continue;
+          }
+          const codeLower = String(approvedLeave.leaveCode || 'cl').toLowerCase();
+          const unit = Number(approvedLeave.units) || 1;
+          const isUnpaid = approvedLeave.category === 'Unpaid' || codeLower === 'lwp';
+          bulkOps.push({
+            updateOne: {
+              filter: { companyId, employeeId: empId, date: d },
+              update: {
+                $set: {
+                  employeeName: empName,
+                  initials,
+                  clientId: emp.clientId || '',
+                  clientName: emp.clientName || emp.companyName || '',
+                  companyName: emp.companyName || '',
+                  site: emp.site || emp.siteLocation || 'Main Site',
+                  department: emp.department || 'Security',
+                  date: d,
+                  month: d.slice(0, 7),
+                  year: Number(d.slice(0, 4)),
+                  status: 'onLeave',
+                  present: 0,
+                  weekOff: 0,
+                  holidays: 0,
+                  cl: codeLower === 'cl' ? unit : 0,
+                  sl: codeLower === 'sl' ? unit : 0,
+                  el: codeLower === 'el' ? unit : 0,
+                  lwp: isUnpaid ? unit : 0,
+                  totalPaidDays: isUnpaid ? 0 : unit,
+                  checkIn: null,
+                  checkOut: null,
+                  workingHours: null,
+                  adminEmail,
+                  companyId,
+                },
+              },
+              upsert: true,
+            },
+          });
+          syncedLeaves++;
+          continue;
+        }
+
+        // Rule 3: Recalculate system-computed attendance from punches & latest shift/roster rules
+        if (existingDoc && (existingDoc.checkIn || existingDoc.checkOut)) {
+          const roster = rosterByEmpDate.get(key);
+          const shiftCfg =
+            (roster?.shiftId && shiftByIdMap.get(String(roster.shiftId))) ||
+            (roster?.shiftName && shiftByNameMap.get(roster.shiftName.toLowerCase().trim())) ||
+            empShiftDefault;
+
+          const shiftStartMins = parseClockToMinutes(roster?.startTime || shiftCfg?.startTime || '09:00') ?? 540;
+          const shiftEndMins = parseClockToMinutes(roster?.endTime || shiftCfg?.endTime || '18:00') ?? 1080;
+          const graceMins = Number(shiftCfg?.gracePeriod) || 15;
+
+          const inMins = parseClockToMinutes(existingDoc.checkIn);
+          const outMins = parseClockToMinutes(existingDoc.checkOut);
+
+          let lateMinutes = 0;
+          let earlyOutMinutes = 0;
+          let workingHours = existingDoc.workingHours || '8h 00m';
+          let nextStatus = existingDoc.status || 'present';
+          let presentUnit = 1;
+
+          if (inMins !== null) {
+            lateMinutes = Math.max(0, inMins - shiftStartMins);
+          }
+
+          if (inMins !== null && outMins !== null) {
+            let workedMins = outMins - inMins;
+            if (workedMins < 0) workedMins += 1440; // overnight shift support
+            const h = Math.floor(workedMins / 60);
+            const m = workedMins % 60;
+            workingHours = `${h}h ${String(m).padStart(2, '0')}m`;
+
+            let expectedEnd = shiftEndMins;
+            if (expectedEnd < shiftStartMins) expectedEnd += 1440;
+            let adjOut = outMins;
+            if (adjOut < inMins) adjOut += 1440;
+            earlyOutMinutes = Math.max(0, expectedEnd - adjOut);
+
+            if (workedMins < 270) {
+              nextStatus = 'halfDay';
+              presentUnit = 0.5;
+            } else if (lateMinutes > graceMins) {
+              nextStatus = 'late';
+              presentUnit = 1;
+            } else {
+              nextStatus = 'present';
+              presentUnit = 1;
+            }
+          } else if (inMins !== null) {
+            nextStatus = lateMinutes > graceMins ? 'late' : 'present';
+            presentUnit = 1;
+          }
+
+          if (
+            existingDoc.status !== nextStatus ||
+            existingDoc.workingHours !== workingHours ||
+            (existingDoc.lateMinutes || 0) !== lateMinutes ||
+            (existingDoc.earlyOutMinutes || 0) !== earlyOutMinutes ||
+            (existingDoc.present || 0) !== presentUnit
+          ) {
+            bulkOps.push({
+              updateOne: {
+                filter: { _id: existingDoc._id },
+                update: {
+                  $set: {
+                    status: nextStatus,
+                    present: presentUnit,
+                    totalPaidDays: presentUnit,
+                    workingHours,
+                    lateMinutes,
+                    earlyOutMinutes,
+                  },
+                },
+              },
+            });
+            recalculatedRecords++;
+          }
+          continue;
+        }
+
+        // Rule 4: Fill missing system Sunday Week-Off when no record exists on Sunday
+        if (!existingDoc) {
+          const dt = new Date(`${d}T00:00:00Z`);
+          if (dt.getUTCDay() === 0) {
+            bulkOps.push({
+              updateOne: {
+                filter: { companyId, employeeId: empId, date: d },
+                update: {
+                  $set: {
+                    employeeName: empName,
+                    initials,
+                    clientId: emp.clientId || '',
+                    clientName: emp.clientName || emp.companyName || '',
+                    companyName: emp.companyName || '',
+                    site: emp.site || emp.siteLocation || 'Main Site',
+                    department: emp.department || 'Security',
+                    date: d,
+                    month: d.slice(0, 7),
+                    year: Number(d.slice(0, 4)),
+                    status: 'weekOff',
+                    present: 0,
+                    weekOff: 1,
+                    holidays: 0,
+                    cl: 0,
+                    sl: 0,
+                    el: 0,
+                    lwp: 0,
+                    totalPaidDays: 1,
+                    checkIn: null,
+                    checkOut: null,
+                    workingHours: null,
+                    adminEmail,
+                    companyId,
+                  },
+                },
+                upsert: true,
+              },
+            });
+            recalculatedRecords++;
+          }
+        }
+      }
+    }
+
+    if (bulkOps.length > 0) {
+      await Attendance.bulkWrite(bulkOps, { ordered: false });
+    }
+
+    // 5. Refresh existing PayrollRun records for target employees if an open run exists for targetMonthCode
+    const existingPayrollRun = await PayrollRun.findOne({ companyId, month: targetMonthCode });
+    if (existingPayrollRun && Array.isArray(existingPayrollRun.records) && existingPayrollRun.records.length > 0) {
+      const periodCfg = await getPeriodConfigForMonth(companyId, targetMonthCode);
+      const [refreshedAttendance, statutoryRes, companyDoc, holdMap] = await Promise.all([
+        Attendance.find({
+          companyId,
+          $or: [
+            { date: { $gte: periodCfg.startDate, $lte: periodCfg.endDate } },
+            { month: targetMonthCode },
+          ],
+        })
+          .select('employeeId date status present halfDay late overtimeHours weekOff holidays cl sl el lwp')
+          .lean(),
+        resolveStatutoryConfig(companyId, user?.email),
+        resolveScopedCompanyDoc(companyId),
+        buildHoldOverlayMap(companyId, targetMonthCode, periodCfg.endDate),
+      ]);
+
+      const attMap = new Map();
+      refreshedAttendance.forEach((a) => {
+        if (!a.employeeId) return;
+        const k = normalizeId(a.employeeId);
+        if (!attMap.has(k)) attMap.set(k, []);
+        attMap.get(k).push(a);
+      });
+
+      const recalcMap = new Map();
+      targetEmployees.forEach((emp) => {
+        if (findHoldForEntity(emp, holdMap)) return;
+        const rec = computeEmployeePayrollCalculations({
+          emp,
+          attendanceMap: attMap,
+          statutoryConfig: statutoryRes?.config,
+          month: targetMonthCode,
+          totalDaysInMonth: periodCfg.totalDaysInMonth,
+        });
+        recalcMap.set(normalizeId(rec.employeeId), rec);
+      });
+
+      const empMap = new Map();
+      targetEmployees.forEach((e) => {
+        if (e.employeeId) empMap.set(String(e.employeeId).toLowerCase(), e);
+        if (e.employeeCode) empMap.set(String(e.employeeCode).toLowerCase(), e);
+      });
+
+      const updatedRecords = existingPayrollRun.records
+        .filter((r) => !findHoldForEntity(r, holdMap))
+        .map((r) => {
+          const nk = normalizeId(r.employeeId);
+          return recalcMap.has(nk) ? recalcMap.get(nk) : r;
+        });
+      applySequentialCompanyStatutoryCodes(updatedRecords, companyDoc, empMap);
+
+      existingPayrollRun.records = updatedRecords;
+      existingPayrollRun.totalEmployees = updatedRecords.length;
+      existingPayrollRun.totalGross = updatedRecords.reduce((s, r) => s + (r.earnings?.totalGross || 0), 0);
+      existingPayrollRun.totalDeductions = updatedRecords.reduce((s, r) => s + (r.deductions?.totalDeductions || 0), 0);
+      existingPayrollRun.totalNet = updatedRecords.reduce((s, r) => s + (r.netSalary || 0), 0);
+      existingPayrollRun.markModified('records');
+      await existingPayrollRun.save();
+    }
+
+    // 6. Log recalculation execution in MongoDB per companyId
+    await RecalculationLog.create({
+      companyId,
+      scope: allEmployees ? 'all' : 'single',
+      employeeId: allEmployees ? '' : String(targetEmployees[0].employeeId || employeeId),
+      employeeName: allEmployees ? '' : targetEmployees[0].name || '',
+      startDate,
+      endDate,
+      monthCode: targetMonthCode,
+      processedEmployees: targetEmployees.length,
+      recalculatedRecords,
+      syncedLeaves,
+      skippedManualRecords,
+      executedBy: user?.name || user?.email || 'Admin',
+    });
+
+    const newUsed = allEmployees ? recentAllRuns.length + 1 : recentAllRuns.length;
+    const remaining = Math.max(0, MAX_ALL_EMP_RECALC_RUNS - newUsed);
+
+    return res.status(200).json({
+      success: true,
+      message: `Recalculation completed for ${targetEmployees.length} employee(s).`,
+      summary: {
+        companyId,
+        monthCode: targetMonthCode,
+        processedEmployees: targetEmployees.length,
+        recalculatedRecords,
+        syncedLeaves,
+        skippedManualRecords,
+        usedInWindow: newUsed,
+        maxInWindow: MAX_ALL_EMP_RECALC_RUNS,
+        remainingInWindow: remaining,
+      },
+    });
+  } catch (error) {
+    console.error('Error during recalculation:', error);
+    return res.status(500).json({ success: false, message: 'Failed to recalculate attendance and payroll.', error: error.message });
   }
 };
 

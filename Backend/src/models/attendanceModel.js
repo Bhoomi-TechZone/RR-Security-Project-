@@ -130,6 +130,16 @@ const attendanceSchema = new mongoose.Schema(
       type: Number,
       default: null,
     },
+    isManual: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    remarks: {
+      type: String,
+      default: '',
+      trim: true,
+    },
     companyId: {
       type: String,
       required: true,

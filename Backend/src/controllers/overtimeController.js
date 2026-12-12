@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import Overtime from '../models/overtimeModel.js';
 import Employee from '../models/employeeModel.js';
 import Client from '../models/clientModel.js';
+import { rejectIfPeriodClosed } from '../services/periodLockService.js';
 
 /**
  * @desc    Get Overtime records with filters & summary metrics
@@ -174,6 +175,10 @@ export const createOvertime = async (req, res) => {
       });
     }
 
+    if (await rejectIfPeriodClosed({ companyId, date }, res, 'submit or record overtime')) {
+      return;
+    }
+
     // Lookup employee details if needed
     let empName = employeeName;
     let dept = department;
@@ -263,6 +268,10 @@ export const updateOvertimeStatus = async (req, res) => {
       });
     }
 
+    if (await rejectIfPeriodClosed({ companyId: overtime.companyId, date: overtime.date }, res, 'update overtime')) {
+      return;
+    }
+
     overtime.status = status;
     if (status === 'approved') {
       overtime.approvedBy = user?.name || user?.email || 'Operations Admin';
@@ -296,16 +305,22 @@ export const updateOvertimeStatus = async (req, res) => {
 export const deleteOvertime = async (req, res) => {
   try {
     const { id } = req.params;
-    const deleted = await Overtime.findOneAndDelete({
+    const target = await Overtime.findOne({
       $or: [{ overtimeId: id }, { _id: mongoose.Types.ObjectId.isValid(id) ? id : null }],
     });
 
-    if (!deleted) {
+    if (!target) {
       return res.status(404).json({
         success: false,
         message: 'Overtime record not found.',
       });
     }
+
+    if (await rejectIfPeriodClosed({ companyId: target.companyId, date: target.date }, res, 'delete overtime')) {
+      return;
+    }
+
+    await Overtime.deleteOne({ _id: target._id });
 
     res.status(200).json({
       success: true,

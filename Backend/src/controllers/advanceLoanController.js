@@ -1,6 +1,7 @@
 import { AdvanceLoanRequest, DeductionSchedule, DeductionHistory } from '../models/advanceLoanModel.js';
 import Employee from '../models/employeeModel.js';
 import { createSystemNotification } from './notificationController.js';
+import { rejectIfPeriodClosed } from '../services/periodLockService.js';
 
 /**
  * Generate sequential Request ID: ADV-YYYY-XXX or LN-YYYY-XXX
@@ -188,6 +189,10 @@ export const createAdvanceLoanRequest = async (req, res) => {
 
     const requestId = body.requestId || await generateRequestId(companyId, body.type);
     const requestDate = body.requestDate || new Date().toISOString().slice(0, 10);
+
+    if (await rejectIfPeriodClosed({ companyId, date: requestDate, month: body.adjustmentMonth || body.firstDeductionMonth }, res, 'submit advance/loan requests')) {
+      return;
+    }
 
     const newRequest = new AdvanceLoanRequest({
       companyId,
@@ -394,6 +399,10 @@ export const approveAdvanceLoanRequest = async (req, res) => {
 
     if (request.status === 'approved') {
       return res.status(400).json({ success: false, message: 'Request is already approved' });
+    }
+
+    if (await rejectIfPeriodClosed({ companyId, date: request.requestDate, month: request.adjustmentMonth || request.firstDeductionMonth }, res, 'approve advance/loan requests')) {
+      return;
     }
 
     const isLoan = request.type === 'loan';

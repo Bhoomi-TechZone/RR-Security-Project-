@@ -32,7 +32,6 @@ import PayrollExportModal from '../../components/payroll/PayrollExportModal';
 // Full & Final / Separation Components & Data
 import SeparationDashboard from '../../components/payroll/SeparationDashboard';
 import separationService from '../../services/separationService';
-import { getStoredFnF } from '../../data/fnfData';
 
 import GratuityManagementTab from '../../components/payroll/GratuityManagementTab';
 import BonusManagementTab from '../../components/payroll/BonusManagementTab';
@@ -89,6 +88,8 @@ export default function PayrollManagement() {
   const [deptList, setDeptList] = useState([]);
   const [desigList, setDesigList] = useState([]);
   const [payrollHistory, setPayrollHistory] = useState([]);
+  const [periods, setPeriods] = useState([]);
+  const [isPeriodsLoading, setIsPeriodsLoading] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
 
   // Filters State (Salary Structure)
@@ -117,8 +118,8 @@ export default function PayrollManagement() {
 
   const [isExportOpen, setIsExportOpen] = useState(false);
 
-  // Separation Records State (passed to SeparationDashboard)
-  const [fnfRecords, setFnfRecords] = useState(() => getStoredFnF());
+  // Separation Records State (company-isolated from MongoDB, zero static data)
+  const [fnfRecords, setFnfRecords] = useState([]);
 
   // Toast State
   const [toast, setToast] = useState(null);
@@ -135,14 +136,30 @@ export default function PayrollManagement() {
     return date.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
   }, [selectedMonth]);
 
+  // Clear stale company state immediately on company switch
+  useEffect(() => {
+    setRecords([]);
+    setSlips([]);
+    setRevisions([]);
+    setArrears([]);
+    setEmployees([]);
+    setClientsList([]);
+    setPayrollHistory([]);
+    setFnfRecords([]);
+    setPeriods([]);
+    setPage(1);
+  }, [activeCompanyId]);
+
   // Load live data from MongoDB
   const fetchAllPayrollData = useCallback(async () => {
     if (!activeCompanyId) return;
     setIsLoading(true);
+    setIsPeriodsLoading(true);
     try {
-      // 1. Fetch primary payroll records, employees, and clients concurrently first for instant rendering
-      const [payrollResResult, employeesResult, clientsResult] = await Promise.allSettled([
+      // 1. Fetch primary payroll records, periods, employees, and clients concurrently first for instant rendering
+      const [payrollResResult, periodsResult, employeesResult, clientsResult] = await Promise.allSettled([
         payrollService.getPayrollRecords(activeCompanyId, selectedMonth),
+        payrollService.getPayrollPeriods(activeCompanyId),
         employeeService.getEmployees(activeCompanyId),
         clientService.getClients(activeCompanyId)
       ]);
@@ -150,6 +167,13 @@ export default function PayrollManagement() {
       const payrollRes = payrollResResult.status === 'fulfilled' && payrollResResult.value ? payrollResResult.value : {};
       const liveRecords = payrollRes.records || [];
       setRecords(liveRecords);
+
+      if (periodsResult.status === 'fulfilled' && Array.isArray(periodsResult.value)) {
+        setPeriods(periodsResult.value);
+      } else {
+        setPeriods([]);
+      }
+      setIsPeriodsLoading(false);
 
       const liveEmployees = employeesResult.status === 'fulfilled' && employeesResult.value ? employeesResult.value : [];
       setEmployees(liveEmployees || []);
@@ -208,8 +232,10 @@ export default function PayrollManagement() {
         if (arrearsResult.status === 'fulfilled' && arrearsResult.value) {
           setArrears(arrearsResult.value || []);
         }
-        if (sepResult.status === 'fulfilled' && sepResult.value?.data && sepResult.value.data.length > 0) {
+        if (sepResult.status === 'fulfilled' && Array.isArray(sepResult.value?.data)) {
           setFnfRecords(sepResult.value.data);
+        } else {
+          setFnfRecords([]);
         }
       }).catch((err) => {
         console.warn('Background secondary payroll tabs fetch error:', err);
@@ -219,12 +245,17 @@ export default function PayrollManagement() {
       console.error('Failed to load payroll data:', err);
       notify(err.message || 'Error loading live payroll records', 'error');
       setIsLoading(false);
+      setIsPeriodsLoading(false);
     }
   }, [activeCompanyId, selectedMonth]);
 
   useEffect(() => {
     fetchAllPayrollData();
   }, [fetchAllPayrollData]);
+
+  const activeCompanyObj = useMemo(() => {
+    return companies.find((c) => c.companyId === activeCompanyId || c.id === activeCompanyId) || {};
+  }, [companies, activeCompanyId]);
 
   // Dynamic Statutory PF Records from live employee calculations
   const dynamicPFRecords = useMemo(() => {
@@ -243,7 +274,7 @@ export default function PayrollManagement() {
           clientName: r.clientName || 'Main Client',
           initials: r.initials || r.employeeName?.slice(0, 2)?.toUpperCase() || 'EM',
           uan: r.uan || `101${(r.employeeId || '1').replace(/\D/g, '').padStart(9, '0')}`,
-          pfNumber: r.pfNumber || r.pfNo || (companies[0]?.employerPfCode ? `${companies[0].employerPfCode}/001` : 'PF/001'),
+          pfNumber: r.pfNumber || r.pfNo || (activeCompanyObj?.employerPfCode ? `${activeCompanyObj.employerPfCode}/001` : 'PF/001'),
           eligibleSalary: basicWages > 0 ? basicWages : Math.min(r.basicSalary || r.basic || 15000, 15000),
           employeePF: empPF,
           employerPF: empyrPF,
@@ -251,7 +282,7 @@ export default function PayrollManagement() {
           status: 'Compliant'
         };
       });
-  }, [records, companies]);
+  }, [records, activeCompanyObj]);
 
   // Dynamic Statutory ESI Records from live employee calculations
   const dynamicESIRecords = useMemo(() => {
@@ -268,7 +299,7 @@ export default function PayrollManagement() {
           department: r.department || 'General',
           clientName: r.clientName || 'Main Client',
           initials: r.initials || r.employeeName?.slice(0, 2)?.toUpperCase() || 'EM',
-          esiNumber: r.esiNumber || r.esicNo || (companies[0]?.employerEsiCode ? `${companies[0].employerEsiCode}/001` : 'ESI/001'),
+          esiNumber: r.esiNumber || r.esicNo || (activeCompanyObj?.employerEsiCode ? `${activeCompanyObj.employerEsiCode}/001` : 'ESI/001'),
           eligibleSalary: r.earnings?.totalGross || r.grossSalary || 0,
           employeeESI: empESI,
           employerESI: empyrESI,
@@ -276,7 +307,7 @@ export default function PayrollManagement() {
           status: 'Compliant'
         };
       });
-  }, [records, companies]);
+  }, [records, activeCompanyObj]);
 
   // Statutory Summary
   const statutorySummary = useMemo(() => {
@@ -555,193 +586,193 @@ export default function PayrollManagement() {
 
         {/* Dynamic Tab-Specific Page Header */}
         {activeTab !== 'fnf' && (
-        <header className={styles.pageHeader}>
-          <div className={styles.headerTitles}>
-            <h1 className={styles.title}>
-              <WalletCards size={18} />
-              <span>
-                {activeTab === 'processing' && 'New Month Create'}
-                {activeTab === 'run-payroll' && 'Run Payroll'}
-                {activeTab === 'recalculation' && 'Recalculation'}
-                {activeTab === 'hold-salary' && 'Hold Salary'}
-                {activeTab === 'structure' && 'Salary Structure'}
-                {activeTab === 'rate-revision' && 'Rate Revision Management'}
-                {activeTab === 'arrears' && 'Arrears Calculation & Processing'}
-                {activeTab === 'slips' && 'Salary Slips'}
+          <header className={styles.pageHeader}>
+            <div className={styles.headerTitles}>
+              <h1 className={styles.title}>
+                <WalletCards size={18} />
+                <span>
+                  {activeTab === 'processing' && 'New Month Create'}
+                  {activeTab === 'run-payroll' && 'Run Payroll'}
+                  {activeTab === 'recalculation' && 'Recalculation'}
+                  {activeTab === 'hold-salary' && 'Hold Salary'}
+                  {activeTab === 'structure' && 'Salary Structure'}
+                  {activeTab === 'rate-revision' && 'Rate Revision Management'}
+                  {activeTab === 'arrears' && 'Arrears Calculation & Processing'}
+                  {activeTab === 'slips' && 'Salary Slips'}
+                  {activeTab === 'statutory' && (
+                    statutoryScope === 'pf'
+                      ? 'PF Statutory Return'
+                      : statutoryScope === 'esi'
+                        ? 'ESI Statutory Return'
+                        : 'Statutory Reports'
+                  )}
+                  {activeTab === 'gratuity' && 'Gratuity Management'}
+                  {activeTab === 'bonus' && 'Bonus Management'}
+                </span>
+              </h1>
+              <p className={styles.subtitle}>
+                {activeTab === 'processing' && 'Create monthly payroll cycles, lock finalized months, and control salary slip visibility.'}
+                {activeTab === 'run-payroll' && 'Process payroll to calculate salaries, deductions, and net pay for the selected period.'}
+                {activeTab === 'recalculation' && 'Re-sync employee attendance, overtime, and payroll summaries across a chosen date range.'}
+                {activeTab === 'hold-salary' && 'Pause salary disbursement for selected employees with effective dates and reasons.'}
+                {activeTab === 'structure' && 'View and manage employee salary components, allowances, and structures used for payroll calculation.'}
+                {activeTab === 'rate-revision' && 'Track employee salary and wage revisions, component breakdowns, and multi-level approvals.'}
+                {activeTab === 'arrears' && 'Review retroactive salary adjustments calculated from approved rate revisions and include them in payroll.'}
+                {activeTab === 'slips' && 'Generate, preview and download monthly salary slips for workforce employees.'}
                 {activeTab === 'statutory' && (
                   statutoryScope === 'pf'
-                    ? 'PF Statutory Return'
+                    ? 'Generate EPFO statutory return reports, contribution summaries, and employee-wise PF breakdown.'
                     : statutoryScope === 'esi'
-                    ? 'ESI Statutory Return'
-                    : 'Statutory Reports'
+                      ? 'Generate ESIC statutory return reports, contribution summaries, and employee-wise ESI breakdown.'
+                      : 'Generate payroll compliance reports and monthly contribution returns for PF and ESI.'
                 )}
-                {activeTab === 'gratuity' && 'Gratuity Management'}
-                {activeTab === 'bonus' && 'Bonus Management'}
-              </span>
-            </h1>
-            <p className={styles.subtitle}>
-              {activeTab === 'processing' && 'Create monthly payroll cycles, lock finalized months, and control salary slip visibility.'}
-              {activeTab === 'run-payroll' && 'Process payroll to calculate salaries, deductions, and net pay for the selected period.'}
-              {activeTab === 'recalculation' && 'Re-sync employee attendance, overtime, and payroll summaries across a chosen date range.'}
-              {activeTab === 'hold-salary' && 'Pause salary disbursement for selected employees with effective dates and reasons.'}
-              {activeTab === 'structure' && 'View and manage employee salary components, allowances, and structures used for payroll calculation.'}
-              {activeTab === 'rate-revision' && 'Track employee salary and wage revisions, component breakdowns, and multi-level approvals.'}
-              {activeTab === 'arrears' && 'Review retroactive salary adjustments calculated from approved rate revisions and include them in payroll.'}
-              {activeTab === 'slips' && 'Generate, preview and download monthly salary slips for workforce employees.'}
-              {activeTab === 'statutory' && (
-                statutoryScope === 'pf'
-                  ? 'Generate EPFO statutory return reports, contribution summaries, and employee-wise PF breakdown.'
-                  : statutoryScope === 'esi'
-                  ? 'Generate ESIC statutory return reports, contribution summaries, and employee-wise ESI breakdown.'
-                  : 'Generate payroll compliance reports and monthly contribution returns for PF and ESI.'
-              )}
-              {activeTab === 'gratuity' && 'Calculate and process employee gratuity settlements, service years rounding, and statutory payouts.'}
-              {activeTab === 'bonus' && 'Calculate and process employee bonus summaries, manage statutory parameters, and download reports.'}
-            </p>
-          </div>
+                {activeTab === 'gratuity' && 'Calculate and process employee gratuity settlements, service years rounding, and statutory payouts.'}
+                {activeTab === 'bonus' && 'Calculate and process employee bonus summaries, manage statutory parameters, and download reports.'}
+              </p>
+            </div>
 
-          <div className={styles.headerActions}>
-            {activeTab === 'processing' && (
-              <button
-                type="button"
-                className={styles.addPeriodBtn}
-                onClick={() => setAddPeriodTrigger((c) => c + 1)}
-              >
-                <PlusCircle size={13} />
-                <span>Add Period</span>
-              </button>
-            )}
-
-            {activeTab === 'hold-salary' && (
-              <button
-                type="button"
-                className={styles.addPeriodBtn}
-                onClick={() => setHoldSalaryTrigger((c) => c + 1)}
-              >
-                <PlusCircle size={13} />
-                <span>Add New</span>
-              </button>
-            )}
-
-            {activeTab === 'run-payroll' && (
-              <button
-                type="button"
-                className={styles.refreshBtn}
-                onClick={fetchAllPayrollData}
-                disabled={isLoading}
-                title="Refresh Data"
-                aria-label="Refresh Data"
-              >
-                <RefreshCw size={13} className={isLoading ? styles.spinning : ''} />
-              </button>
-            )}
-
-            {activeTab === 'structure' && (
-              <>
+            <div className={styles.headerActions}>
+              {activeTab === 'processing' && (
                 <button
                   type="button"
-                  className={styles.backMastersBtn}
-                  onClick={() => navigate(isUserPanel ? '/user/company-setup?category=all-masters-setup' : '/admin/company-setup?category=all-masters-setup')}
+                  className={styles.addPeriodBtn}
+                  onClick={() => setAddPeriodTrigger((c) => c + 1)}
                 >
-                  <ArrowLeft size={13} color="#fff" />
-                  <span>{isUserPanel ? 'Back to Masters' : 'Back to All Masters Setup'}</span>
+                  <PlusCircle size={13} />
+                  <span>Add Period</span>
                 </button>
+              )}
+
+              {activeTab === 'hold-salary' && (
+                <button
+                  type="button"
+                  className={styles.addPeriodBtn}
+                  onClick={() => setHoldSalaryTrigger((c) => c + 1)}
+                >
+                  <PlusCircle size={13} />
+                  <span>Add New</span>
+                </button>
+              )}
+
+              {activeTab === 'run-payroll' && (
                 <button
                   type="button"
                   className={styles.refreshBtn}
                   onClick={fetchAllPayrollData}
                   disabled={isLoading}
-                  title="Refresh Salary Structures"
-                  aria-label="Refresh Salary Structures"
+                  title="Refresh Data"
+                  aria-label="Refresh Data"
                 >
                   <RefreshCw size={13} className={isLoading ? styles.spinning : ''} />
                 </button>
-              </>
-            )}
+              )}
 
-            {activeTab === 'rate-revision' && (
-              <button
-                type="button"
-                className={styles.refreshBtn}
-                onClick={fetchAllPayrollData}
-                disabled={isLoading}
-                title="Refresh Rate Revisions"
-                aria-label="Refresh Rate Revisions"
-              >
-                <RefreshCw size={13} className={isLoading ? styles.spinning : ''} />
-              </button>
-            )}
+              {activeTab === 'structure' && (
+                <>
+                  <button
+                    type="button"
+                    className={styles.backMastersBtn}
+                    onClick={() => navigate(isUserPanel ? '/user/company-setup?category=all-masters-setup' : '/admin/company-setup?category=all-masters-setup')}
+                  >
+                    <ArrowLeft size={13} color="#fff" />
+                    <span>{isUserPanel ? 'Back to Masters' : 'Back to All Masters Setup'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.refreshBtn}
+                    onClick={fetchAllPayrollData}
+                    disabled={isLoading}
+                    title="Refresh Salary Structures"
+                    aria-label="Refresh Salary Structures"
+                  >
+                    <RefreshCw size={13} className={isLoading ? styles.spinning : ''} />
+                  </button>
+                </>
+              )}
 
-            {activeTab === 'arrears' && (
-              <button
-                type="button"
-                className={styles.refreshBtn}
-                onClick={fetchAllPayrollData}
-                disabled={isLoading}
-                title="Refresh Arrears"
-                aria-label="Refresh Arrears"
-              >
-                <RefreshCw size={13} className={isLoading ? styles.spinning : ''} />
-              </button>
-            )}
-
-            {activeTab === 'slips' && (
-              <>
+              {activeTab === 'rate-revision' && (
                 <button
                   type="button"
-                  className={styles.secondaryBtn}
-                  onClick={() => navigate(employeesBasePath)}
+                  className={styles.refreshBtn}
+                  onClick={fetchAllPayrollData}
+                  disabled={isLoading}
+                  title="Refresh Rate Revisions"
+                  aria-label="Refresh Rate Revisions"
                 >
-                  <ArrowLeft size={16} />
-                  <span>Back to Employees</span>
+                  <RefreshCw size={13} className={isLoading ? styles.spinning : ''} />
                 </button>
+              )}
+
+              {activeTab === 'arrears' && (
+                <button
+                  type="button"
+                  className={styles.refreshBtn}
+                  onClick={fetchAllPayrollData}
+                  disabled={isLoading}
+                  title="Refresh Arrears"
+                  aria-label="Refresh Arrears"
+                >
+                  <RefreshCw size={13} className={isLoading ? styles.spinning : ''} />
+                </button>
+              )}
+
+              {activeTab === 'slips' && (
+                <>
+                  <button
+                    type="button"
+                    className={styles.secondaryBtn}
+                    onClick={() => navigate(employeesBasePath)}
+                  >
+                    <ArrowLeft size={16} />
+                    <span>Back to Employees</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.secondaryBtn}
+                    onClick={fetchAllPayrollData}
+                    disabled={isLoading}
+                    title="Refresh Slips"
+                  >
+                    <RefreshCw size={16} className={isLoading ? styles.spinning : ''} />
+                    <span>Refresh</span>
+                  </button>
+                  {canExport('payroll') && (
+                    <button
+                      type="button"
+                      className={styles.secondaryBtn}
+                      onClick={() => setIsExportOpen(true)}
+                    >
+                      <Download size={16} />
+                      <span>Export</span>
+                    </button>
+                  )}
+                  {canAdd('payroll') && (
+                    <button
+                      type="button"
+                      className={styles.primaryBtn}
+                      onClick={() => setIsGenerateSlipsOpen(true)}
+                    >
+                      <Printer size={16} />
+                      <span>Generate Slips</span>
+                    </button>
+                  )}
+                </>
+              )}
+
+              {activeTab === 'statutory' && (
                 <button
                   type="button"
                   className={styles.secondaryBtn}
                   onClick={fetchAllPayrollData}
                   disabled={isLoading}
-                  title="Refresh Slips"
+                  title="Refresh Reports"
                 >
-                  <RefreshCw size={16} className={isLoading ? styles.spinning : ''} />
+                  <RefreshCw size={13} className={isLoading ? styles.spinning : ''} />
                   <span>Refresh</span>
                 </button>
-                {canExport('payroll') && (
-                  <button
-                    type="button"
-                    className={styles.secondaryBtn}
-                    onClick={() => setIsExportOpen(true)}
-                  >
-                    <Download size={16} />
-                    <span>Export</span>
-                  </button>
-                )}
-                {canAdd('payroll') && (
-                  <button
-                    type="button"
-                    className={styles.primaryBtn}
-                    onClick={() => setIsGenerateSlipsOpen(true)}
-                  >
-                    <Printer size={16} />
-                    <span>Generate Slips</span>
-                  </button>
-                )}
-              </>
-            )}
-
-            {activeTab === 'statutory' && (
-              <button
-                type="button"
-                className={styles.secondaryBtn}
-                onClick={fetchAllPayrollData}
-                disabled={isLoading}
-                title="Refresh Reports"
-              >
-                <RefreshCw size={13} className={isLoading ? styles.spinning : ''} />
-                <span>Refresh</span>
-              </button>
-            )}
-          </div>
-        </header>
+              )}
+            </div>
+          </header>
         )}
 
         {/* TAB 1: NEW MONTH CREATE (PERIODS MANAGEMENT UI) */}
@@ -750,6 +781,9 @@ export default function PayrollManagement() {
             <PayrollPeriodsTab
               companyId={activeCompanyId}
               selectedMonth={selectedMonth}
+              periods={periods}
+              isPeriodsLoading={isPeriodsLoading}
+              onPeriodsChange={setPeriods}
               addPeriodTrigger={addPeriodTrigger}
               onResetMonthPayroll={async (monthCode) => {
                 if (monthCode === selectedMonth) {
@@ -768,6 +802,7 @@ export default function PayrollManagement() {
               companyId={activeCompanyId}
               selectedMonth={selectedMonth}
               onMonthChange={(newMonth) => {
+                setRecords([]);
                 setSelectedMonth(newMonth);
                 setPage(1);
               }}
@@ -777,6 +812,9 @@ export default function PayrollManagement() {
               departments={deptList}
               designations={desigList}
               payrollHistory={payrollHistory}
+              periods={periods}
+              isDataLoading={isLoading}
+              onPeriodsChange={setPeriods}
               onRefreshData={fetchAllPayrollData}
               onNotify={notify}
             />
@@ -790,6 +828,7 @@ export default function PayrollManagement() {
               companyId={activeCompanyId}
               employees={employees}
               records={records}
+              periods={periods}
               onRefreshData={fetchAllPayrollData}
               onNotify={notify}
             />
@@ -804,6 +843,7 @@ export default function PayrollManagement() {
               employees={employees}
               records={records}
               addTrigger={holdSalaryTrigger}
+              onRefreshData={fetchAllPayrollData}
               onNotify={notify}
             />
           </section>
@@ -840,7 +880,7 @@ export default function PayrollManagement() {
               designation={desigFilter}
               onDesignationChange={(v) => { setDesigFilter(v); setPage(1); }}
               status=""
-              onStatusChange={() => {}}
+              onStatusChange={() => { }}
               onReset={handleResetFilters}
               companies={clientsList.length > 0 ? clientsList : companies}
               departments={deptList}
@@ -927,7 +967,7 @@ export default function PayrollManagement() {
               department={slipDeptFilter}
               onDepartmentChange={(v) => { setSlipDeptFilter(v); setPage(1); }}
               designation=""
-              onDesignationChange={() => {}}
+              onDesignationChange={() => { }}
               status={slipStatusFilter}
               onStatusChange={(v) => { setSlipStatusFilter(v); setPage(1); }}
               onReset={handleResetFilters}
@@ -1005,6 +1045,7 @@ export default function PayrollManagement() {
         {activeTab === 'gratuity' && (
           <section className={styles.tabSection}>
             <GratuityManagementTab
+              activeCompanyId={activeCompanyId}
               employees={employees}
               clients={clientsList}
               departments={deptList}
@@ -1019,6 +1060,7 @@ export default function PayrollManagement() {
         {activeTab === 'bonus' && (
           <section className={styles.tabSection}>
             <BonusManagementTab
+              activeCompanyId={activeCompanyId}
               employees={employees}
               clients={clientsList}
               departments={deptList}

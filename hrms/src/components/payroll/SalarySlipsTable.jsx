@@ -31,7 +31,8 @@ export default function SalarySlipsTable({
           </thead>
           <tbody>
             {slips.map((slip) => {
-              const isGenerated = slip.status?.toLowerCase() === 'generated';
+              const isGenerated = ['generated', 'published', 'emailed'].includes(slip.status?.toLowerCase());
+              const isProvisional = slip.isProvisional !== undefined ? Boolean(slip.isProvisional) : (slip.periodStatus !== 'Closed');
 
               return (
                 <tr key={slip.id} className={styles.row}>
@@ -65,7 +66,25 @@ export default function SalarySlipsTable({
                   </td>
                   <td>
                     {isGenerated ? (
-                      <span className={styles.badgeGenerated}>Generated</span>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                        <span className={styles.badgeGenerated}>{slip.status === 'Published' ? 'Published' : 'Generated'}</span>
+                        {isProvisional && (
+                          <span
+                            style={{
+                              fontSize: '10px',
+                              fontWeight: 700,
+                              padding: '2px 6px',
+                              borderRadius: '4px',
+                              background: '#fef3c7',
+                              color: '#b45309',
+                              border: '1px solid #fcd34d',
+                            }}
+                            title="Period is currently Open. Close the period under Payroll > Periods to finalize."
+                          >
+                            Provisional
+                          </span>
+                        )}
+                      </div>
                     ) : (
                       <span className={styles.badgePending}>Pending</span>
                     )}
@@ -126,7 +145,7 @@ export default function SalarySlipsTable({
       {/* Mobile list */}
       <div className={styles.mobileList}>
         {slips.map((slip) => {
-          const isGenerated = slip.status?.toLowerCase() === 'generated';
+          const isGenerated = ['generated', 'published', 'emailed'].includes(slip.status?.toLowerCase());
 
           return (
             <div key={slip.id} className={styles.mobileCard}>

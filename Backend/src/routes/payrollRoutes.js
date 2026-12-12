@@ -14,6 +14,25 @@ import {
   getArrears,
   saveArrear,
   deleteArrear,
+  getPayrollPeriods,
+  createPayrollPeriod,
+  updatePayrollPeriod,
+  togglePayrollPeriodStatus,
+  togglePayrollPeriodReporting,
+  resetPayrollPeriod,
+  deletePayrollPeriod,
+  getPayrollExecutionLogs,
+  createPayrollExecutionLog,
+  getSalaryHolds,
+  createSalaryHold,
+  updateSalaryHold,
+  deleteSalaryHold,
+  getBonusBatches,
+  saveBonusBatch,
+  getGratuityBatches,
+  saveGratuityBatch,
+  getRecalculationStatus,
+  recalculateAttendancePayroll,
 } from '../controllers/payrollController.js';
 
 const router = express.Router();
@@ -41,5 +60,34 @@ router.delete('/rate-revisions/:id', authorize('superadmin', 'admin', 'hr', 'man
 router.get('/arrears', getArrears);
 router.post('/arrears', authorize('superadmin', 'admin', 'hr', 'manager'), saveArrear);
 router.delete('/arrears/:id', authorize('superadmin', 'admin', 'hr', 'manager'), deleteArrear);
+
+// Payroll Periods ("New Month Create")
+router.get('/periods', getPayrollPeriods);
+router.post('/periods', authorize('superadmin', 'admin', 'hr', 'manager', 'user'), createPayrollPeriod);
+router.put('/periods/:id', authorize('superadmin', 'admin', 'hr', 'manager', 'user'), updatePayrollPeriod);
+router.patch('/periods/:id/status', authorize('superadmin', 'admin', 'hr', 'manager', 'user'), togglePayrollPeriodStatus);
+router.patch('/periods/:id/reporting', authorize('superadmin', 'admin', 'hr', 'manager', 'user'), togglePayrollPeriodReporting);
+router.post('/periods/:id/reset', authorize('superadmin', 'admin', 'hr', 'manager', 'user'), resetPayrollPeriod);
+router.delete('/periods/:id', authorize('superadmin', 'admin', 'hr', 'manager', 'user'), deletePayrollPeriod);
+
+// Payroll Execution Logs ("Recent Payroll Runs")
+router.get('/runs', getPayrollExecutionLogs);
+router.post('/runs', authorize('superadmin', 'admin', 'hr', 'manager', 'user'), createPayrollExecutionLog);
+
+// Salary Holds ("Hold Salary")
+router.get('/holds', getSalaryHolds);
+router.post('/holds', authorize('superadmin', 'admin', 'hr', 'manager', 'user'), createSalaryHold);
+router.put('/holds/:id', authorize('superadmin', 'admin', 'hr', 'manager', 'user'), updateSalaryHold);
+router.delete('/holds/:id', authorize('superadmin', 'admin', 'hr', 'manager', 'user'), deleteSalaryHold);
+
+// Bonus & Gratuity Batches
+router.get('/bonus-batches', getBonusBatches);
+router.post('/bonus-batches', authorize('superadmin', 'admin', 'hr', 'manager', 'user'), saveBonusBatch);
+router.get('/gratuity-batches', getGratuityBatches);
+router.post('/gratuity-batches', authorize('superadmin', 'admin', 'hr', 'manager', 'user'), saveGratuityBatch);
+
+// Recalculation (Attendance, Leave & Payroll Reprocessing)
+router.get('/recalculate/status', getRecalculationStatus);
+router.post('/recalculate', authorize('superadmin', 'admin', 'hr', 'manager', 'user'), recalculateAttendancePayroll);
 
 export default router;

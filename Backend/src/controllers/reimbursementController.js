@@ -1,6 +1,7 @@
 import { ReimbursementClaim, ExpenseType } from '../models/reimbursementModel.js';
 import Employee from '../models/employeeModel.js';
 import { createSystemNotification } from './notificationController.js';
+import { rejectIfPeriodClosed } from '../services/periodLockService.js';
 
 const DEFAULT_EXPENSE_TYPES = [
   { name: 'Travel / Conveyance', code: 'TRV', category: 'Travel', maxLimit: 15000, requiresReceipt: true, taxExempt: true, status: 'Active', description: 'Fuel, cab, public transit, and travel expenses incurred during official duty.' },
@@ -146,6 +147,10 @@ export const createReimbursementClaim = async (req, res) => {
     const claimMonth = expenseDate ? expenseDate.slice(0, 7) : new Date().toISOString().slice(0, 7);
     const claimYear = Number(claimMonth.split('-')[0]) || new Date().getFullYear();
 
+    if (await rejectIfPeriodClosed({ companyId, date: expenseDate, month: claimMonth }, res, 'submit reimbursement claims')) {
+      return;
+    }
+
     const newClaim = await ReimbursementClaim.create({
       companyId,
       adminEmail,
@@ -239,6 +244,10 @@ export const updateReimbursementClaim = async (req, res) => {
       });
     }
 
+    if (await rejectIfPeriodClosed({ companyId, date: updateData.expenseDate || claim.expenseDate, month: claim.claimMonth }, res, 'modify reimbursement claims')) {
+      return;
+    }
+
     // Apply allowed updates
     const fields = [
       'expenseType', 'expenseCategory', 'expenseDate', 'claimedAmount',
@@ -287,7 +296,7 @@ export const deleteReimbursementClaim = async (req, res) => {
     const companyId = req.headers['x-company-id'] || user.companyId || 'RRS8392014SEC';
     const { id } = req.params;
 
-    const claim = await ReimbursementClaim.findOneAndDelete({
+    const claim = await ReimbursementClaim.findOne({
       companyId,
       $or: [{ _id: id }, { claimId: id }],
     });
@@ -298,6 +307,12 @@ export const deleteReimbursementClaim = async (req, res) => {
         message: 'Reimbursement claim not found.',
       });
     }
+
+    if (await rejectIfPeriodClosed({ companyId, date: claim.expenseDate, month: claim.claimMonth }, res, 'delete reimbursement claims')) {
+      return;
+    }
+
+    await ReimbursementClaim.deleteOne({ _id: claim._id });
 
     return res.status(200).json({
       success: true,
@@ -335,6 +350,10 @@ export const reviewReimbursementClaim = async (req, res) => {
         success: false,
         message: 'Reimbursement claim not found.',
       });
+    }
+
+    if (await rejectIfPeriodClosed({ companyId, date: claim.expenseDate, month: claim.claimMonth }, res, 'review reimbursement claims')) {
+      return;
     }
 
     const today = new Date().toISOString().slice(0, 10);
