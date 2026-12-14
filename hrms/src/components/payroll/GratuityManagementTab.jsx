@@ -1,11 +1,13 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
   CheckCircle2,
   Trash2,
   Check,
-  Download
+  Download,
+  Loader2,
+  X
 } from 'lucide-react';
 import payrollService from '../../services/payrollService';
 import styles from './GratuityManagementTab.module.css';
@@ -15,33 +17,43 @@ const MONTH_NAMES = [
   'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'
 ];
 
+const toMonthCode = (d) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+
 export default function GratuityManagementTab({
   activeCompanyId,
   employees = [],
   clients = [],
   departments = [],
   designations = [],
+  periods = [],
   selectedMonth,
+  onRefreshData,
   onNotify
 }) {
   // Strictly company-isolated live employees
   const employeePool = useMemo(() => {
-    return Array.isArray(employees) ? employees : [];
-  }, [employees]);
+    const list = Array.isArray(employees) ? employees : [];
+    if (!activeCompanyId) return [];
+    return list.filter((e) => !e.companyId || String(e.companyId) === String(activeCompanyId));
+  }, [employees, activeCompanyId]);
 
   // Dynamic filter option lists for active company only
   const clientOptions = useMemo(() => {
     const fromProps = Array.isArray(clients)
-      ? clients.map((c) => c.name || c.companyName || c.clientName).filter(Boolean)
+      ? clients
+          .filter((c) => !c.companyId || !activeCompanyId || String(c.companyId) === String(activeCompanyId))
+          .map((c) => c.name || c.companyName || c.clientName)
+          .filter(Boolean)
       : [];
     const fromEmps = employeePool.map((e) => e.clientName || e.companyName).filter(Boolean);
     const combined = Array.from(new Set([...fromProps, ...fromEmps]));
     return ['All Clients', ...combined];
-  }, [clients, employeePool]);
+  }, [clients, employeePool, activeCompanyId]);
 
   const locationOptions = useMemo(() => {
     const fromEmps = employeePool
-      .map((e) => e.location || e.joiningLocation || e.siteLocation)
+      .map((e) => e.location || e.workLocation || e.joiningLocation || e.siteLocation || e.site)
       .filter(Boolean);
     const combined = Array.from(new Set(fromEmps));
     return ['All Locations', ...combined];
@@ -65,27 +77,36 @@ export default function GratuityManagementTab({
     return ['All Designations', ...combined];
   }, [designations, employeePool]);
 
-  // NovaSpark Filters State
+  // Dynamic Filters State
   const [selectedClient, setSelectedClient] = useState('All Clients');
   const [selectedLocation, setSelectedLocation] = useState('All Locations');
   const [selectedDepartment, setSelectedDepartment] = useState('All Departments');
   const [selectedDesignation, setSelectedDesignation] = useState('All Designations');
   const [selectedEmployee, setSelectedEmployee] = useState('All Employees');
 
-  // Active Period state (defaults to OCT-2026 as shown in screenshot)
+  // Active Period state (defaults dynamically to selectedMonth or current month)
   const [periodDate, setPeriodDate] = useState(() => {
     if (selectedMonth && /^\d{4}-\d{2}$/.test(selectedMonth)) {
       const [y, m] = selectedMonth.split('-');
       return new Date(parseInt(y, 10), parseInt(m, 10) - 1, 1);
     }
-    return new Date(2026, 9, 1); // Oct 2026
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 1);
   });
+
+  const activeMonthCode = useMemo(() => toMonthCode(periodDate), [periodDate]);
 
   const formattedPeriod = useMemo(() => {
     const month = MONTH_NAMES[periodDate.getMonth()];
     const year = periodDate.getFullYear();
     return `${month}-${year}`;
   }, [periodDate]);
+
+  const isSelectedPeriodClosed = useMemo(() => {
+    if (!Array.isArray(periods)) return false;
+    const match = periods.find((p) => p.monthCode === activeMonthCode);
+    return match?.status === 'Closed';
+  }, [periods, activeMonthCode]);
 
   const handlePrevPeriod = () => {
     setPeriodDate((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1));
@@ -121,14 +142,63 @@ export default function GratuityManagementTab({
   // Year Rounding ('roundUp' or 'roundDown')
   const [yearRounding, setYearRounding] = useState('roundDown');
 
-  // Validation Message state
+  // Validation state
   const isMonthDaysValid =
     monthDays !== '' && payableDays !== ''
       ? Number(monthDays) > Number(payableDays)
       : true;
+  const hasSelectedComponent = Object.values(components).some(Boolean);
 
-  // Summary Rows State (company-isolated from MongoDB)
+  // Narrow Employee select options dynamically by chosen Client/Location/Department/Designation
+  const filteredEmployeeOptions = useMemo(() => {
+    return employeePool.filter((e) => {
+      if (selectedClient !== 'All Clients' && (e.clientName || e.companyName) !== selectedClient) {
+        return false;
+      }
+      if (
+        selectedLocation !== 'All Locations' &&
+        (e.location || e.workLocation || e.joiningLocation || e.siteLocation || e.site) !== selectedLocation
+      ) {
+        return false;
+      }
+      if (selectedDepartment !== 'All Departments' && e.department !== selectedDepartment) {
+        return false;
+      }
+      if (selectedDesignation !== 'All Designations' && e.designation !== selectedDesignation) {
+        return false;
+      }
+      return true;
+    });
+  }, [employeePool, selectedClient, selectedLocation, selectedDepartment, selectedDesignation]);
+
+  // Summary Rows & Async States (company-isolated from MongoDB)
+  const [batchesList, setBatchesList] = useState([]);
   const [summaryRows, setSummaryRows] = useState([]);
+  const [savedBatchMeta, setSavedBatchMeta] = useState(null);
+  const [isLoadingBatches, setIsLoadingBatches] = useState(false);
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
+
+  const loadCompanyBatches = useCallback(async () => {
+    if (!activeCompanyId) {
+      setBatchesList([]);
+      setSummaryRows([]);
+      setSavedBatchMeta(null);
+      setIsLoadingBatches(false);
+      return;
+    }
+    setIsLoadingBatches(true);
+    try {
+      const batches = await payrollService.getGratuityBatches(activeCompanyId);
+      setBatchesList(Array.isArray(batches) ? batches : []);
+    } catch {
+      setBatchesList([]);
+    } finally {
+      setIsLoadingBatches(false);
+    }
+  }, [activeCompanyId]);
 
   useEffect(() => {
     setSelectedClient('All Clients');
@@ -136,187 +206,155 @@ export default function GratuityManagementTab({
     setSelectedDepartment('All Departments');
     setSelectedDesignation('All Designations');
     setSelectedEmployee('All Employees');
+    setBatchesList([]);
     setSummaryRows([]);
+    setSavedBatchMeta(null);
+    setIsDeleteConfirmOpen(false);
+    loadCompanyBatches();
+  }, [activeCompanyId, loadCompanyBatches]);
 
-    if (!activeCompanyId) return;
-    payrollService.getGratuityBatches(activeCompanyId)
-      .then((batches) => {
-        if (Array.isArray(batches) && batches.length > 0 && Array.isArray(batches[0].records)) {
-          setSummaryRows(batches[0].records);
-        }
-      })
-      .catch(() => {});
-  }, [activeCompanyId]);
-
-  // Compute Base Salary
-  const computeBaseSalary = (emp) => {
-    let base = 0;
-    const basicVal = Number(emp.basic || emp.basicSalary || emp.salary?.basic || 0);
-    const daVal = Number(emp.da || emp.vda || emp.salary?.da || 0);
-    const hraVal = Number(emp.hra || emp.salary?.hra || 0);
-    const convVal = Number(emp.conveyance || emp.salary?.conveyance || 0);
-    const specVal = Number(emp.specialAllowance || emp.salary?.specialAllowance || 0);
-    const otherVal = Number(emp.otherAllowance || emp.salary?.otherAllowance || 0);
-
-    if (components.basicSalary) base += basicVal;
-    if (components.dearnessAllowance) base += daVal;
-    if (components.houseRentAllowance) base += hraVal;
-    if (components.conveyanceAllowance) base += convVal;
-    if (components.specialAllowance) base += specVal;
-    if (components.otherAllowance) base += otherVal;
-
-    return base;
-  };
-
-  // Compute Service Years
-  const computeServiceYears = (emp) => {
-    const joinDateStr = emp.joiningDate || emp.dateOfJoining || '2020-01-01';
-    const joinDate = new Date(joinDateStr);
-    const endDate = emp.exitDate ? new Date(emp.exitDate) : new Date(periodDate);
-
-    let diffMonths =
-      (endDate.getFullYear() - joinDate.getFullYear()) * 12 +
-      (endDate.getMonth() - joinDate.getMonth());
-
-    if (diffMonths < 0) diffMonths = 0;
-
-    const fullYears = Math.floor(diffMonths / 12);
-    const remainderMonths = diffMonths % 12;
-
-    if (yearRounding === 'roundUp') {
-      return remainderMonths >= 6 ? fullYears + 1 : Math.max(1, fullYears);
+  // Sync summary table with persisted batch matching the Active Period when switching periods
+  useEffect(() => {
+    const matched = batchesList.find((b) => b.monthCode === activeMonthCode);
+    if (matched) {
+      setSummaryRows(Array.isArray(matched.records) ? matched.records : []);
+      setSavedBatchMeta(matched);
     } else {
-      return Math.max(1, fullYears);
-    }
-  };
-
-  // Generate Summary Handler
-  const handleGenerateSummary = () => {
-    if (!isMonthDaysValid) {
-      alert('Invalid request. Month days should be more than Payable days.');
-      return;
-    }
-
-    let filtered = [...employeePool];
-
-    // Filter by Client
-    if (selectedClient !== 'All Clients') {
-      filtered = filtered.filter(
-        (e) => (e.clientName || e.companyName) === selectedClient
-      );
-    }
-
-    // Filter by Location
-    if (selectedLocation !== 'All Locations') {
-      filtered = filtered.filter(
-        (e) => (e.location || e.joiningLocation || e.siteLocation) === selectedLocation
-      );
-    }
-
-    // Filter by Department
-    if (selectedDepartment !== 'All Departments') {
-      filtered = filtered.filter((e) => e.department === selectedDepartment);
-    }
-
-    // Filter by Designation
-    if (selectedDesignation !== 'All Designations') {
-      filtered = filtered.filter((e) => e.designation === selectedDesignation);
-    }
-
-    // Filter by Employee selection
-    if (selectedEmployee !== 'All Employees') {
-      filtered = filtered.filter(
-        (e) =>
-          (e.id || e.employeeCode || e.code) === selectedEmployee ||
-          (e.name || e.employeeName) === selectedEmployee
-      );
-    }
-
-    // Filter by Exit Employees Only toggle
-    if (exitEmployeesOnly) {
-      filtered = filtered.filter(
-        (e) => Boolean(e.isExited || e.exitDate || e.status === 'Exited' || e.status === 'Inactive')
-      );
-    }
-
-    const rows = [];
-    let snCounter = 1;
-
-    filtered.forEach((emp) => {
-      const baseSalary = computeBaseSalary(emp);
-      const yearsInService = computeServiceYears(emp);
-
-      // Eligibility check: Years in service >= Min. Yrs
-      if (yearsInService >= Number(minYears || 1) && baseSalary > 0) {
-        // Gratuity Formula: (Base Salary * Payable Days * Years) / Month Days
-        const gratuityAmount = Math.round(
-          (baseSalary * Number(payableDays || 15) * yearsInService) / Number(monthDays || 30)
-        );
-
-        rows.push({
-          sn: snCounter++,
-          eCode: emp.employeeCode || emp.code || 'EMP',
-          employeeName: emp.name || emp.employeeName || 'Staff Member',
-          baseSalary,
-          yearsInService,
-          gratuityAmount
-        });
-      }
-    });
-
-    setSummaryRows(rows);
-
-    if (onNotify) {
-      onNotify(`✓ Gratuity summary generated for ${rows.length} eligible employee(s).`, 'success');
-    }
-  };
-
-  // Delete / Reset Summary
-  const handleDelete = () => {
-    if (window.confirm('Are you sure you want to delete and reset the current gratuity summary?')) {
       setSummaryRows([]);
-      if (onNotify) {
-        onNotify('Gratuity summary has been reset.', 'info');
-      }
+      setSavedBatchMeta(null);
     }
-  };
+  }, [batchesList, activeMonthCode]);
 
-  // Process Gratuity (persisted in MongoDB per companyId)
-  const handleProcess = async () => {
-    if (summaryRows.length === 0) {
-      alert('No gratuity records to process. Please generate summary first.');
+  // Generate Summary Handler (100% Backend Dynamic Calculation via MongoDB)
+  const handleGenerateSummary = async () => {
+    if (isGenerating) return;
+    if (!activeCompanyId) {
+      onNotify?.('Please select an active company first.', 'error');
+      return;
+    }
+    if (!isMonthDaysValid) {
+      onNotify?.('Invalid request. Month days should be more than Payable days.', 'error');
+      return;
+    }
+    if (!hasSelectedComponent) {
+      onNotify?.('Please select at least one salary component to calculate gratuity.', 'error');
       return;
     }
 
+    setIsGenerating(true);
     try {
-      const monthCode = `${periodDate.getFullYear()}-${String(periodDate.getMonth() + 1).padStart(2, '0')}`;
-      await payrollService.saveGratuityBatch(activeCompanyId, {
-        period: formattedPeriod,
-        monthCode,
+      const res = await payrollService.generateGratuitySummary(activeCompanyId, {
+        monthCode: activeMonthCode,
         client: selectedClient,
-        payableDays,
-        monthDays,
-        records: summaryRows
+        location: selectedLocation,
+        department: selectedDepartment,
+        designation: selectedDesignation,
+        employeeId: selectedEmployee,
+        exitEmployeesOnly,
+        minYears: Number(minYears || 1),
+        payableDays: Number(payableDays || 15),
+        monthDays: Number(monthDays || 30),
+        yearRounding,
+        components
       });
-      if (onNotify) {
-        onNotify(
-          `✓ Gratuity processed successfully for ${summaryRows.length} employee(s) for period ${formattedPeriod}!`,
-          'success'
-        );
+
+      const rows = Array.isArray(res?.records) ? res.records : [];
+      setSummaryRows(rows);
+      setSavedBatchMeta(null);
+      if (rows.length === 0) {
+        onNotify?.(`No eligible employees found for ${formattedPeriod}.`, 'info');
+      } else {
+        onNotify?.(`✓ Gratuity summary generated for ${rows.length} eligible employee(s) for ${formattedPeriod}.`, 'success');
       }
     } catch (err) {
-      if (onNotify) {
-        onNotify(err?.message || 'Failed to save gratuity batch.', 'error');
+      onNotify?.(err?.message || 'Failed to generate gratuity summary.', 'error');
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  // Delete / Reset Summary Handler
+  const handleConfirmDelete = async () => {
+    if (isDeleting) return;
+    setIsDeleting(true);
+    try {
+      if (savedBatchMeta && (savedBatchMeta._id || savedBatchMeta.id)) {
+        const batchId = savedBatchMeta._id || savedBatchMeta.id;
+        await payrollService.deleteGratuityBatch(activeCompanyId, batchId);
+        setBatchesList((prev) =>
+          prev.filter((b) => (b._id || b.id) !== batchId)
+        );
+        setSavedBatchMeta(null);
+        setSummaryRows([]);
+        onNotify?.(`Gratuity batch for ${formattedPeriod} removed from database.`, 'info');
+        await onRefreshData?.();
       } else {
-        alert(err?.message || 'Failed to save gratuity batch.');
+        setSummaryRows([]);
+        onNotify?.('Gratuity preview cleared.', 'info');
       }
+      setIsDeleteConfirmOpen(false);
+    } catch (err) {
+      onNotify?.(err?.message || 'Failed to delete gratuity batch.', 'error');
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  // Process Gratuity (persisted in MongoDB per companyId and synced into Payroll)
+  const handleProcess = async () => {
+    if (isProcessing) return;
+    if (!activeCompanyId) {
+      onNotify?.('Please select an active company first.', 'error');
+      return;
+    }
+    if (isSelectedPeriodClosed) {
+      onNotify?.(`Period ${formattedPeriod} is Closed. Reopen it in Periods before processing gratuity.`, 'error');
+      return;
+    }
+    if (summaryRows.length === 0) {
+      onNotify?.('No gratuity records to process. Click Generate Summary first.', 'error');
+      return;
+    }
+
+    setIsProcessing(true);
+    try {
+      const res = await payrollService.saveGratuityBatch(activeCompanyId, {
+        period: formattedPeriod,
+        monthCode: activeMonthCode,
+        client: selectedClient,
+        location: selectedLocation,
+        department: selectedDepartment,
+        designation: selectedDesignation,
+        employeeId: selectedEmployee,
+        minYears: Number(minYears || 1),
+        payableDays: Number(payableDays || 15),
+        monthDays: Number(monthDays || 30),
+        exitEmployeesOnly,
+        yearRounding,
+        components,
+        records: summaryRows
+      });
+      const saved = res?.batch || res;
+      if (saved) {
+        setSavedBatchMeta(saved);
+        setBatchesList((prev) => [saved, ...prev.filter((b) => (b._id || b.id) !== (saved._id || saved.id))]);
+      }
+      onNotify?.(
+        res?.message || `✓ Gratuity processed successfully for ${summaryRows.length} employee(s) for period ${formattedPeriod}!`,
+        'success'
+      );
+      await onRefreshData?.();
+    } catch (err) {
+      onNotify?.(err?.message || 'Failed to save gratuity batch.', 'error');
+    } finally {
+      setIsProcessing(false);
     }
   };
 
   // Download Summary (CSV)
   const handleDownload = () => {
     if (summaryRows.length === 0) {
-      alert('No gratuity records to download.');
+      onNotify?.('No gratuity records to download.', 'info');
       return;
     }
 
@@ -324,9 +362,9 @@ export default function GratuityManagementTab({
     const rows = summaryRows.map((r) => [
       r.sn,
       `"${r.employeeName} (${r.eCode})"`,
-      r.baseSalary.toFixed(2),
+      Number(r.baseSalary || 0).toFixed(2),
       r.yearsInService,
-      r.gratuityAmount.toFixed(2)
+      Number(r.gratuityAmount || 0).toFixed(2)
     ]);
 
     const csvContent =
@@ -341,9 +379,7 @@ export default function GratuityManagementTab({
     link.click();
     document.body.removeChild(link);
 
-    if (onNotify) {
-      onNotify(`✓ Gratuity summary downloaded (${formattedPeriod}).`, 'info');
-    }
+    onNotify?.(`✓ Gratuity summary downloaded (${formattedPeriod}).`, 'info');
   };
 
   // Calculated Metrics for Summary Header
@@ -452,14 +488,15 @@ export default function GratuityManagementTab({
               onChange={(e) => setSelectedEmployee(e.target.value)}
             >
               <option value="All Employees">All Employees</option>
-              {employeePool.map((emp) => (
-                <option
-                  key={emp.id || emp.employeeCode || emp.code}
-                  value={emp.id || emp.employeeCode || emp.code}
-                >
-                  {emp.employeeCode || emp.code} — {emp.name || emp.employeeName}
-                </option>
-              ))}
+              {filteredEmployeeOptions.map((emp) => {
+                const val = emp.employeeId || emp.employeeCode || emp.code || emp._id || emp.id;
+                const code = emp.employeeId || emp.employeeCode || emp.code || val;
+                return (
+                  <option key={val} value={val}>
+                    {code} — {emp.name || emp.employeeName}
+                  </option>
+                );
+              })}
             </select>
           </div>
         </div>
@@ -662,14 +699,24 @@ export default function GratuityManagementTab({
               type="button"
               className={styles.btnGenerate}
               onClick={handleGenerateSummary}
+              disabled={isGenerating}
             >
-              <CheckCircle2 size={16} />
-              <span>Generate Summary</span>
+              {isGenerating ? (
+                <Loader2 size={16} style={{ animation: 'spin 1s linear infinite' }} />
+              ) : (
+                <CheckCircle2 size={16} />
+              )}
+              <span>{isGenerating ? 'Calculating...' : 'Generate Summary'}</span>
             </button>
 
             {!isMonthDaysValid && (
               <span className={styles.validationMsgError}>
-                "Invalid request. Month days should be more than Payable days."
+                Invalid request. Month days should be more than Payable days.
+              </span>
+            )}
+            {isMonthDaysValid && !hasSelectedComponent && (
+              <span className={styles.validationMsgError}>
+                Select at least one salary component.
               </span>
             )}
           </div>
@@ -677,7 +724,14 @@ export default function GratuityManagementTab({
           <button
             type="button"
             className={styles.btnDelete}
-            onClick={handleDelete}
+            onClick={() => {
+              if (summaryRows.length === 0 && !savedBatchMeta) {
+                onNotify?.('No gratuity summary or saved batch to delete for this period.', 'info');
+                return;
+              }
+              setIsDeleteConfirmOpen(true);
+            }}
+            disabled={isDeleting || (summaryRows.length === 0 && !savedBatchMeta)}
           >
             <Trash2 size={16} />
             <span>Delete</span>
@@ -688,7 +742,37 @@ export default function GratuityManagementTab({
       {/* Gratuity Summary Card Section */}
       <div className={styles.summaryCard}>
         <div className={styles.summaryHeader}>
-          <h3 className={styles.summaryTitle}>Gratuity Summary</h3>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <h3 className={styles.summaryTitle}>Gratuity Summary</h3>
+            {savedBatchMeta && (
+              <span
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 600,
+                  padding: '3px 9px',
+                  borderRadius: '999px',
+                  background: '#dcfce7',
+                  color: '#166534'
+                }}
+              >
+                Processed ({formattedPeriod})
+              </span>
+            )}
+            {isSelectedPeriodClosed && (
+              <span
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 600,
+                  padding: '3px 9px',
+                  borderRadius: '999px',
+                  background: '#fee2e2',
+                  color: '#991b1b'
+                }}
+              >
+                Period Closed
+              </span>
+            )}
+          </div>
 
           <div className={styles.summaryBadges}>
             <div className={styles.badgeItem}>
@@ -698,7 +782,12 @@ export default function GratuityManagementTab({
 
             <div className={styles.badgeItem}>
               <span>Total Payable:</span>
-              <span className={styles.pillCyan}>{totalPayable}</span>
+              <span className={styles.pillCyan}>
+                ₹{Number(totalPayable || 0).toLocaleString('en-IN', {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2
+                })}
+              </span>
             </div>
           </div>
         </div>
@@ -715,15 +804,24 @@ export default function GratuityManagementTab({
               </tr>
             </thead>
             <tbody>
-              {summaryRows.length === 0 ? (
+              {isLoadingBatches || isGenerating ? (
                 <tr>
                   <td colSpan="5" className={styles.emptyRow}>
-                    No eligible employees found
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', color: '#64748b' }}>
+                      <Loader2 size={18} style={{ animation: 'spin 1s linear infinite' }} />
+                      <span>{isGenerating ? 'Calculating gratuity from live records...' : 'Loading gratuity records...'}</span>
+                    </div>
+                  </td>
+                </tr>
+              ) : summaryRows.length === 0 ? (
+                <tr>
+                  <td colSpan="5" className={styles.emptyRow}>
+                    No eligible employees found.
                   </td>
                 </tr>
               ) : (
                 summaryRows.map((row) => (
-                  <tr key={`${row.sn}-${row.eCode}`}>
+                  <tr key={`${row.sn}-${row.employeeId || row.eCode}`}>
                     <td>{row.sn}</td>
                     <td>
                       <strong>{row.employeeName}</strong>
@@ -751,28 +849,139 @@ export default function GratuityManagementTab({
           </table>
         </div>
 
-        <div className={styles.summaryFooter}>
-          <button
-            type="button"
-            className={styles.btnProcess}
-            onClick={handleProcess}
-          >
-            <Check size={16} />
-            <span>Process</span>
-          </button>
-
-          {summaryRows.length > 0 && (
+        <div className={styles.summaryFooter} style={{ flexWrap: 'wrap', gap: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <button
               type="button"
-              className={styles.btnDownload}
-              onClick={handleDownload}
+              className={styles.btnProcess}
+              onClick={handleProcess}
+              disabled={isProcessing || isGenerating || summaryRows.length === 0 || isSelectedPeriodClosed}
             >
-              <Download size={16} />
-              <span>Download</span>
+              {isProcessing ? (
+                <Loader2 size={16} style={{ animation: 'spin 1s linear infinite' }} />
+              ) : (
+                <Check size={16} />
+              )}
+              <span>{isProcessing ? 'Processing...' : 'Process'}</span>
             </button>
-          )}
+
+            {summaryRows.length > 0 && (
+              <button
+                type="button"
+                className={styles.btnDownload}
+                onClick={handleDownload}
+              >
+                <Download size={16} />
+                <span>Download</span>
+              </button>
+            )}
+          </div>
+
+          <span style={{ fontSize: '11.5px', color: '#64748b', marginLeft: 'auto' }}>
+            Note: Processing gratuity finalizes payouts into payroll for {formattedPeriod} and replaces manually entered variable gratuity.
+          </span>
         </div>
       </div>
+
+      {/* Delete Confirmation Modal */}
+      {isDeleteConfirmOpen && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.45)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000
+          }}
+          onClick={() => !isDeleting && setIsDeleteConfirmOpen(false)}
+        >
+          <div
+            style={{
+              background: '#fff',
+              borderRadius: '10px',
+              width: '100%',
+              maxWidth: '420px',
+              boxShadow: '0 20px 25px -5px rgba(0,0,0,0.15)',
+              overflow: 'hidden'
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '14px 18px',
+                borderBottom: '1px solid #e2e8f0'
+              }}
+            >
+              <strong style={{ fontSize: '15px', color: '#0f172a' }}>Delete Gratuity Summary</strong>
+              <button
+                type="button"
+                onClick={() => !isDeleting && setIsDeleteConfirmOpen(false)}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div style={{ padding: '18px', fontSize: '13.5px', color: '#334155', lineHeight: 1.5 }}>
+              {savedBatchMeta
+                ? `Are you sure you want to delete the processed gratuity batch for ${formattedPeriod}? This will also remove its gratuity entries from any open payroll run for this month.`
+                : `Are you sure you want to clear the generated gratuity preview for ${formattedPeriod}?`}
+            </div>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'flex-end',
+                gap: '10px',
+                padding: '12px 18px',
+                background: '#f8fafc',
+                borderTop: '1px solid #e2e8f0'
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setIsDeleteConfirmOpen(false)}
+                disabled={isDeleting}
+                style={{
+                  padding: '7px 14px',
+                  borderRadius: '6px',
+                  border: '1px solid #cbd5e1',
+                  background: '#fff',
+                  color: '#334155',
+                  fontSize: '13px',
+                  cursor: 'pointer'
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDelete}
+                disabled={isDeleting}
+                style={{
+                  padding: '7px 14px',
+                  borderRadius: '6px',
+                  border: 'none',
+                  background: '#ef4444',
+                  color: '#fff',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px'
+                }}
+              >
+                {isDeleting && <Loader2 size={14} style={{ animation: 'spin 1s linear infinite' }} />}
+                <span>{isDeleting ? 'Deleting...' : 'Delete'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -946,7 +946,8 @@ export const computeEmployeePayrollCalculations = ({
     : 0;
 
   const earnedArrears = hasAttendance ? (Number(overrides.arrears) || 0) : 0;
-  const earnedGross = earnedBasic + earnedHra + earnedVda + earnedConv + earnedSpAll + earnedOther + customEarnedSum + earnedBonus + overtimePay + earnedArrears;
+  const earnedGratuity = Number(overrides.gratuity) || 0;
+  const earnedGross = earnedBasic + earnedHra + earnedVda + earnedConv + earnedSpAll + earnedOther + customEarnedSum + earnedBonus + overtimePay + earnedArrears + earnedGratuity;
 
   const monthlyEarningsMap = {
     basic,
@@ -970,6 +971,7 @@ export const computeEmployeePayrollCalculations = ({
     specialAllowance: earnedSpAll,
     otherAllowance: earnedOther,
     bonus: earnedBonus,
+    gratuity: earnedGratuity,
     overtime: overtimePay,
     arrears: earnedArrears,
     grossSalary: earnedGross,
@@ -1172,6 +1174,7 @@ export const computeEmployeePayrollCalculations = ({
       otherAllowance: earnedOther,
       specialAllowance: earnedSpAll,
       bonus: earnedBonus,
+      gratuity: earnedGratuity,
       overtime: overtimePay,
       arrears: earnedArrears,
       totalGross: earnedGross,

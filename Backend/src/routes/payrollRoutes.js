@@ -31,6 +31,8 @@ import {
   saveBonusBatch,
   getGratuityBatches,
   saveGratuityBatch,
+  generateGratuitySummary,
+  deleteGratuityBatch,
   getRecalculationStatus,
   recalculateAttendancePayroll,
 } from '../controllers/payrollController.js';
@@ -83,8 +85,10 @@ router.delete('/holds/:id', authorize('superadmin', 'admin', 'hr', 'manager', 'u
 // Bonus & Gratuity Batches
 router.get('/bonus-batches', getBonusBatches);
 router.post('/bonus-batches', authorize('superadmin', 'admin', 'hr', 'manager', 'user'), saveBonusBatch);
+router.post('/gratuity-summary', authorize('superadmin', 'admin', 'hr', 'manager', 'user'), generateGratuitySummary);
 router.get('/gratuity-batches', getGratuityBatches);
 router.post('/gratuity-batches', authorize('superadmin', 'admin', 'hr', 'manager', 'user'), saveGratuityBatch);
+router.delete('/gratuity-batches/:id', authorize('superadmin', 'admin', 'hr', 'manager', 'user'), deleteGratuityBatch);
 
 // Recalculation (Attendance, Leave & Payroll Reprocessing)
 router.get('/recalculate/status', getRecalculationStatus);

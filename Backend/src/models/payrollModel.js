@@ -46,6 +46,7 @@ const payrollRecordSchema = new mongoose.Schema(
       otherAllowance: { type: Number, default: 0 },
       specialAllowance: { type: Number, default: 0 },
       bonus: { type: Number, default: 0 },
+      gratuity: { type: Number, default: 0 },
       overtime: { type: Number, default: 0 },
       arrears: { type: Number, default: 0 },
       totalGross: { type: Number, default: 0 },
@@ -393,10 +394,19 @@ const gratuityBatchSchema = new mongoose.Schema(
   {
     companyId: { type: String, required: true, index: true },
     period: { type: String, required: true },
-    monthCode: { type: String, default: '' },
+    monthCode: { type: String, default: '', index: true },
     client: { type: String, default: 'All Clients' },
+    location: { type: String, default: 'All Locations' },
+    department: { type: String, default: 'All Departments' },
+    designation: { type: String, default: 'All Designations' },
+    costCenter: { type: String, default: '' },
+    employeeId: { type: String, default: 'All Employees' },
+    minYears: { type: Number, default: 1 },
     payableDays: { type: Number, default: 15 },
     monthDays: { type: Number, default: 30 },
+    exitEmployeesOnly: { type: Boolean, default: true },
+    yearRounding: { type: String, enum: ['roundUp', 'roundDown'], default: 'roundDown' },
+    components: { type: Object, default: {} },
     eligibleCount: { type: Number, default: 0 },
     totalPayable: { type: Number, default: 0 },
     records: { type: Array, default: [] },
@@ -414,6 +424,8 @@ const gratuityBatchSchema = new mongoose.Schema(
     },
   }
 );
+
+gratuityBatchSchema.index({ companyId: 1, monthCode: 1, createdAt: -1 });
 
 // Recalculation Log Schema (Tracks rolling 30-min execution limit per company)
 const recalculationLogSchema = new mongoose.Schema(
