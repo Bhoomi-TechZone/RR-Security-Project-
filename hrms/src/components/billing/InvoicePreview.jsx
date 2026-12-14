@@ -1,4 +1,6 @@
 import React, { useState, useMemo } from 'react';
+import jsPDF from 'jspdf';
+import html2canvas from 'html2canvas';
 import {
   Plus,
   Printer,
@@ -133,414 +135,238 @@ function InvoicePreview({
     const printNode = document.getElementById('printable-tax-invoice');
     if (!printNode) return;
 
+    const clonedNode = printNode.cloneNode(true);
+    const copyTagEl = clonedNode.querySelector('[data-copy-tag="true"]');
+    if (copyTagEl) {
+      copyTagEl.textContent = copyType;
+    }
+
+    const allStyleNodes = Array.from(document.querySelectorAll('style, link[rel="stylesheet"]'));
+    const invoiceStyleNodes = allStyleNodes.filter((node) => {
+      if (node.tagName === 'LINK') return true;
+      const text = node.textContent || '';
+      return text.includes('a4Sheet') || text.includes('tallyOuterBox') || text.includes('--font-sans');
+    });
+    const styleNodes = (invoiceStyleNodes.length > 0 ? invoiceStyleNodes : allStyleNodes)
+      .map((node) => node.outerHTML)
+      .join('\n');
+
     const iframe = document.createElement('iframe');
     iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
+    iframe.style.left = '-10000px';
+    iframe.style.top = '0';
+    iframe.style.width = '733px';
+    iframe.style.height = '1120px';
     iframe.style.border = '0';
+    iframe.style.opacity = '0';
+    iframe.style.pointerEvents = 'none';
     document.body.appendChild(iframe);
 
     const doc = iframe.contentWindow.document;
-    const itemRowsHtml = items
-      .map((item, idx) => {
-        const { lineTotal } = computeLineAmounts(
-          item,
-          activeInv.taxMode || 'exclusive',
-          activeInv.discountType || 'percent'
-        );
-        const unit = item.unit || 'Nos';
-        const isMonthly = MONTHLY_PRORATA_UNITS.includes(unit);
-        const showDays =
-          isMonthly &&
-          item.workedDays !== undefined &&
-          item.monthDays !== undefined &&
-          Number(item.workedDays) !== Number(item.monthDays);
-        return `
-          <tr>
-            <td class="c-center">${idx + 1}</td>
-            <td>
-              <div class="desc-bold">${item.description || ''}</div>
-              ${showDays ? `<div class="desc-sub">(${item.workedDays}/${item.monthDays} Days)</div>` : ''}
-            </td>
-            <td class="c-center">${item.hsnSac || '-'}</td>
-            <td class="c-right"></td>
-            <td class="c-right">${item.qty || ''} ${unit}</td>
-            <td class="c-right">${formatINR(item.rate)}</td>
-            <td class="c-center">${unit}</td>
-            <td class="c-right"><strong>${formatINR(lineTotal)}</strong></td>
-          </tr>
-        `;
-      })
-      .join('');
-
-    const taxInsideParticularsHtml = isIntraState
-      ? `
-        <tr>
-          <td></td>
-          <td class="tax-lbl">CGST@ ${halfGstRate}%</td>
-          <td></td><td></td><td></td>
-          <td class="c-right">${halfGstRate}</td>
-          <td class="c-center">%</td>
-          <td class="c-right"><strong>${formatINR(totals?.cgst ?? totalTaxVal / 2)}</strong></td>
-        </tr>
-        <tr>
-          <td></td>
-          <td class="tax-lbl">SGST@ ${halfGstRate}%</td>
-          <td></td><td></td><td></td>
-          <td class="c-right">${halfGstRate}</td>
-          <td class="c-center">%</td>
-          <td class="c-right"><strong>${formatINR(totals?.sgst ?? totalTaxVal / 2)}</strong></td>
-        </tr>
-      `
-      : `
-        <tr>
-          <td></td>
-          <td class="tax-lbl">IGST@${effectiveGstRate}%</td>
-          <td></td><td></td><td></td>
-          <td class="c-right">${effectiveGstRate}</td>
-          <td class="c-center">%</td>
-          <td class="c-right"><strong>${formatINR(totals?.igst ?? totalTaxVal)}</strong></td>
-        </tr>
-      `;
-
-    const roundOffRowHtml =
-      roundOffVal !== 0
-        ? `
-          <tr>
-            <td></td>
-            <td><span class="round-lbl">${roundOffVal < 0 ? 'Less : &nbsp; ' : ''}Round Off</span></td>
-            <td></td><td></td><td></td><td></td><td></td>
-            <td class="c-right"><strong>${roundOffVal < 0 ? `(-)${formatINR(Math.abs(roundOffVal))}` : formatINR(roundOffVal)}</strong></td>
-          </tr>
-        `
-        : '';
-
-    const hsnHeadHtml = isIntraState
-      ? `
-        <tr>
-          <th rowspan="2">HSN/SAC</th>
-          <th rowspan="2">Taxable<br/>Value</th>
-          <th colspan="2">CGST</th>
-          <th colspan="2">SGST/UTGST</th>
-          <th rowspan="2">Total<br/>Tax Amount</th>
-        </tr>
-        <tr>
-          <th>Rate</th><th>Amount</th>
-          <th>Rate</th><th>Amount</th>
-        </tr>
-      `
-      : `
-        <tr>
-          <th rowspan="2">HSN/SAC</th>
-          <th rowspan="2">Taxable<br/>Value</th>
-          <th colspan="2">IGST</th>
-          <th rowspan="2">Total<br/>Tax Amount</th>
-        </tr>
-        <tr>
-          <th>Rate</th><th>Amount</th>
-        </tr>
-      `;
-
-    const hsnBodyHtml = hsnSummaryRows
-      .map((r) =>
-        isIntraState
-          ? `
-            <tr>
-              <td>${r.hsn}</td>
-              <td class="c-right">${formatINR(r.taxableValue)}</td>
-              <td class="c-right">${r.halfRate}%</td>
-              <td class="c-right">${formatINR(r.cgstAmt)}</td>
-              <td class="c-right">${r.halfRate}%</td>
-              <td class="c-right">${formatINR(r.sgstAmt)}</td>
-              <td class="c-right">${formatINR(r.totalTax)}</td>
-            </tr>
-          `
-          : `
-            <tr>
-              <td>${r.hsn}</td>
-              <td class="c-right">${formatINR(r.taxableValue)}</td>
-              <td class="c-right">${r.taxRate}%</td>
-              <td class="c-right">${formatINR(r.igstAmt)}</td>
-              <td class="c-right">${formatINR(r.totalTax)}</td>
-            </tr>
-          `
-      )
-      .join('');
-
-    const hsnTotalHtml = isIntraState
-      ? `
-        <tr class="hsn-tot">
-          <td class="c-right">Total</td>
-          <td class="c-right">${formatINR(subTotalVal)}</td>
-          <td></td>
-          <td class="c-right">${formatINR(totals?.cgst ?? totalTaxVal / 2)}</td>
-          <td></td>
-          <td class="c-right">${formatINR(totals?.sgst ?? totalTaxVal / 2)}</td>
-          <td class="c-right">${formatINR(totalTaxVal)}</td>
-        </tr>
-      `
-      : `
-        <tr class="hsn-tot">
-          <td class="c-right">Total</td>
-          <td class="c-right">${formatINR(subTotalVal)}</td>
-          <td></td>
-          <td class="c-right">${formatINR(totals?.igst ?? totalTaxVal)}</td>
-          <td class="c-right">${formatINR(totalTaxVal)}</td>
-        </tr>
-      `;
-
     doc.open();
     doc.write(`
       <!doctype html>
       <html>
         <head>
+          <base href="${window.location.origin}/" />
           <title>Tax Invoice - ${activeInv.invoiceNo}</title>
+          ${styleNodes}
           <style>
-            @page { size: A4; margin: 8mm; }
-            * { box-sizing: border-box; }
-            html, body { height: 100%; margin: 0; padding: 0; font-family: Arial, Helvetica, sans-serif; color: #0f172a; font-size: 10.5px; line-height: 1.32; }
-            .sheet { position: relative; width: 100%; min-height: 277mm; display: flex; flex-direction: column; }
-            .watermark { position: absolute; top: 44%; left: 50%; transform: translate(-50%, -50%) rotate(-24deg); font-size: 72px; font-weight: 800; color: rgba(148,163,184,0.18); letter-spacing: 0.18em; pointer-events: none; }
-            .title-row { position: relative; text-align: center; margin-bottom: 5px; }
-            .title-row h1 { font-size: 14px; margin: 0; font-weight: 700; }
-            .copy-tag { position: absolute; right: 0; top: 1px; font-size: 9.5px; font-weight: 600; color: #475569; }
-            .outer-box { border: 1px solid #1e293b; flex: 1; display: flex; flex-direction: column; }
-            .hdr-grid { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid #1e293b; }
-            .hdr-left { border-right: 1px solid #1e293b; display: flex; flex-direction: column; }
-            .seller-box { display: flex; gap: 9px; padding: 6px 8px; border-bottom: 1px solid #1e293b; align-items: flex-start; }
-            .logo-circle { width: 64px; height: 64px; border-radius: 50%; border: 1.5px solid #475569; display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; padding: 4px; }
-            .logo-circle img { width: 100%; height: 100%; object-fit: contain; }
-            .c-name { font-size: 11.5px; font-weight: 700; margin-bottom: 2px; }
-            .p-box { padding: 5px 8px; border-bottom: 1px solid #1e293b; }
-            .p-box-last { padding: 5px 8px; }
-            .p-lbl { font-size: 9.5px; color: #334155; margin-bottom: 1px; }
-            .p-nm { font-size: 11px; font-weight: 700; margin-bottom: 2px; }
-            .kv-tbl { border-collapse: collapse; font-size: 10px; }
-            .kv-tbl td { padding: 0.5px 6px 0.5px 0; vertical-align: top; }
-            .kv-tbl td:first-child { min-width: 80px; }
-            .hdr-right { display: flex; flex-direction: column; }
-            .meta-grid { width: 100%; border-collapse: collapse; table-layout: fixed; }
-            .meta-grid td { border-bottom: 1px solid #1e293b; border-right: 1px solid #1e293b; padding: 3px 6px; vertical-align: top; height: 30px; }
-            .meta-grid td:last-child { border-right: none; }
-            .m-lbl { font-size: 9px; color: #334155; margin-bottom: 2px; }
-            .m-val { font-size: 10.5px; font-weight: 700; }
-            .terms-del { padding: 4px 6px; flex: 1; min-height: 44px; }
-            .part-wrap { flex: 1; display: flex; flex-direction: column; }
-            table.part { width: 100%; height: 100%; border-collapse: collapse; }
-            table.part th, table.part td { border-right: 1px solid #1e293b; padding: 3px 6px; vertical-align: top; font-size: 10.5px; }
-            table.part th:last-child, table.part td:last-child { border-right: none; }
-            table.part thead th { border-bottom: 1px solid #1e293b; font-weight: 500; text-align: center; padding: 3px 5px; }
-            .sub-th th { border-top: 1px solid #1e293b; font-size: 9px; padding: 2px 4px; }
-            .c-center { text-align: center !important; }
-            .c-right { text-align: right !important; font-variant-numeric: tabular-nums; }
-            .desc-bold { font-weight: 700; }
-            .desc-sub { font-size: 9.5px; color: #475569; }
-            .tax-lbl { text-align: right; font-weight: 700; padding-right: 10px !important; }
-            .round-lbl { font-style: italic; font-weight: 600; }
-            .spacer-row td { height: 100%; padding: 0; }
-            .tot-row td { border-top: 1px solid #1e293b; border-bottom: 1px solid #1e293b; padding: 4px 6px; font-weight: 700; font-size: 11px; }
-            .words-sec { padding: 4px 8px 6px; border-bottom: 1px solid #1e293b; }
-            .words-top { display: flex; justify-content: space-between; font-size: 9.5px; }
-            .words-val { font-size: 11px; font-weight: 700; margin-top: 2px; }
-            table.hsn { width: 100%; border-collapse: collapse; border-bottom: 1px solid #1e293b; }
-            table.hsn th, table.hsn td { border-right: 1px solid #1e293b; border-bottom: 1px solid #1e293b; padding: 3px 6px; font-size: 9.5px; }
-            table.hsn th:last-child, table.hsn td:last-child { border-right: none; }
-            table.hsn tr:last-child td { border-bottom: none; }
-            table.hsn th { font-weight: 500; text-align: center; }
-            .hsn-tot td { font-weight: 700; }
-            .tax-words { padding: 4px 8px 6px; font-size: 10px; }
-            .ftr-grid { display: grid; grid-template-columns: 1.05fr 0.95fr; margin-top: auto; }
-            .ftr-left { padding: 5px 8px; display: flex; flex-direction: column; justify-content: space-between; gap: 5px; }
-            .decl-title { text-decoration: underline; margin-bottom: 2px; }
-            .ftr-right { display: flex; flex-direction: column; }
-            .bank-box { padding: 4px 8px 6px; border-bottom: 1px solid #1e293b; font-size: 9.5px; }
-            .bank-kv { border-collapse: collapse; width: 100%; font-size: 9.5px; }
-            .bank-kv td { padding: 0.5px 4px 0.5px 0; }
-            .bank-kv td:first-child { width: 98px; }
-            .sig-box { border-left: 1px solid #1e293b; padding: 5px 8px; min-height: 52px; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-end; flex: 1; }
-            .comp-gen { text-align: center; font-size: 9.5px; color: #334155; padding-top: 5px; }
+            @page { size: A4 portrait; margin: 8mm; }
+            * {
+              box-sizing: border-box;
+              -webkit-print-color-adjust: exact !important;
+              print-color-adjust: exact !important;
+            }
+            html, body {
+              margin: 0 !important;
+              padding: 0 !important;
+              background: #ffffff !important;
+              width: 100% !important;
+              height: auto !important;
+              visibility: visible !important;
+              display: block !important;
+              opacity: 1 !important;
+            }
+            #printable-tax-invoice {
+              visibility: visible !important;
+              display: flex !important;
+              flex-direction: column !important;
+              border: none !important;
+              box-shadow: none !important;
+              max-width: 100% !important;
+              width: 100% !important;
+              min-height: auto !important;
+              height: auto !important;
+              margin: 0 !important;
+              padding: 2px !important;
+            }
+            #printable-tax-invoice * {
+              visibility: visible !important;
+            }
+            #printable-tax-invoice table thead tr:first-child th {
+              border-top: 1px solid #334155 !important;
+            }
           </style>
         </head>
         <body>
-          <div class="sheet">
-            ${isDraft ? '<div class="watermark">DRAFT</div>' : ''}
-            <div class="title-row">
-              <h1>Tax Invoice</h1>
-              <span class="copy-tag">${copyType}</span>
-            </div>
-            <div class="outer-box">
-              <div class="hdr-grid">
-                <div class="hdr-left">
-                  <div class="seller-box">
-                    <div class="logo-circle"><img src="${rrLogo}" alt="Logo" /></div>
-                    <div>
-                      <div class="c-name">${COMPANY_PROFILE.name}</div>
-                      <div>${COMPANY_PROFILE.addressLine1}</div>
-                      <div>${COMPANY_PROFILE.cityStatePin}</div>
-                      <div>GSTIN/UIN: ${COMPANY_PROFILE.gstin}</div>
-                      <div>State Name : ${sellerState.name}, Code : ${sellerState.code}</div>
-                      <div>Contact : ${COMPANY_PROFILE.phone}</div>
-                      <div>E-Mail : ${COMPANY_PROFILE.email}</div>
-                      <div>${COMPANY_PROFILE.website || ''}</div>
-                    </div>
-                  </div>
-                  <div class="p-box">
-                    <div class="p-lbl">Consignee (Ship to)</div>
-                    <div class="p-nm">${activeInv.clientName}</div>
-                    <div>${activeInv.shippingAddress || activeInv.billingAddress || activeInv.address || '-'}</div>
-                    <table class="kv-tbl">
-                      <tr><td>GSTIN/UIN</td><td>: ${activeInv.gstin || 'Unregistered'}</td></tr>
-                      <tr><td>State Name</td><td>: ${buyerState.name}, Code : ${buyerState.code}</td></tr>
-                    </table>
-                  </div>
-                  <div class="p-box-last">
-                    <div class="p-lbl">Buyer (Bill to)</div>
-                    <div class="p-nm">${activeInv.clientName}</div>
-                    <div>${activeInv.billingAddress || activeInv.address || '-'}</div>
-                    <table class="kv-tbl">
-                      <tr><td>GSTIN/UIN</td><td>: ${activeInv.gstin || 'Unregistered'}</td></tr>
-                      <tr><td>State Name</td><td>: ${buyerState.name}, Code : ${buyerState.code}</td></tr>
-                      <tr><td>Place of Supply</td><td>: ${buyerState.name}</td></tr>
-                    </table>
-                  </div>
-                </div>
-                <div class="hdr-right">
-                  <table class="meta-grid">
-                    <tr>
-                      <td><div class="m-lbl">Invoice No.</div><div class="m-val">${activeInv.invoiceNo}</div></td>
-                      <td><div class="m-lbl">Dated</div><div class="m-val">${formatDateDMY(activeInv.issueDate)}</div></td>
-                    </tr>
-                    <tr>
-                      <td><div class="m-lbl">Delivery Note</div><div class="m-val">${activeInv.deliveryNote || ''}</div></td>
-                      <td><div class="m-lbl">Mode/Terms of Payment</div><div class="m-val">${activeInv.paymentTerm || ''}</div></td>
-                    </tr>
-                    <tr>
-                      <td><div class="m-lbl">Reference No. &amp; Date.</div><div class="m-val">${activeInv.referenceNo || ''}</div></td>
-                      <td><div class="m-lbl">Other References</div><div class="m-val">${activeInv.otherReferences || ''}</div></td>
-                    </tr>
-                    <tr>
-                      <td><div class="m-lbl">Buyer's Order No.</div><div class="m-val">${activeInv.orderNo || ''}</div></td>
-                      <td><div class="m-lbl">Dated</div><div class="m-val">${activeInv.orderDate ? formatDateDMY(activeInv.orderDate) : ''}</div></td>
-                    </tr>
-                    <tr>
-                      <td><div class="m-lbl">Dispatch Doc No.</div><div class="m-val"></div></td>
-                      <td><div class="m-lbl">Delivery Note Date</div><div class="m-val"></div></td>
-                    </tr>
-                    <tr>
-                      <td><div class="m-lbl">Dispatched through</div><div class="m-val"></div></td>
-                      <td><div class="m-lbl">Destination</div><div class="m-val"></div></td>
-                    </tr>
-                  </table>
-                  <div class="terms-del">
-                    <div class="m-lbl">Terms of Delivery</div>
-                    <div>${activeInv.termsConditions || ''}</div>
-                  </div>
-                </div>
-              </div>
-
-              <div class="part-wrap">
-                <table class="part">
-                  <thead>
-                    <tr>
-                      <th rowspan="2" style="width:28px;">Sl<br/>No.</th>
-                      <th rowspan="2">Particulars</th>
-                      <th rowspan="2" style="width:68px;">HSN/SAC</th>
-                      <th colspan="2" style="width:110px;">Quantity</th>
-                      <th rowspan="2" style="width:62px;">Rate</th>
-                      <th rowspan="2" style="width:40px;">per</th>
-                      <th rowspan="2" style="width:88px;">Amount</th>
-                    </tr>
-                    <tr class="sub-th">
-                      <th style="width:55px;">Shipped</th>
-                      <th style="width:55px;">Billed</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    ${itemRowsHtml}
-                    ${taxInsideParticularsHtml}
-                    ${roundOffRowHtml}
-                    <tr class="spacer-row">
-                      <td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td>
-                    </tr>
-                  </tbody>
-                  <tfoot>
-                    <tr class="tot-row">
-                      <td></td>
-                      <td class="c-right">Total</td>
-                      <td></td><td></td><td></td><td></td><td></td>
-                      <td class="c-right">₹ ${formatINR(grandTotalVal)}</td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
-
-              <div class="words-sec">
-                <div class="words-top">
-                  <span>Amount Chargeable (in words)</span>
-                  <span style="font-style:italic;">E. &amp; O.E</span>
-                </div>
-                <div class="words-val">${numberToIndianWords(grandTotalVal)}</div>
-              </div>
-
-              <table class="hsn">
-                <thead>${hsnHeadHtml}</thead>
-                <tbody>
-                  ${hsnBodyHtml}
-                  ${hsnTotalHtml}
-                </tbody>
-              </table>
-
-              <div class="tax-words">
-                Tax Amount (in words) : <strong>${numberToIndianWordsWithPaise(totalTaxVal)}</strong>
-              </div>
-
-              <div class="ftr-grid">
-                <div class="ftr-left">
-                  <div>
-                    <div style="font-style:italic;">Remarks:</div>
-                    <div>${activeInv.billingPeriod ? `Bill for the month of ${activeInv.billingPeriod}` : activeInv.notes || ''}</div>
-                  </div>
-                  <div>
-                    <span>Company's PAN</span> &nbsp;&nbsp;&nbsp; : &nbsp; <strong>${COMPANY_PROFILE.pan}</strong>
-                  </div>
-                  <div style="font-size:9.5px;">
-                    <div class="decl-title">Declaration</div>
-                    <div>We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.</div>
-                  </div>
-                </div>
-                <div class="ftr-right">
-                  <div class="bank-box">
-                    <div>Company's Bank Details</div>
-                    <table class="bank-kv">
-                      <tr><td>A/c Holder's Name</td><td>: <strong>${bank.accountName}</strong></td></tr>
-                      <tr><td>Bank Name</td><td>: <strong>${bank.bankName}</strong></td></tr>
-                      <tr><td>A/c No.</td><td>: <strong>${bank.accountNo}</strong></td></tr>
-                      <tr><td>Branch &amp; IFS Code</td><td>: <strong>${bank.branch} &amp; ${bank.ifsc}</strong></td></tr>
-                    </table>
-                  </div>
-                  <div class="sig-box">
-                    <div style="font-weight:700;">for ${COMPANY_PROFILE.name}</div>
-                    <div>Authorised Signatory</div>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div class="comp-gen">This is a Computer Generated Invoice</div>
-          </div>
+          ${clonedNode.outerHTML}
         </body>
       </html>
     `);
     doc.close();
 
-    setTimeout(() => {
-      iframe.contentWindow.focus();
-      iframe.contentWindow.print();
-      setTimeout(() => {
-        if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
-      }, 1000);
-    }, 250);
+    const cleanup = () => {
+      if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+    };
+
+    const fitSpacerToA4 = () => {
+      const sheetInFrame = doc.getElementById('printable-tax-invoice');
+      const spacerRow = doc.querySelector('[data-spacer-row="true"]');
+      if (!sheetInFrame || !spacerRow) return;
+
+      spacerRow.style.height = '0px';
+      Array.from(spacerRow.children).forEach((td) => {
+        td.style.height = '0px';
+      });
+
+      const naturalHeight = sheetInFrame.getBoundingClientRect().height;
+      const targetA4Height = 1045; // ~276.5mm at 96dpi (fits cleanly on 1 A4 page with 8mm margins)
+      const extra = Math.max(0, Math.floor(targetA4Height - naturalHeight));
+      if (extra > 0) {
+        spacerRow.style.height = `${extra}px`;
+        Array.from(spacerRow.children).forEach((td) => {
+          td.style.height = `${extra}px`;
+        });
+      }
+    };
+
+    const triggerPrint = () => {
+      try {
+        fitSpacerToA4();
+        iframe.contentWindow.onafterprint = cleanup;
+        iframe.contentWindow.focus();
+        iframe.contentWindow.print();
+      } catch (err) {
+        console.error('Print failed:', err);
+      }
+      setTimeout(cleanup, 60000);
+    };
+
+    const imgs = Array.from(doc.images || []);
+    if (imgs.length === 0) {
+      setTimeout(triggerPrint, 150);
+      return;
+    }
+
+    let printed = false;
+    const printOnce = () => {
+      if (printed) return;
+      printed = true;
+      setTimeout(triggerPrint, 100);
+    };
+
+    Promise.all(
+      imgs.map((img) =>
+        img.complete
+          ? Promise.resolve()
+          : new Promise((resolve) => {
+              img.onload = resolve;
+              img.onerror = resolve;
+            })
+      )
+    ).then(printOnce);
+
+    // Fallback in case an image load event never fires
+    setTimeout(printOnce, 1200);
+  };
+
+  const handleDownloadPdf = async () => {
+    const sheetEl = document.getElementById('printable-tax-invoice');
+    if (!sheetEl) return;
+
+    const sheetWidth = sheetEl.offsetWidth || 820;
+    try {
+      const canvas = await html2canvas(sheetEl, {
+        scale: 2,
+        useCORS: true,
+        allowTaint: true,
+        logging: false,
+        backgroundColor: '#ffffff',
+        scrollX: 0,
+        scrollY: 0,
+        width: sheetWidth,
+        windowWidth: sheetWidth + 40,
+        onclone: (_doc, clonedEl) => {
+          clonedEl.style.border = 'none';
+          clonedEl.style.boxShadow = 'none';
+          clonedEl.style.margin = '0';
+          clonedEl.style.width = `${sheetWidth}px`;
+          clonedEl.style.maxWidth = 'none';
+          clonedEl.style.background = '#ffffff';
+          const copyEl = clonedEl.querySelector('[data-copy-tag="true"]');
+          if (copyEl) copyEl.textContent = printCopyLabel;
+        }
+      });
+
+      const doc = new jsPDF({
+        orientation: 'portrait',
+        unit: 'pt',
+        format: 'a4'
+      });
+
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const pageHeight = doc.internal.pageSize.getHeight();
+      const margin = 16;
+      const maxW = pageWidth - margin * 2;
+      const maxH = pageHeight - margin * 2;
+
+      const imgData = canvas.toDataURL('image/png');
+      let renderW = maxW;
+      let renderH = (canvas.height * renderW) / canvas.width;
+
+      if (renderH <= maxH) {
+        doc.addImage(imgData, 'PNG', margin, margin, renderW, renderH, undefined, 'FAST');
+      } else {
+        // Multi-page slice if invoice has many line items
+        let remainingHeight = canvas.height;
+        let sourceY = 0;
+        const pageSlicePx = Math.floor((maxH * canvas.width) / maxW);
+
+        while (remainingHeight > 0) {
+          const sliceHeight = Math.min(pageSlicePx, remainingHeight);
+          const sliceCanvas = document.createElement('canvas');
+          sliceCanvas.width = canvas.width;
+          sliceCanvas.height = sliceHeight;
+          const ctx = sliceCanvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, sliceCanvas.width, sliceCanvas.height);
+          ctx.drawImage(
+            canvas,
+            0,
+            sourceY,
+            canvas.width,
+            sliceHeight,
+            0,
+            0,
+            canvas.width,
+            sliceHeight
+          );
+          const sliceImg = sliceCanvas.toDataURL('image/png');
+          const sliceRenderH = (sliceHeight * maxW) / canvas.width;
+          if (sourceY > 0) doc.addPage();
+          doc.addImage(sliceImg, 'PNG', margin, margin, maxW, sliceRenderH, undefined, 'FAST');
+          sourceY += sliceHeight;
+          remainingHeight -= sliceHeight;
+        }
+      }
+
+      doc.save(`${activeInv.invoiceNo}_Tax_Invoice.pdf`);
+      if (onDownloadPdf) onDownloadPdf(activeInv);
+    } catch (err) {
+      console.error('Failed to generate invoice PDF:', err);
+      triggerStandalonePrint(printCopyLabel);
+    }
   };
 
   const handlePrint = (copyType) => {
@@ -715,10 +541,7 @@ function InvoicePreview({
                   <button
                     type="button"
                     className={styles.menuItem}
-                    onClick={() => {
-                      triggerStandalonePrint(printCopyLabel);
-                      if (onDownloadPdf) onDownloadPdf(activeInv);
-                    }}
+                    onClick={() => handleDownloadPdf()}
                   >
                     <Download size={13} />
                     <span>Download PDF</span>
@@ -755,7 +578,7 @@ function InvoicePreview({
 
           <div className={styles.tallyTitleRow}>
             <h1 className={styles.taxInvoiceHeading}>Tax Invoice</h1>
-            <span className={styles.copyTagRight}>{printCopyLabel}</span>
+            <span className={styles.copyTagRight} data-copy-tag="true">{printCopyLabel}</span>
           </div>
 
           <div className={styles.tallyOuterBox}>
@@ -1055,7 +878,7 @@ function InvoicePreview({
                     </tr>
                   )}
 
-                  <tr className={styles.spacerRow}>
+                  <tr className={styles.spacerRow} data-spacer-row="true">
                     <td></td>
                     <td></td>
                     <td></td>

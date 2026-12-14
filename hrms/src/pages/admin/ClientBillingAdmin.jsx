@@ -233,8 +233,10 @@ function ClientBillingAdmin() {
   const [selectedInvoice, setSelectedInvoice] = useState(null);
   const [paymentModalInvoice, setPaymentModalInvoice] = useState(null);
   const [paymentAmount, setPaymentAmount] = useState('');
+  const [tdsAmount, setTdsAmount] = useState('');
   const [paymentMode, setPaymentMode] = useState('NEFT / RTGS');
   const [paymentRef, setPaymentRef] = useState('');
+  const [receiverBank, setReceiverBank] = useState('');
   const [deleteConfirm, setDeleteConfirm] = useState({ isOpen: false, invoice: null });
   const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
 
@@ -414,41 +416,75 @@ function ClientBillingAdmin() {
     showToast(`Invoice status updated to ${newStatus === 'Pending' ? 'Open' : newStatus}.`, 'success');
   };
 
+  const openPaymentModal = (inv) => {
+    setPaymentModalInvoice(inv);
+    setPaymentAmount(inv.pendingAmount ?? '');
+    setTdsAmount('0');
+    setPaymentMode('NEFT / RTGS');
+    setPaymentRef('');
+    setReceiverBank('');
+  };
+
+  const closePaymentModal = () => {
+    setPaymentModalInvoice(null);
+    setPaymentAmount('');
+    setTdsAmount('');
+    setPaymentRef('');
+    setReceiverBank('');
+  };
+
   // Handle Record Payment
   const handleRecordPaymentSubmit = (e) => {
     e.preventDefault();
     if (!paymentModalInvoice) return;
 
-    const payVal = parseFloat(paymentAmount) || 0;
-    if (payVal <= 0) {
-      showToast('Please enter a valid positive payment amount.', 'error');
+    const receivedVal = parseFloat(paymentAmount) || 0;
+    const tdsVal = parseFloat(tdsAmount) || 0;
+    const totalSettled = receivedVal + tdsVal;
+
+    if (receivedVal < 0 || tdsVal < 0 || totalSettled <= 0) {
+      showToast('Please enter a valid positive Received or TDS amount.', 'error');
+      return;
+    }
+
+    const pendingDue = paymentModalInvoice.pendingAmount || 0;
+    if (totalSettled > pendingDue) {
+      showToast('Received Amount + TDS Amount cannot exceed the remaining balance due.', 'error');
       return;
     }
 
     const currentPaid = paymentModalInvoice.paidAmount || 0;
-    const newPaid = Math.min(paymentModalInvoice.grossAmount, currentPaid + payVal);
+    const newPaid = Math.min(paymentModalInvoice.grossAmount, currentPaid + totalSettled);
     const newPending = Math.max(0, paymentModalInvoice.grossAmount - newPaid);
     const newStatus = newPending === 0 ? 'Paid' : 'Partially Paid';
+    const trimmedRef = paymentRef.trim();
+    const trimmedBank = receiverBank.trim();
+    const modeSummary = `${paymentMode}${trimmedRef ? ` (Ref: ${trimmedRef})` : ''}${trimmedBank ? ` • ${trimmedBank}` : ''}`;
+
+    const applyUpdate = (inv) => ({
+      ...inv,
+      paidAmount: newPaid,
+      receivedAmount: (inv.receivedAmount || 0) + receivedVal,
+      tdsAmount: (inv.tdsAmount || 0) + tdsVal,
+      pendingAmount: newPending,
+      status: newStatus,
+      paymentRef: trimmedRef || inv.paymentRef,
+      receiverBank: trimmedBank || inv.receiverBank,
+      paymentMode: modeSummary
+    });
 
     setInvoices((prev) =>
-      prev.map((inv) => {
-        if (inv.id === paymentModalInvoice.id) {
-          return {
-            ...inv,
-            paidAmount: newPaid,
-            pendingAmount: newPending,
-            status: newStatus,
-            paymentMode: `${paymentMode} (Ref: ${paymentRef || 'Settled'})`
-          };
-        }
-        return inv;
-      })
+      prev.map((inv) => (inv.id === paymentModalInvoice.id ? applyUpdate(inv) : inv))
     );
+    if (selectedInvoice && selectedInvoice.id === paymentModalInvoice.id) {
+      setSelectedInvoice((prev) => (prev ? applyUpdate(prev) : prev));
+    }
 
-    setPaymentModalInvoice(null);
-    setPaymentAmount('');
-    setPaymentRef('');
-    showToast(`Payment of ₹${payVal.toLocaleString('en-IN')} recorded for ${paymentModalInvoice.invoiceNo}.`, 'success');
+    closePaymentModal();
+    showToast(
+      `Receipt of ₹${receivedVal.toLocaleString('en-IN')}${tdsVal > 0 ? ` + TDS ₹${tdsVal.toLocaleString('en-IN')}` : ''} recorded for ${paymentModalInvoice.invoiceNo}.`,
+      'success'
+    );
   };
 
   // Handle Delete/Void Invoice
@@ -467,7 +503,7 @@ function ClientBillingAdmin() {
     }
 
     try {
-      const headers = ['Invoice No', 'Client Name', 'GSTIN', 'Billing Period', 'Guards', 'Base Amount', 'GST (18%)', 'Gross Amount', 'Paid Amount', 'Pending Amount', 'Status'];
+      const headers = ['Invoice No', 'Client Name', 'GSTIN', 'Billing Period', 'Guards', 'Base Amount', 'GST (18%)', 'Gross Amount', 'Paid Amount', 'TDS Amount', 'Pending Amount', 'Reference No', 'Receiver Bank', 'Status'];
       const rows = filteredInvoices.map((inv) => [
         inv.invoiceNo,
         `"${inv.clientName}"`,
@@ -478,7 +514,10 @@ function ClientBillingAdmin() {
         inv.gstAmount,
         inv.grossAmount,
         inv.paidAmount,
+        inv.tdsAmount || 0,
         inv.pendingAmount,
+        `"${inv.paymentRef || ''}"`,
+        `"${inv.receiverBank || ''}"`,
         inv.status
       ]);
 
@@ -534,10 +573,7 @@ function ClientBillingAdmin() {
             onSelectInvoice={(inv) => setSelectedInvoice(inv)}
             onCreateNew={() => openCreateModal(null)}
             onEditInvoice={(inv) => openCreateModal(inv)}
-            onRecordPayment={(inv) => {
-              setPaymentModalInvoice(inv);
-              setPaymentAmount(inv.pendingAmount);
-            }}
+            onRecordPayment={(inv) => openPaymentModal(inv)}
             onMarkStatus={(id, status) => {
               handleStatusChange(id, status);
               setSelectedInvoice((prev) =>
@@ -944,9 +980,8 @@ function ClientBillingAdmin() {
                                       );
                                       return;
                                     }
-                                    setPaymentModalInvoice(inv);
-                                    setPaymentAmount(inv.pendingAmount);
-                                  }}
+                                      openPaymentModal(inv);
+                                    }}
                                 >
                                   <CreditCard size={14} color="#059669" />
                                   <span>Receipt</span>
@@ -1008,7 +1043,7 @@ function ClientBillingAdmin() {
 
         {/* Record Payment Modal */}
         {paymentModalInvoice && (
-          <div className={styles.modalOverlay} onClick={() => setPaymentModalInvoice(null)}>
+          <div className={styles.modalOverlay} onClick={closePaymentModal}>
             <div className={styles.modalContent} onClick={(e) => e.stopPropagation()}>
               <div className={styles.modalHeader}>
                 <div>
@@ -1020,7 +1055,7 @@ function ClientBillingAdmin() {
                 <button
                   type="button"
                   className={styles.modalCloseBtn}
-                  onClick={() => setPaymentModalInvoice(null)}
+                  onClick={closePaymentModal}
                 >
                   <X size={18} />
                 </button>
@@ -1049,15 +1084,30 @@ function ClientBillingAdmin() {
 
                   <div className={styles.formGrid}>
                     <div className={styles.formGroup}>
-                      <label className={styles.formLabel}>Settlement Amount (₹) *</label>
+                      <label className={styles.formLabel}>Received Amount (₹) *</label>
                       <input
                         type="number"
-                        min="1"
+                        min="0"
+                        step="any"
                         max={paymentModalInvoice.pendingAmount}
                         className={styles.formInput}
                         value={paymentAmount}
                         onChange={(e) => setPaymentAmount(e.target.value)}
                         required
+                      />
+                    </div>
+
+                    <div className={styles.formGroup}>
+                      <label className={styles.formLabel}>TDS Amount (₹)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        max={paymentModalInvoice.pendingAmount}
+                        className={styles.formInput}
+                        placeholder="0"
+                        value={tdsAmount}
+                        onChange={(e) => setTdsAmount(e.target.value)}
                       />
                     </div>
 
@@ -1075,14 +1125,25 @@ function ClientBillingAdmin() {
                       </select>
                     </div>
 
-                    <div className={`${styles.formGroup} ${styles.formGroupFull}`}>
-                      <label className={styles.formLabel}>Bank Reference / UTR Number</label>
+                    <div className={styles.formGroup}>
+                      <label className={styles.formLabel}>Reference Number</label>
                       <input
                         type="text"
                         className={styles.formInput}
                         placeholder="e.g. HDFC987654321, CHQ#440912"
                         value={paymentRef}
                         onChange={(e) => setPaymentRef(e.target.value)}
+                      />
+                    </div>
+
+                    <div className={`${styles.formGroup} ${styles.formGroupFull}`}>
+                      <label className={styles.formLabel}>Receiver Bank</label>
+                      <input
+                        type="text"
+                        className={styles.formInput}
+                        placeholder="e.g. HDFC Bank - Current A/c, ICICI Bank"
+                        value={receiverBank}
+                        onChange={(e) => setReceiverBank(e.target.value)}
                       />
                     </div>
                   </div>
@@ -1092,13 +1153,13 @@ function ClientBillingAdmin() {
                   <button
                     type="button"
                     className={styles.cancelBtn}
-                    onClick={() => setPaymentModalInvoice(null)}
+                    onClick={closePaymentModal}
                   >
                     Cancel
                   </button>
                   <button type="submit" className={styles.submitBtn}>
                     <CheckCircle2 size={15} />
-                    <span>Confirm & Record Settlement</span>
+                    <span>Confirm & Record Receipt</span>
                   </button>
                 </div>
               </form>

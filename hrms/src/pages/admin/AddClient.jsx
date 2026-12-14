@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import AdminLayout from '../../components/layout/AdminLayout';
 import CompanyForm from '../../components/companies/CompanyForm';
+import NewClientForm from '../../components/companies/NewClientForm';
 import Toast from '../../components/common/Toast';
 import { useCompany } from '../../context/CompanyContext';
 import { authService } from '../../services/authService';
@@ -23,6 +24,7 @@ function AddClient() {
   const currentCompanyId = activeCompany?.companyId || activeCompany?.id || '';
 
   const [toast, setToast] = useState({ message: '', type: 'success' });
+  const [isDetailedMode, setIsDetailedMode] = useState(false);
 
   const handleSubmit = async (formData) => {
     const token = authService.getToken();
@@ -113,14 +115,23 @@ function AddClient() {
           <span className={styles.crumbActive}>Add Client</span>
         </nav>
 
-        {/* Full-Page Client Form (isPageMode=true, no quick navigation) */}
-        <CompanyForm
-          isOpen={true}
-          isPageMode={true}
-          onClose={handleClose}
-          onSubmit={handleSubmit}
-          company={null}
-        />
+        {/* Quick New Client Form (Matching New Employee UI) with Toggle to Detailed Form */}
+        {!isDetailedMode ? (
+          <NewClientForm
+            onSubmit={handleSubmit}
+            onClose={handleClose}
+            onSwitchToDetailed={() => setIsDetailedMode(true)}
+          />
+        ) : (
+          <CompanyForm
+            isOpen={true}
+            isPageMode={true}
+            onClose={handleClose}
+            onSubmit={handleSubmit}
+            onBackToQuick={() => setIsDetailedMode(false)}
+            company={null}
+          />
+        )}
       </div>
     </AdminLayout>
   );
