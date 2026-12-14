@@ -1050,7 +1050,9 @@ export default function PayrollManagement() {
               clients={clientsList}
               departments={deptList}
               designations={desigList}
+              periods={periods}
               selectedMonth={selectedMonth}
+              onRefreshData={fetchAllPayrollData}
               onNotify={(msg, type) => notify(msg, type || 'success')}
             />
           </section>

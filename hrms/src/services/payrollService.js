@@ -440,8 +440,20 @@ class PayrollService {
     return data.batch;
   }
 
-  async getGratuityBatches(companyId) {
-    const res = await fetch(`${API_BASE_URL}/payroll/gratuity-batches?companyId=${companyId || ''}`, {
+  async generateGratuitySummary(companyId, payload) {
+    const res = await fetch(`${API_BASE_URL}/payroll/gratuity-summary`, {
+      method: 'POST',
+      headers: this.getHeaders(companyId),
+      body: JSON.stringify({ companyId, ...payload }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to generate gratuity summary');
+    return data;
+  }
+
+  async getGratuityBatches(companyId, monthCode = '') {
+    const q = monthCode ? `&monthCode=${encodeURIComponent(monthCode)}` : '';
+    const res = await fetch(`${API_BASE_URL}/payroll/gratuity-batches?companyId=${companyId || ''}${q}`, {
       method: 'GET',
       headers: this.getHeaders(companyId),
     });
@@ -458,7 +470,20 @@ class PayrollService {
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.message || 'Failed to save gratuity batch');
-    return data.batch;
+    return data;
+  }
+
+  async deleteGratuityBatch(companyId, batchId) {
+    const res = await fetch(
+      `${API_BASE_URL}/payroll/gratuity-batches/${encodeURIComponent(batchId)}?companyId=${companyId || ''}`,
+      {
+        method: 'DELETE',
+        headers: this.getHeaders(companyId),
+      }
+    );
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to delete gratuity batch');
+    return data;
   }
 
   /**

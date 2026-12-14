@@ -19,6 +19,7 @@ import Leave from '../models/leaveModel.js';
 import Shift from '../models/shiftModel.js';
 import ShiftRoster from '../models/shiftRosterModel.js';
 import Overtime from '../models/overtimeModel.js';
+import Separation from '../models/separationModel.js';
 import { ReimbursementClaim } from '../models/reimbursementModel.js';
 import { DeductionSchedule, DeductionHistory } from '../models/advanceLoanModel.js';
 import StatutoryConfig from '../models/statutoryModel.js';
@@ -173,6 +174,62 @@ const findHoldForEntity = (entity, holdMap) => {
     if (nk && holdMap.has(nk)) return holdMap.get(nk);
   }
   return null;
+};
+
+const buildGratuityMapForMonth = async (companyId, monthCode) => {
+  const map = new Map();
+  if (!companyId || !monthCode) return map;
+  const batches = await GratuityBatch.find({ companyId, monthCode }).sort({ createdAt: 1 }).lean();
+  batches.forEach((b) => {
+    (b.records || []).forEach((rec) => {
+      const amt = Number(rec.gratuityAmount) || 0;
+      const keys = [rec.employeeId, rec.eCode, rec.employeeCode, rec.id];
+      keys.forEach((k) => {
+        const nk = normalizeId(k);
+        if (nk) map.set(nk, amt);
+      });
+    });
+  });
+  return map;
+};
+
+const syncOpenPayrollRunGratuity = async (companyId, monthCode) => {
+  if (!companyId || !monthCode) return;
+  const payrollRun = await PayrollRun.findOne({ companyId, month: monthCode });
+  if (!payrollRun || !Array.isArray(payrollRun.records) || payrollRun.records.length === 0) return;
+
+  const gratuityMap = await buildGratuityMapForMonth(companyId, monthCode);
+  let modified = false;
+  const updatedRecords = payrollRun.records.map((rec) => {
+    const nk = normalizeId(rec.employeeId) || normalizeId(rec.employeeCode) || normalizeId(rec.id);
+    const nextGratuity = gratuityMap.has(nk) ? gratuityMap.get(nk) : 0;
+    const prevGratuity = Number(rec.earnings?.gratuity) || 0;
+    if (nextGratuity === prevGratuity) return rec;
+    modified = true;
+    const delta = nextGratuity - prevGratuity;
+    const prevGross = Number(rec.earnings?.totalGross) || 0;
+    const nextGross = Math.max(0, prevGross + delta);
+    const totalDed = Number(rec.deductions?.totalDeductions) || 0;
+    const nextNet = Math.max(0, nextGross - totalDed);
+    return {
+      ...rec,
+      earnings: {
+        ...(rec.earnings || {}),
+        gratuity: nextGratuity,
+        totalGross: nextGross,
+      },
+      netSalary: nextNet,
+    };
+  });
+
+  if (modified) {
+    payrollRun.records = updatedRecords;
+    payrollRun.totalGross = updatedRecords.reduce((s, r) => s + (r.earnings?.totalGross || 0), 0);
+    payrollRun.totalDeductions = updatedRecords.reduce((s, r) => s + (r.deductions?.totalDeductions || 0), 0);
+    payrollRun.totalNet = updatedRecords.reduce((s, r) => s + (r.netSalary || 0), 0);
+    payrollRun.markModified('records');
+    await payrollRun.save();
+  }
 };
 
 const applyHoldOverlay = (records, holdMap) => {
@@ -358,7 +415,7 @@ export const getPayrollRecords = async (req, res) => {
 
     const totalDaysInMonth = periodCfg.totalDaysInMonth;
 
-    const [employees, attendanceList, overtimeList, arrearList, loanSchedules, statutoryRes, companyDoc] = await Promise.all([
+    const [employees, attendanceList, overtimeList, arrearList, loanSchedules, gratuityMap, statutoryRes, companyDoc] = await Promise.all([
       Employee.find({
         companyId,
         status: { $regex: /^active$/i },
@@ -401,6 +458,8 @@ export const getPayrollRecords = async (req, res) => {
       })
         .select('employeeId type installments')
         .lean(),
+
+      buildGratuityMapForMonth(companyId, month),
 
       resolveStatutoryConfig(companyId, user?.email),
 
@@ -458,12 +517,14 @@ export const getPayrollRecords = async (req, res) => {
         const otMeta = overtimeByEmp.get(normKey);
         const arrearAmt = arrearsByEmp.get(normKey);
         const loanMeta = loansByEmp.get(normKey);
+        const gratuityAmt = gratuityMap.get(normKey) || gratuityMap.get(normalizeId(emp.employeeCode)) || 0;
         const overrides = {};
         if (otMeta && otMeta.hours > 0) {
           overrides.overtimeHours = otMeta.hours;
           if (otMeta.amount > 0) overrides.overtimePay = otMeta.amount;
         }
         if (arrearAmt > 0) overrides.arrears = arrearAmt;
+        if (gratuityAmt > 0) overrides.gratuity = gratuityAmt;
         if (loanMeta) {
           if (loanMeta.advances > 0) overrides.advances = loanMeta.advances;
           if (loanMeta.loanEmi > 0) overrides.loanEmi = loanMeta.loanEmi;
@@ -817,6 +878,7 @@ export const runPayrollCalculation = async (req, res) => {
       overtimeList,
       arrearList,
       loanSchedules,
+      gratuityMap,
       statutoryRes,
       companyDoc,
       holdMap,
@@ -863,6 +925,8 @@ export const runPayrollCalculation = async (req, res) => {
       })
         .select('employeeId type installments')
         .lean(),
+
+      buildGratuityMapForMonth(companyId, month),
 
       resolveStatutoryConfig(companyId, req.user?.email),
       resolveScopedCompanyDoc(companyId),
@@ -1006,6 +1070,7 @@ export const runPayrollCalculation = async (req, res) => {
       const otMeta = overtimeByEmp.get(normEmpId) || overtimeByEmp.get(normCode);
       const arrearAmt = arrearsByEmp.get(normEmpId) || arrearsByEmp.get(normCode) || 0;
       const loanMeta = loansByEmp.get(normEmpId) || loansByEmp.get(normCode);
+      const gratuityAmt = gratuityMap.get(normEmpId) || gratuityMap.get(normCode) || 0;
 
       const overrides = {};
       if (otMeta && otMeta.hours > 0) {
@@ -1013,6 +1078,7 @@ export const runPayrollCalculation = async (req, res) => {
         if (otMeta.amount > 0) overrides.overtimePay = otMeta.amount;
       }
       if (arrearAmt > 0) overrides.arrears = arrearAmt;
+      if (gratuityAmt > 0) overrides.gratuity = gratuityAmt;
       if (loanMeta) {
         if (loanMeta.advances > 0) overrides.advances = loanMeta.advances;
         if (loanMeta.loanEmi > 0) overrides.loanEmi = loanMeta.loanEmi;
@@ -3238,11 +3304,271 @@ export const saveBonusBatch = async (req, res) => {
   }
 };
 
+const parseFlexDateYmd = (val) => {
+  if (!val) return '';
+  if (val instanceof Date && !Number.isNaN(val.getTime())) {
+    return val.toISOString().slice(0, 10);
+  }
+  const s = String(val).trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  const dmy = s.match(/^(\d{2})[-/](\d{2})[-/](\d{4})$/);
+  if (dmy) return `${dmy[3]}-${dmy[2]}-${dmy[1]}`;
+  const dt = new Date(s);
+  if (!Number.isNaN(dt.getTime())) return dt.toISOString().slice(0, 10);
+  return '';
+};
+
+const computeCompletedYearsAndMonths = (joinYmd, endYmd) => {
+  if (!joinYmd || !endYmd || endYmd < joinYmd) {
+    return { fullYears: 0, remainderMonths: 0, totalMonths: 0 };
+  }
+  const [jy, jm, jd] = joinYmd.split('-').map(Number);
+  const [ey, em, ed] = endYmd.split('-').map(Number);
+  let totalMonths = (ey - jy) * 12 + (em - jm);
+  if (ed < jd) {
+    totalMonths -= 1;
+  }
+  if (totalMonths < 0) totalMonths = 0;
+  return {
+    fullYears: Math.floor(totalMonths / 12),
+    remainderMonths: totalMonths % 12,
+    totalMonths,
+  };
+};
+
+export const generateGratuitySummary = async (req, res) => {
+  try {
+    const companyId = resolveScopedCompanyId(req, req.body.companyId);
+    const {
+      monthCode: rawMonthCode,
+      client = 'All Clients',
+      location = 'All Locations',
+      costCenter = '',
+      department = 'All Departments',
+      designation = 'All Designations',
+      employeeId = 'All Employees',
+      exitEmployeesOnly = true,
+      minYears,
+      payableDays = 15,
+      monthDays = 30,
+      yearRounding = 'roundDown',
+      components = { basicSalary: true },
+    } = req.body;
+
+    const monthCode =
+      rawMonthCode && /^\d{4}-\d{2}$/.test(rawMonthCode)
+        ? rawMonthCode
+        : new Date().toISOString().slice(0, 7);
+
+    const numPayableDays = Number(payableDays);
+    const numMonthDays = Number(monthDays);
+    if (!Number.isFinite(numPayableDays) || numPayableDays <= 0 || !Number.isFinite(numMonthDays) || numMonthDays <= numPayableDays) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid request. Month days should be more than Payable days.',
+      });
+    }
+
+    const activeComponentSelected =
+      components &&
+      typeof components === 'object' &&
+      Object.values(components).some(Boolean);
+    if (!activeComponentSelected) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please select at least one salary component to calculate gratuity.',
+      });
+    }
+
+    const [employees, separations, statutoryRes, periodCfg] = await Promise.all([
+      Employee.find({ companyId })
+        .select('-documents -documentList -drivingLicenseCopy -photo')
+        .sort({ employeeId: 1 })
+        .lean(),
+      Separation.find({ companyId }).lean(),
+      resolveStatutoryConfig(companyId, req.user?.email),
+      getPeriodConfigForMonth(companyId, monthCode),
+    ]);
+
+    const statutoryGratuity = statutoryRes?.config?.gratuity || {};
+    const numMinYears = Math.max(
+      1,
+      Number(minYears !== undefined && minYears !== '' ? minYears : (statutoryGratuity.eligibilityYears || 5))
+    );
+
+    const sepByEmpKey = new Map();
+    (separations || []).forEach((s) => {
+      [s.employeeId, s.employeeCode, s._id].forEach((k) => {
+        const nk = normalizeId(k);
+        if (nk) sepByEmpKey.set(nk, s);
+      });
+    });
+
+    const periodStartYmd = periodCfg.startDate || `${monthCode}-01`;
+    const periodEndYmd = periodCfg.endDate || `${monthCode}-31`;
+
+    const isAllVal = (v, defaultWord) => !v || v === defaultWord || /^all/i.test(String(v).trim());
+
+    const filtered = (employees || []).filter((emp) => {
+      const empIdNorm = normalizeId(emp.employeeId);
+      const empCodeNorm = normalizeId(emp.employeeCode);
+      const sep = sepByEmpKey.get(empIdNorm) || sepByEmpKey.get(empCodeNorm) || null;
+
+      if (!isAllVal(client, 'All Clients')) {
+        const cVal = String(emp.clientName || emp.companyName || sep?.client || '').trim().toLowerCase();
+        if (cVal !== String(client).trim().toLowerCase()) return false;
+      }
+
+      if (!isAllVal(location, 'All Locations')) {
+        const lVal = String(emp.location || emp.workLocation || emp.joiningLocation || emp.siteLocation || emp.site || sep?.site || '').trim().toLowerCase();
+        if (lVal !== String(location).trim().toLowerCase()) return false;
+      }
+
+      if (!isAllVal(costCenter, 'All Cost Centers')) {
+        const ccVal = String(emp.costCenter || emp.site || '').trim().toLowerCase();
+        if (ccVal !== String(costCenter).trim().toLowerCase()) return false;
+      }
+
+      if (!isAllVal(department, 'All Departments')) {
+        const dVal = String(emp.department || sep?.department || '').trim().toLowerCase();
+        if (dVal !== String(department).trim().toLowerCase()) return false;
+      }
+
+      if (!isAllVal(designation, 'All Designations')) {
+        const desVal = String(emp.designation || sep?.designation || '').trim().toLowerCase();
+        if (desVal !== String(designation).trim().toLowerCase()) return false;
+      }
+
+      if (!isAllVal(employeeId, 'All Employees')) {
+        const targetNorm = normalizeId(employeeId);
+        const matches =
+          empIdNorm === targetNorm ||
+          empCodeNorm === targetNorm ||
+          normalizeId(emp._id) === targetNorm;
+        if (!matches) return false;
+      }
+
+      const exitYmd = parseFlexDateYmd(
+        sep?.lastWorkingDay || emp.exitDate || emp.dateOfLeaving || emp.relievingDate
+      );
+
+      if (exitEmployeesOnly) {
+        // Only employees exiting within the selected Active Period
+        const inSelectedPeriod =
+          Boolean(exitYmd) &&
+          ((exitYmd >= periodStartYmd && exitYmd <= periodEndYmd) || exitYmd.startsWith(monthCode));
+        if (!inSelectedPeriod) return false;
+      } else {
+        // Exclude employees who exited before this payroll period started
+        if (exitYmd && exitYmd < periodStartYmd) return false;
+        if (!exitYmd && ['exited', 'inactive', 'terminated'].includes(String(emp.status || '').toLowerCase())) {
+          return false;
+        }
+      }
+
+      return true;
+    });
+
+    const records = [];
+    let sn = 1;
+
+    filtered.forEach((emp) => {
+      const empIdNorm = normalizeId(emp.employeeId);
+      const empCodeNorm = normalizeId(emp.employeeCode);
+      const sep = sepByEmpKey.get(empIdNorm) || sepByEmpKey.get(empCodeNorm) || null;
+
+      const joinYmd = parseFlexDateYmd(emp.joiningDate || emp.dateOfJoining || sep?.dateOfJoining);
+      if (!joinYmd) return;
+
+      const exitYmd = parseFlexDateYmd(
+        sep?.lastWorkingDay || emp.exitDate || emp.dateOfLeaving || emp.relievingDate
+      );
+      const serviceEndYmd = exitYmd || periodEndYmd;
+
+      const { fullYears, remainderMonths } = computeCompletedYearsAndMonths(joinYmd, serviceEndYmd);
+      const yearsInService =
+        yearRounding === 'roundUp'
+          ? remainderMonths >= 6
+            ? fullYears + 1
+            : fullYears
+          : fullYears;
+
+      if (yearsInService < numMinYears) return;
+
+      const basicVal = Number(emp.basic || emp.basicSalary || emp.salary?.basic || emp.salaryStructure?.basic || sep?.basicSalary || 0);
+      const daVal = Number(emp.da || emp.vda || emp.salary?.da || emp.salaryStructure?.vda || 0);
+      const hraVal = Number(emp.hra || emp.salary?.hra || emp.salaryStructure?.hra || 0);
+      const convVal = Number(emp.conveyance || emp.transportAllowance || emp.salary?.conveyance || emp.salaryStructure?.conveyance || 0);
+      const specVal = Number(emp.specialAllowance || emp.salary?.specialAllowance || emp.salaryStructure?.specialAllowance || 0);
+      const otherVal = Number(emp.otherAllowance || emp.salary?.otherAllowance || emp.salaryStructure?.otherAllowance || 0);
+
+      let baseSalary = 0;
+      if (components.basicSalary) baseSalary += basicVal;
+      if (components.dearnessAllowance) baseSalary += daVal;
+      if (components.houseRentAllowance) baseSalary += hraVal;
+      if (components.conveyanceAllowance) baseSalary += convVal;
+      if (components.specialAllowance) baseSalary += specVal;
+      if (components.otherAllowance) baseSalary += otherVal;
+
+      if (baseSalary <= 0) return;
+
+      const gratuityAmount = Math.round((baseSalary * numPayableDays * yearsInService) / numMonthDays);
+      const code = emp.employeeId || emp.employeeCode || String(emp._id);
+
+      records.push({
+        sn: sn++,
+        employeeId: code,
+        eCode: emp.employeeCode || code,
+        employeeName: emp.name || emp.employeeName || sep?.employeeName || code,
+        joiningDate: joinYmd,
+        exitDate: exitYmd || '',
+        completedYears: fullYears,
+        remainderMonths,
+        baseSalary,
+        yearsInService,
+        gratuityAmount,
+      });
+    });
+
+    const totalPayable = records.reduce((s, r) => s + (Number(r.gratuityAmount) || 0), 0);
+
+    return res.status(200).json({
+      success: true,
+      companyId,
+      monthCode,
+      period: periodCfg.period?.label || formatShortPeriodLabel(monthCode),
+      periodClosed: Boolean(periodCfg.isClosed),
+      eligibleCount: records.length,
+      totalPayable,
+      records,
+    });
+  } catch (error) {
+    console.error('Error generating gratuity summary:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to calculate gratuity summary.',
+      error: error.message,
+    });
+  }
+};
+
 export const getGratuityBatches = async (req, res) => {
   try {
     const companyId = resolveScopedCompanyId(req, req.query.companyId);
-    const batches = await GratuityBatch.find({ companyId }).sort({ createdAt: -1 }).limit(20);
-    return res.status(200).json({ success: true, batches: batches.map((b) => b.toJSON()) });
+    const { monthCode } = req.query;
+    const query = { companyId };
+    if (monthCode) query.monthCode = String(monthCode).trim();
+
+    const [batches, statutoryRes] = await Promise.all([
+      GratuityBatch.find(query).sort({ createdAt: -1 }).limit(20),
+      resolveStatutoryConfig(companyId, req.user?.email),
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      batches: batches.map((b) => b.toJSON()),
+      statutoryGratuity: statutoryRes?.config?.gratuity || null,
+    });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Failed to fetch gratuity batches.', error: error.message });
   }
@@ -3251,16 +3577,69 @@ export const getGratuityBatches = async (req, res) => {
 export const saveGratuityBatch = async (req, res) => {
   try {
     const companyId = resolveScopedCompanyId(req, req.body.companyId);
-    const { period, monthCode, client, payableDays, monthDays, records = [] } = req.body;
+    const {
+      period,
+      monthCode,
+      client = 'All Clients',
+      location = 'All Locations',
+      department = 'All Departments',
+      designation = 'All Designations',
+      costCenter = '',
+      employeeId = 'All Employees',
+      minYears = 1,
+      payableDays = 15,
+      monthDays = 30,
+      exitEmployeesOnly = true,
+      yearRounding = 'roundDown',
+      components = {},
+      records = [],
+    } = req.body;
+
+    if (!Array.isArray(records) || records.length === 0) {
+      return res.status(400).json({ success: false, message: 'No gratuity records provided to process.' });
+    }
+
+    if (monthCode && (await rejectIfPeriodClosed({ companyId, month: monthCode }, res, 'process gratuity'))) {
+      return;
+    }
+
     const totalPayable = records.reduce((s, r) => s + (Number(r.gratuityAmount) || 0), 0);
+
+    // Clear any manually entered variable gratuity entries for processed employees (per specification)
+    const processedEmpIds = [];
+    records.forEach((r) => {
+      if (r.employeeId) processedEmpIds.push(String(r.employeeId).trim());
+      if (r.eCode && r.eCode !== r.employeeId) processedEmpIds.push(String(r.eCode).trim());
+    });
+    if (processedEmpIds.length > 0) {
+      await Employee.updateMany(
+        {
+          companyId,
+          $or: [
+            { employeeId: { $in: processedEmpIds } },
+            { employeeCode: { $in: processedEmpIds } },
+          ],
+        },
+        { $set: { gratuity: 0 } }
+      );
+    }
 
     const batch = await GratuityBatch.create({
       companyId,
       period,
       monthCode: monthCode || '',
-      client: client || 'All Clients',
+      client,
+      location,
+      department,
+      designation,
+      costCenter,
+      employeeId,
+      minYears: Number(minYears) || 1,
       payableDays: Number(payableDays) || 15,
       monthDays: Number(monthDays) || 30,
+      exitEmployeesOnly: Boolean(exitEmployeesOnly),
+      yearRounding: yearRounding === 'roundUp' ? 'roundUp' : 'roundDown',
+      components: components || {},
       eligibleCount: records.length,
       totalPayable,
       records,
@@ -3268,13 +3647,48 @@ export const saveGratuityBatch = async (req, res) => {
       processedAt: new Date().toISOString(),
     });
 
+    if (monthCode) {
+      await syncOpenPayrollRunGratuity(companyId, monthCode);
+    }
+
     return res.status(201).json({
       success: true,
-      message: `Gratuity processed successfully for ${records.length} employee(s) for ${period}.`,
+      message: `Gratuity processed successfully for ${records.length} employee(s) for ${period}. Any manual variable gratuity entries were replaced.`,
       batch: batch.toJSON(),
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Failed to save gratuity batch.', error: error.message });
+  }
+};
+
+export const deleteGratuityBatch = async (req, res) => {
+  try {
+    const companyId = resolveScopedCompanyId(req, req.query.companyId);
+    const { id } = req.params;
+    const query = { companyId };
+    if (mongoose.isValidObjectId(id)) query._id = id;
+    else query.monthCode = id;
+
+    const existing = await GratuityBatch.findOne(query).lean();
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Gratuity batch not found.' });
+    }
+
+    if (existing.monthCode && (await rejectIfPeriodClosed({ companyId, month: existing.monthCode }, res, 'delete processed gratuity'))) {
+      return;
+    }
+
+    await GratuityBatch.deleteOne({ _id: existing._id, companyId });
+    if (existing.monthCode) {
+      await syncOpenPayrollRunGratuity(companyId, existing.monthCode);
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: `Gratuity batch for ${existing.period || existing.monthCode} deleted successfully.`,
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to delete gratuity batch.', error: error.message });
   }
 };
 
@@ -3753,7 +4167,7 @@ export const recalculateAttendancePayroll = async (req, res) => {
     const existingPayrollRun = await PayrollRun.findOne({ companyId, month: targetMonthCode });
     if (existingPayrollRun && Array.isArray(existingPayrollRun.records) && existingPayrollRun.records.length > 0) {
       const periodCfg = await getPeriodConfigForMonth(companyId, targetMonthCode);
-      const [refreshedAttendance, statutoryRes, companyDoc, holdMap] = await Promise.all([
+      const [refreshedAttendance, statutoryRes, companyDoc, holdMap, gratuityMap] = await Promise.all([
         Attendance.find({
           companyId,
           $or: [
@@ -3766,6 +4180,7 @@ export const recalculateAttendancePayroll = async (req, res) => {
         resolveStatutoryConfig(companyId, user?.email),
         resolveScopedCompanyDoc(companyId),
         buildHoldOverlayMap(companyId, targetMonthCode, periodCfg.endDate),
+        buildGratuityMapForMonth(companyId, targetMonthCode),
       ]);
 
       const attMap = new Map();
@@ -3779,12 +4194,16 @@ export const recalculateAttendancePayroll = async (req, res) => {
       const recalcMap = new Map();
       targetEmployees.forEach((emp) => {
         if (findHoldForEntity(emp, holdMap)) return;
+        const normEmpId = normalizeId(emp.employeeId);
+        const normCode = normalizeId(emp.employeeCode);
+        const gratuityAmt = gratuityMap.get(normEmpId) || gratuityMap.get(normCode) || 0;
         const rec = computeEmployeePayrollCalculations({
           emp,
           attendanceMap: attMap,
           statutoryConfig: statutoryRes?.config,
           month: targetMonthCode,
           totalDaysInMonth: periodCfg.totalDaysInMonth,
+          overrides: gratuityAmt > 0 ? { gratuity: gratuityAmt } : {},
         });
         recalcMap.set(normalizeId(rec.employeeId), rec);
       });
