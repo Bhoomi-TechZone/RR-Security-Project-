@@ -6,6 +6,7 @@ import masterService from '../../services/masterService';
 import storageService from '../../services/storageService';
 import styles from './CompanyForm.module.css';
 import ClientSummaryStep from './ClientSummaryStep';
+import { INVOICE_TYPES } from '../billing/billingConstants';
 
 /**
  * CompanyForm component
@@ -16,6 +17,7 @@ function CompanyForm({
   isPageMode = false,
   onClose,
   onSubmit,
+  onBackToQuick,
   company = null // if present, we are in EDIT mode
 }) {
   const { activeCompany } = useCompany();
@@ -34,12 +36,15 @@ function CompanyForm({
     name: '',
     logo: null,
     gstin: '',
+    clientType: 'Regular',
     contactPerson: '',
     contactNumber: '',
     contractStartDate: '',
     contractEndDate: '',
     status: 'active',
     address: '',
+    billingAddress: '',
+    shippingAddress: '',
     typeOfService: [],
     document: null,
     overtimeType: '',
@@ -139,12 +144,15 @@ function CompanyForm({
         name: company.name || '',
         logo: company.logo || null,
         gstin: company.gstin || '',
+        clientType: company.clientType || company.invoiceType || 'Regular',
         contactPerson: company.contactPerson || '',
         contactNumber: company.contactNumber || '',
         contractStartDate: company.contractStartDate || '',
         contractEndDate: company.contractEndDate || '',
         status: company.status || 'active',
         address: company.address || '',
+        billingAddress: company.billingAddress || company.address || '',
+        shippingAddress: company.shippingAddress || company.address || '',
         typeOfService: parseServices(company.typeOfService || company.servicesRequired || company.services),
         document: company.document || null,
         overtimeType: company.overtimeType || company.compliance?.overtimeType || '',
@@ -162,12 +170,15 @@ function CompanyForm({
         name: '',
         logo: null,
         gstin: '',
+        clientType: 'Regular',
         contactPerson: '',
         contactNumber: '',
         contractStartDate: '',
         contractEndDate: '',
         status: 'active',
         address: '',
+        billingAddress: '',
+        shippingAddress: '',
         typeOfService: [],
         document: null,
         overtimeType: '',
@@ -354,6 +365,9 @@ function CompanyForm({
 
     const dataToSubmit = {
       ...formData,
+      address: (formData.billingAddress || formData.address || '').trim(),
+      billingAddress: (formData.billingAddress || '').trim(),
+      shippingAddress: (formData.shippingAddress || '').trim(),
       clientId: formData.clientId || (company ? company.clientId : autoClientId),
       document: docPayload,
       typeOfService: typeOfServiceStr,
@@ -390,10 +404,48 @@ function CompanyForm({
 
     return (
       <>
-        {/* Row 1 Col 1: Client ID (Auto-Generated & Unique per Company) */}
+        {/* Row 1 Col 1: Client Logo (Passport Preview) */}
+        <div className={styles.formGroup}>
+          <label className={styles.label}>Client Logo</label>
+          <div className={styles.logoUploadRow}>
+            {formData.logo ? (
+              <div className={styles.passportLogoPreview}>
+                <img
+                  src={formData.logo}
+                  alt="Client Logo"
+                  className={styles.logoPreviewImage}
+                />
+                <button
+                  type="button"
+                  className={styles.logoRemoveBtn}
+                  onClick={handleRemoveLogo}
+                  title="Remove Logo"
+                  aria-label="Remove logo"
+                >
+                  <X size={12} />
+                </button>
+              </div>
+            ) : (
+              <label className={styles.logoUploadBox}>
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/jpg,image/svg+xml,image/webp"
+                  className={styles.hiddenFileInput}
+                  onChange={handleLogoChange}
+                />
+                <Image size={15} color="#2563eb" />
+                <span>Choose Logo</span>
+              </label>
+            )}
+            <span className={styles.fileHint}>Passport preview (PNG, JPG, SVG up to 3MB)</span>
+          </div>
+          {errors.logo && <span className={styles.errorText}>{errors.logo}</span>}
+        </div>
+
+        {/* Row 1 Col 2: Client Code */}
         <div className={styles.formGroup}>
           <label htmlFor="clientId" className={styles.label}>
-            Client ID
+            Client Code
           </label>
           <input
             id="clientId"
@@ -409,7 +461,7 @@ function CompanyForm({
           </span>
         </div>
 
-        {/* Row 1 Col 2: Client Name */}
+        {/* Row 1 Col 3: Client Name */}
         <div className={styles.formGroup}>
           <label htmlFor="name" className={styles.label}>
             Client Name
@@ -424,21 +476,6 @@ function CompanyForm({
             onChange={handleChange}
           />
           {errors.name && <span className={styles.errorText}>{errors.name}</span>}
-        </div>
-
-        {/* Row 1 Col 3: GSTIN */}
-        <div className={styles.formGroup}>
-          <label htmlFor="gstin" className={styles.label}>GSTIN</label>
-          <input
-            id="gstin"
-            name="gstin"
-            type="text"
-            className={`${styles.input} ${errors.gstin ? styles.inputError : ''}`}
-            placeholder="Enter GSTIN (e.g. 09ABCDE1234F1Z5)"
-            value={formData.gstin || ''}
-            onChange={handleChange}
-          />
-          {errors.gstin && <span className={styles.errorText}>{errors.gstin}</span>}
         </div>
 
         {/* Row 2 Col 1: Contact Person */}
@@ -469,63 +506,43 @@ function CompanyForm({
           />
         </div>
 
-        {/* Row 2 Col 3: Contract Start Date */}
+        {/* Row 2 Col 3: Types */}
         <div className={styles.formGroup}>
-          <label htmlFor="contractStartDate" className={styles.label}>
-            Contract Start Date
-          </label>
-          <input
-            id="contractStartDate"
-            name="contractStartDate"
-            type="date"
-            className={`${styles.input} ${errors.contractStartDate ? styles.inputError : ''}`}
-            value={formData.contractStartDate || ''}
-            onChange={handleChange}
-          />
-          {errors.contractStartDate && (
-            <span className={styles.errorText}>{errors.contractStartDate}</span>
-          )}
-        </div>
-
-        {/* Row 3 Col 1: Contract End Date */}
-        <div className={styles.formGroup}>
-          <label htmlFor="contractEndDate" className={styles.label}>
-            Contract End Date
-          </label>
-          <input
-            id="contractEndDate"
-            name="contractEndDate"
-            type="date"
-            className={`${styles.input} ${errors.contractEndDate ? styles.inputError : ''}`}
-            value={formData.contractEndDate || ''}
-            onChange={handleChange}
-          />
-          {errors.contractEndDate && (
-            <span className={styles.errorText}>{errors.contractEndDate}</span>
-          )}
-        </div>
-
-        {/* Row 3 Col 2: Status */}
-        <div className={styles.formGroup}>
-          <label htmlFor="status" className={styles.label}>Status</label>
+          <label htmlFor="clientType" className={styles.label}>Types</label>
           <div className={styles.selectWrapper}>
             <select
-              id="status"
-              name="status"
+              id="clientType"
+              name="clientType"
               className={styles.select}
-              value={formData.status || 'active'}
+              value={formData.clientType || 'Regular'}
               onChange={handleChange}
             >
-              <option value="active">Active</option>
-              <option value="inactive">Inactive</option>
+              {INVOICE_TYPES.map((t) => (
+                <option key={t} value={t}>{t}</option>
+              ))}
             </select>
           </div>
         </div>
 
-        {/* Row 3 Col 3: Type of Service (Multi-Select Dropdown) */}
+        {/* Row 3 Col 1: GSTIN Number */}
+        <div className={styles.formGroup}>
+          <label htmlFor="gstin" className={styles.label}>GSTIN Number</label>
+          <input
+            id="gstin"
+            name="gstin"
+            type="text"
+            className={`${styles.input} ${errors.gstin ? styles.inputError : ''}`}
+            placeholder="Enter GSTIN (e.g. 09ABCDE1234F1Z5)"
+            value={formData.gstin || ''}
+            onChange={handleChange}
+          />
+          {errors.gstin && <span className={styles.errorText}>{errors.gstin}</span>}
+        </div>
+
+        {/* Row 3 Col 2: Types of Business (Multi-Select Dropdown) */}
         <div className={styles.formGroup} ref={serviceDropdownRef}>
           <label htmlFor="typeOfServiceTrigger" className={styles.label}>
-            Type of Service
+            Types of Business
             {selectedServices.length > 0 && (
               <span style={{ fontSize: '11px', color: 'var(--primary, #2563eb)', marginLeft: '6px', fontWeight: 600 }}>
                 ({selectedServices.length} selected)
@@ -713,7 +730,43 @@ function CompanyForm({
           )}
         </div>
 
-        {/* Row 4 Col 1: Upload Document */}
+        {/* Row 3 Col 3: Contract Start Date */}
+        <div className={styles.formGroup}>
+          <label htmlFor="contractStartDate" className={styles.label}>
+            Contract Start Date
+          </label>
+          <input
+            id="contractStartDate"
+            name="contractStartDate"
+            type="date"
+            className={`${styles.input} ${errors.contractStartDate ? styles.inputError : ''}`}
+            value={formData.contractStartDate || ''}
+            onChange={handleChange}
+          />
+          {errors.contractStartDate && (
+            <span className={styles.errorText}>{errors.contractStartDate}</span>
+          )}
+        </div>
+
+        {/* Row 4 Col 1: Contract End Date */}
+        <div className={styles.formGroup}>
+          <label htmlFor="contractEndDate" className={styles.label}>
+            Contract End Date
+          </label>
+          <input
+            id="contractEndDate"
+            name="contractEndDate"
+            type="date"
+            className={`${styles.input} ${errors.contractEndDate ? styles.inputError : ''}`}
+            value={formData.contractEndDate || ''}
+            onChange={handleChange}
+          />
+          {errors.contractEndDate && (
+            <span className={styles.errorText}>{errors.contractEndDate}</span>
+          )}
+        </div>
+
+        {/* Row 4 Col 2: Upload Document */}
         <div className={styles.formGroup}>
           <label htmlFor="document" className={styles.label}>
             Upload Document
@@ -732,63 +785,21 @@ function CompanyForm({
           {errors.document && <span className={styles.errorText}>{errors.document}</span>}
         </div>
 
-        {/* Row 4 Col 2: Client Logo */}
+        {/* Row 4 Col 3: Status */}
         <div className={styles.formGroup}>
-          <label className={styles.label}>
-            Client Logo
-          </label>
-          <div className={styles.logoUploadRow}>
-            {formData.logo ? (
-              <div className={styles.logoPreviewContainer}>
-                <img
-                  src={formData.logo}
-                  alt="Client Logo"
-                  className={styles.logoPreviewImage}
-                />
-                <button
-                  type="button"
-                  className={styles.logoRemoveBtn}
-                  onClick={handleRemoveLogo}
-                  title="Remove Logo"
-                  aria-label="Remove logo"
-                >
-                  <X size={12} />
-                </button>
-              </div>
-            ) : (
-              <label className={styles.logoUploadBox}>
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/jpg,image/svg+xml,image/webp"
-                  className={styles.hiddenFileInput}
-                  onChange={handleLogoChange}
-                />
-                <Image size={15} color="#2563eb" />
-                <span>Choose Logo</span>
-              </label>
-            )}
-            <span className={styles.fileHint}>
-              PNG, JPG, SVG up to 3MB
-            </span>
+          <label htmlFor="status" className={styles.label}>Status</label>
+          <div className={styles.selectWrapper}>
+            <select
+              id="status"
+              name="status"
+              className={styles.select}
+              value={formData.status || 'active'}
+              onChange={handleChange}
+            >
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
           </div>
-          {errors.logo && <span className={styles.errorText}>{errors.logo}</span>}
-        </div>
-
-        {/* Row 5: Address (Full Width) */}
-        <div className={`${styles.formGroup} ${styles.fullWidth}`}>
-          <label htmlFor="address" className={styles.label}>
-            Address
-          </label>
-          <textarea
-            id="address"
-            name="address"
-            rows="2"
-            className={`${styles.textarea} ${errors.address ? styles.inputError : ''}`}
-            placeholder="Enter company address"
-            value={formData.address}
-            onChange={handleChange}
-          />
-          {errors.address && <span className={styles.errorText}>{errors.address}</span>}
         </div>
       </>
     );
@@ -1016,23 +1027,50 @@ function CompanyForm({
     const CLIENT_NAV_SECTIONS = [
       { id: 'section-summary', number: '01', label: 'Summary' },
       { id: 'section-basic', number: '02', label: 'Basic Details' },
-      { id: 'section-compliance', number: '03', label: 'Statutory Compliance' }
+      { id: 'section-address', number: '03', label: 'Address' }
     ];
 
     return (
       <div className={styles.stackedPageWrap}>
-        {/* Top Back Button */}
-        {onClose && (
-          <div className={styles.stackedTopActionBar}>
-            <button
-              type="button"
-              className={styles.colorfulBackBtn}
-              onClick={onClose}
-              disabled={isSubmitting}
-            >
-              <ChevronLeft size={16} />
-              <span>Back to Clients</span>
-            </button>
+        {/* Top Action Buttons */}
+        {(onClose || onBackToQuick) && (
+          <div className={styles.stackedTopActionBar} style={{ gap: '10px' }}>
+            {onBackToQuick && (
+              <button
+                type="button"
+                onClick={onBackToQuick}
+                disabled={isSubmitting}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  height: '36px',
+                  padding: '0 16px',
+                  background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                  color: '#ffffff',
+                  border: 'none',
+                  borderRadius: '8px',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  boxShadow: '0 2px 8px rgba(16, 185, 129, 0.28)'
+                }}
+              >
+                <ChevronLeft size={16} />
+                <span>Client Form</span>
+              </button>
+            )}
+            {onClose && (
+              <button
+                type="button"
+                className={styles.colorfulBackBtn}
+                onClick={onClose}
+                disabled={isSubmitting}
+              >
+                <ChevronLeft size={16} />
+                <span>Back to Clients</span>
+              </button>
+            )}
           </div>
         )}
 
@@ -1099,17 +1137,55 @@ function CompanyForm({
                       {company ? 'Edit Client — Basic Details' : 'Basic Details'}
                     </h2>
                     <p className={styles.empSectionSubtitle}>
-                      Client identity, GSTIN, contact person, contract dates, and address.
+                      Client identity, GSTIN, contact person, contract dates, and branding.
                     </p>
                   </div>
                 </div>
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+                {/* Row 1: Client Logo, Client Code, Client Name */}
                 <div className={styles.empThreeColRow}>
                   <div className={styles.formGroup}>
+                    <label className={styles.label}>Client Logo</label>
+                    <div className={styles.logoUploadRow}>
+                      {formData.logo ? (
+                        <div className={styles.passportLogoPreview}>
+                          <img
+                            src={formData.logo}
+                            alt="Client Logo"
+                            className={styles.logoPreviewImage}
+                          />
+                          <button
+                            type="button"
+                            className={styles.logoRemoveBtn}
+                            onClick={handleRemoveLogo}
+                            title="Remove Logo"
+                            aria-label="Remove logo"
+                          >
+                            <X size={12} />
+                          </button>
+                        </div>
+                      ) : (
+                        <label className={styles.logoUploadBox}>
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/jpg,image/svg+xml,image/webp"
+                            className={styles.hiddenFileInput}
+                            onChange={handleLogoChange}
+                          />
+                          <Image size={15} color="#2563eb" />
+                          <span>Choose Logo</span>
+                        </label>
+                      )}
+                      <span className={styles.fileHint}>Passport preview (PNG, JPG, SVG up to 3MB)</span>
+                    </div>
+                    {errors.logo && <span className={styles.errorText}>{errors.logo}</span>}
+                  </div>
+
+                  <div className={styles.formGroup}>
                     <label htmlFor="clientId" className={styles.label}>
-                      Client ID
+                      Client Code
                     </label>
                     <input
                       id="clientId"
@@ -1142,24 +1218,9 @@ function CompanyForm({
                     />
                     {errors.name && <span className={styles.errorText}>{errors.name}</span>}
                   </div>
-
-                  <div className={styles.formGroup}>
-                    <label htmlFor="gstin" className={styles.label}>
-                      GSTIN
-                    </label>
-                    <input
-                      id="gstin"
-                      name="gstin"
-                      type="text"
-                      className={`${styles.input} ${errors.gstin ? styles.inputError : ''}`}
-                      placeholder="e.g. 09ABCDE1234F1Z5"
-                      value={formData.gstin || ''}
-                      onChange={handleChange}
-                    />
-                    {errors.gstin && <span className={styles.errorText}>{errors.gstin}</span>}
-                  </div>
                 </div>
 
+                {/* Row 2: Contact Person, Contact Number, Types */}
                 <div className={styles.empThreeColRow}>
                   <div className={styles.formGroup}>
                     <label htmlFor="contactPerson" className={styles.label}>
@@ -1191,10 +1252,49 @@ function CompanyForm({
                     />
                   </div>
 
-                  {/* Type of Service right after Contact Number */}
+                  <div className={styles.formGroup}>
+                    <label htmlFor="clientType" className={styles.label}>
+                      Types
+                    </label>
+                    <div className={styles.selectWrapper}>
+                      <select
+                        id="clientType"
+                        name="clientType"
+                        className={styles.select}
+                        value={formData.clientType || 'Regular'}
+                        onChange={handleChange}
+                      >
+                        {INVOICE_TYPES.map((typeOption) => (
+                          <option key={typeOption} value={typeOption}>
+                            {typeOption}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Row 3: GSTIN Number, Types of Business, Contract Start Date */}
+                <div className={styles.empThreeColRow}>
+                  <div className={styles.formGroup}>
+                    <label htmlFor="gstin" className={styles.label}>
+                      GSTIN Number
+                    </label>
+                    <input
+                      id="gstin"
+                      name="gstin"
+                      type="text"
+                      className={`${styles.input} ${errors.gstin ? styles.inputError : ''}`}
+                      placeholder="e.g. 09ABCDE1234F1Z5"
+                      value={formData.gstin || ''}
+                      onChange={handleChange}
+                    />
+                    {errors.gstin && <span className={styles.errorText}>{errors.gstin}</span>}
+                  </div>
+
                   <div className={styles.formGroup} ref={serviceDropdownRef}>
                     <label htmlFor="typeOfServiceTrigger" className={styles.label}>
-                      Type of Service
+                      Types of Business
                       {selectedServices.length > 0 && (
                         <span style={{ fontSize: '11px', color: '#2563eb', marginLeft: '6px', fontWeight: 600 }}>
                           ({selectedServices.length} selected)
@@ -1220,7 +1320,7 @@ function CompanyForm({
                       >
                         <div className={styles.multiSelectValuesWrap}>
                           {selectedServices.length === 0 ? (
-                            <span className={styles.multiSelectPlaceholder}>Select service types...</span>
+                            <span className={styles.multiSelectPlaceholder}>Select business types...</span>
                           ) : (
                             <>
                               {selectedServices.slice(0, 2).map((srv) => (
@@ -1252,7 +1352,7 @@ function CompanyForm({
                               className={styles.multiSelectClearBtn}
                               onClick={handleTriggerClear}
                               title="Clear all selected"
-                              aria-label="Clear all services"
+                              aria-label="Clear all business types"
                             >
                               <X size={13} />
                             </button>
@@ -1271,7 +1371,7 @@ function CompanyForm({
                             <input
                               type="text"
                               className={styles.dropdownSearchInput}
-                              placeholder="Filter services..."
+                              placeholder="Filter business types..."
                               value={serviceSearchTerm}
                               onChange={(e) => setServiceSearchTerm(e.target.value)}
                               autoFocus
@@ -1324,7 +1424,7 @@ function CompanyForm({
                           <div className={styles.dropdownList}>
                             {filteredServices.length === 0 ? (
                               <div className={styles.noServicesFound}>
-                                No services found matching "{serviceSearchTerm}"
+                                No business types found matching "{serviceSearchTerm}"
                               </div>
                             ) : (
                               filteredServices.map((service) => {
@@ -1376,9 +1476,7 @@ function CompanyForm({
                       <span className={styles.errorText}>{errors.typeOfService}</span>
                     )}
                   </div>
-                </div>
 
-                <div className={styles.empThreeColRow}>
                   <div className={styles.formGroup}>
                     <label htmlFor="contractStartDate" className={styles.label}>
                       Contract Start Date
@@ -1395,7 +1493,10 @@ function CompanyForm({
                       <span className={styles.errorText}>{errors.contractStartDate}</span>
                     )}
                   </div>
+                </div>
 
+                {/* Row 4: Contract End Date, Upload Document, Status */}
+                <div className={styles.empThreeColRow}>
                   <div className={styles.formGroup}>
                     <label htmlFor="contractEndDate" className={styles.label}>
                       Contract End Date
@@ -1411,6 +1512,24 @@ function CompanyForm({
                     {errors.contractEndDate && (
                       <span className={styles.errorText}>{errors.contractEndDate}</span>
                     )}
+                  </div>
+
+                  <div className={styles.formGroup}>
+                    <label htmlFor="document" className={styles.label}>
+                      Upload Document
+                    </label>
+                    <input
+                      id="document"
+                      name="document"
+                      type="file"
+                      className={styles.fileInput}
+                      accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
+                      onChange={handleFileChange}
+                    />
+                    {formData.document && (
+                      <span className={styles.fileName}>{formData.document.name}</span>
+                    )}
+                    {errors.document && <span className={styles.errorText}>{errors.document}</span>}
                   </div>
 
                   <div className={styles.formGroup}>
@@ -1431,186 +1550,93 @@ function CompanyForm({
                     </div>
                   </div>
                 </div>
-
-                <div className={styles.formGroup}>
-                  <label htmlFor="address" className={styles.label}>
-                    Address
-                  </label>
-                  <textarea
-                    id="address"
-                    name="address"
-                    rows="3"
-                    className={`${styles.textarea} ${errors.address ? styles.inputError : ''}`}
-                    placeholder="Enter company address"
-                    value={formData.address}
-                    onChange={handleChange}
-                  />
-                  {errors.address && <span className={styles.errorText}>{errors.address}</span>}
-                </div>
-
-                {/* Branding & Documents inside Basic Details */}
-                <div className={styles.empTwoColRow}>
-                  <div className={styles.formGroup}>
-                    <label className={styles.label}>Client Logo</label>
-                    <div className={styles.logoUploadRow}>
-                      {formData.logo ? (
-                        <div className={styles.logoPreviewContainer}>
-                          <img
-                            src={formData.logo}
-                            alt="Client Logo"
-                            className={styles.logoPreviewImage}
-                          />
-                          <button
-                            type="button"
-                            className={styles.logoRemoveBtn}
-                            onClick={handleRemoveLogo}
-                            title="Remove Logo"
-                            aria-label="Remove logo"
-                          >
-                            <X size={12} />
-                          </button>
-                        </div>
-                      ) : (
-                        <label className={styles.logoUploadBox}>
-                          <input
-                            type="file"
-                            accept="image/png,image/jpeg,image/jpg,image/svg+xml,image/webp"
-                            className={styles.hiddenFileInput}
-                            onChange={handleLogoChange}
-                          />
-                          <Image size={15} color="#2563eb" />
-                          <span>Choose Logo</span>
-                        </label>
-                      )}
-                      <span className={styles.fileHint}>PNG, JPG, SVG up to 3MB</span>
-                    </div>
-                    {errors.logo && <span className={styles.errorText}>{errors.logo}</span>}
-                  </div>
-
-                  <div className={styles.formGroup}>
-                    <label htmlFor="document" className={styles.label}>
-                      Upload Document
-                    </label>
-                    <input
-                      id="document"
-                      name="document"
-                      type="file"
-                      className={styles.fileInput}
-                      accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
-                      onChange={handleFileChange}
-                    />
-                    {formData.document && (
-                      <span className={styles.fileName}>{formData.document.name}</span>
-                    )}
-                    {errors.document && <span className={styles.errorText}>{errors.document}</span>}
-                  </div>
-                </div>
               </div>
             </section>
 
-            {/* 03. Statutory Compliance */}
+            {/* 03. Address (Bill To & Ship To) */}
             <section
-              id="section-compliance"
+              id="section-address"
               className={styles.empSectionCard}
-              style={{ display: activeSection === 'section-compliance' ? 'block' : 'none' }}
+              style={{ display: activeSection === 'section-address' ? 'block' : 'none' }}
             >
               <div className={styles.empSectionHeader}>
                 <div className={styles.empSectionHeaderLeft}>
                   <div>
-                    <h2 className={styles.empSectionTitle}>Statutory Compliance</h2>
+                    <h2 className={styles.empSectionTitle}>
+                      {company ? 'Edit Client — Address' : 'Address'}
+                    </h2>
                     <p className={styles.empSectionSubtitle}>
-                      Enable or disable PF, ESI, LWF, and TDS applicability for this client.
+                      Billing (Bill to) and Shipping (Ship to) address details for this client.
                     </p>
                   </div>
                 </div>
               </div>
 
-              <div className={styles.complianceGrid}>
-                {[
-                  { key: 'pf', label: 'PF (Provident Fund)' },
-                  { key: 'esi', label: 'ESI (Employee State Insurance)' },
-                  { key: 'lwf', label: 'LWF (Labour Welfare Fund)' },
-                  { key: 'tds', label: 'TDS (Tax Deducted at Source)' }
-                ].map((item) => (
-                  <div key={item.key} className={styles.complianceItem}>
-                    <div className={styles.complianceLabel}>{item.label}</div>
-                    <div className={styles.checkboxRow}>
-                      <label className={styles.checkboxOption}>
-                        <input
-                          type="checkbox"
-                          name={`${item.key}-yes`}
-                          className={styles.checkbox}
-                          checked={formData.compliance?.[item.key] === true}
-                          onChange={(e) => {
-                            if (e.target.checked) {
-                              setFormData((prev) => ({
-                                ...prev,
-                                compliance: { ...(prev.compliance || {}), [item.key]: true }
-                              }));
-                            }
-                          }}
-                        />
-                        <span>YES</span>
-                      </label>
-                      <label className={styles.checkboxOption}>
-                        <input
-                          type="checkbox"
-                          name={`${item.key}-no`}
-                          className={styles.checkbox}
-                          checked={formData.compliance?.[item.key] === false}
-                          onChange={(e) => {
-                            if (e.target.checked) {
-                              setFormData((prev) => ({
-                                ...prev,
-                                compliance: { ...(prev.compliance || {}), [item.key]: false }
-                              }));
-                            }
-                          }}
-                        />
-                        <span>NO</span>
-                      </label>
-                    </div>
-                  </div>
-                ))}
-
-                {/* Overtime & Overtime Type after TDS */}
+              <div className={styles.empTwoColRow}>
                 <div className={styles.formGroup}>
-                  <label htmlFor="overtimeType" className={styles.label}>
-                    Overtime
+                  <label htmlFor="billingAddress" className={styles.label}>
+                    Bill To
                   </label>
-                  <div className={styles.selectWrapper}>
-                    <select
-                      id="overtimeType"
-                      name="overtimeType"
-                      className={styles.select}
-                      value={formData.overtimeType || ''}
-                      onChange={handleChange}
-                    >
-                      <option value="">Select</option>
-                      <option value="Single">Single</option>
-                      <option value="Double">Double</option>
-                    </select>
-                  </div>
+                  <textarea
+                    id="billingAddress"
+                    name="billingAddress"
+                    rows="4"
+                    className={`${styles.textarea} ${errors.billingAddress ? styles.inputError : ''}`}
+                    placeholder="Enter Bill To address"
+                    value={formData.billingAddress || ''}
+                    onChange={handleChange}
+                  />
+                  {errors.billingAddress && (
+                    <span className={styles.errorText}>{errors.billingAddress}</span>
+                  )}
                 </div>
 
                 <div className={styles.formGroup}>
-                  <label htmlFor="overtimeBasis" className={styles.label}>
-                    Overtime Type
-                  </label>
-                  <div className={styles.selectWrapper}>
-                    <select
-                      id="overtimeBasis"
-                      name="overtimeBasis"
-                      className={styles.select}
-                      value={formData.overtimeBasis || ''}
-                      onChange={handleChange}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <label htmlFor="shippingAddress" className={styles.label}>
+                      Ship To
+                    </label>
+                    <label
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        fontSize: '12px',
+                        color: '#475569',
+                        cursor: 'pointer',
+                        fontWeight: 500
+                      }}
                     >
-                      <option value="">Select</option>
-                      <option value="Hours">Hours</option>
-                      <option value="Day">Day</option>
-                      <option value="Both">Both</option>
-                    </select>
+                      <input
+                        type="checkbox"
+                        checked={
+                          Boolean(formData.billingAddress) &&
+                          formData.shippingAddress === formData.billingAddress
+                        }
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setFormData((prev) => ({
+                              ...prev,
+                              shippingAddress: prev.billingAddress || ''
+                            }));
+                          }
+                        }}
+                      />
+                      <span>Same as Bill To</span>
+                    </label>
                   </div>
+                  <textarea
+                    id="shippingAddress"
+                    name="shippingAddress"
+                    rows="4"
+                    className={`${styles.textarea} ${errors.shippingAddress ? styles.inputError : ''}`}
+                    placeholder="Enter Ship To address"
+                    value={formData.shippingAddress || ''}
+                    onChange={handleChange}
+                  />
+                  {errors.shippingAddress && (
+                    <span className={styles.errorText}>{errors.shippingAddress}</span>
+                  )}
                 </div>
               </div>
             </section>
@@ -1677,8 +1703,65 @@ function CompanyForm({
           </div>
 
           <div className={styles.complianceContainer}>
-            <div className={styles.complianceGrid}>
-              {renderComplianceFields()}
+            <div className={styles.empTwoColRow}>
+              <div className={styles.formGroup}>
+                <label htmlFor="modalBillingAddress" className={styles.label}>
+                  Bill To
+                </label>
+                <textarea
+                  id="modalBillingAddress"
+                  name="billingAddress"
+                  rows="3"
+                  className={styles.textarea}
+                  placeholder="Enter Bill To address"
+                  value={formData.billingAddress || ''}
+                  onChange={handleChange}
+                />
+              </div>
+
+              <div className={styles.formGroup}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <label htmlFor="modalShippingAddress" className={styles.label}>
+                    Ship To
+                  </label>
+                  <label
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      fontSize: '11.5px',
+                      color: '#475569',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={
+                        Boolean(formData.billingAddress) &&
+                        formData.shippingAddress === formData.billingAddress
+                      }
+                      onChange={(e) => {
+                        if (e.target.checked) {
+                          setFormData((prev) => ({
+                            ...prev,
+                            shippingAddress: prev.billingAddress || ''
+                          }));
+                        }
+                      }}
+                    />
+                    <span>Same as Bill To</span>
+                  </label>
+                </div>
+                <textarea
+                  id="modalShippingAddress"
+                  name="shippingAddress"
+                  rows="3"
+                  className={styles.textarea}
+                  placeholder="Enter Ship To address"
+                  value={formData.shippingAddress || ''}
+                  onChange={handleChange}
+                />
+              </div>
             </div>
           </div>
 

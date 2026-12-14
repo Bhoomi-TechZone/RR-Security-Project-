@@ -45,9 +45,9 @@ function ClientSummaryStep({ data = {}, autoClientId = 'CLI-001' }) {
       data.contactNumber,
       data.contractStartDate,
       data.contractEndDate,
-      data.address,
+      data.billingAddress || data.address,
+      data.shippingAddress,
       Array.isArray(data.typeOfService) && data.typeOfService.length > 0 ? 'yes' : '',
-      data.overtimeType,
       data.logo,
       data.document
     ];
@@ -65,7 +65,9 @@ function ClientSummaryStep({ data = {}, autoClientId = 'CLI-001' }) {
   const clientName = data.name || 'New Client';
   const clientCode = data.clientId || autoClientId || 'Pending';
   const gstin = data.gstin || 'Not Added';
-  const address = data.address || 'Not Added';
+  const billingAddress = data.billingAddress || data.address || 'Not Added';
+  const shippingAddress = data.shippingAddress || 'Not Added';
+  const address = billingAddress;
   const contactPerson = data.contactPerson || 'Not Added';
   const contactNumber = data.contactNumber || 'Not Added';
   const services = Array.isArray(data.typeOfService) ? data.typeOfService : [];
@@ -100,7 +102,7 @@ function ClientSummaryStep({ data = {}, autoClientId = 'CLI-001' }) {
               <div className={styles.profileInfo}>
                 <h3 className={styles.employeeName}>{clientName}</h3>
                 <div className={styles.codeRow}>
-                  <span className={styles.codeLabel}>Client ID</span>
+                  <span className={styles.codeLabel}>Client Code</span>
                   <span className={styles.codeValue}>{clientCode}</span>
                   <button
                     type="button"
@@ -214,13 +216,11 @@ function ClientSummaryStep({ data = {}, autoClientId = 'CLI-001' }) {
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '12.5px', color: '#334155' }}>
             <div>
-              <strong>Services:</strong>{' '}
+              <strong>Types of Business:</strong>{' '}
               {services.length > 0 ? services.join(', ') : 'Not Selected'}
             </div>
             <div>
-              <strong>Overtime:</strong>{' '}
-              {data.overtimeType || 'Not Set'}
-              {data.overtimeBasis ? ` (${data.overtimeBasis})` : ''}
+              <strong>Type:</strong> {data.clientType || 'Regular'}
             </div>
           </div>
         </div>
@@ -254,29 +254,21 @@ function ClientSummaryStep({ data = {}, autoClientId = 'CLI-001' }) {
           </div>
 
           <div>
-            <div className={styles.managerLabel}>STATUTORY COMPLIANCE</div>
+            <div className={styles.managerLabel}>ADDRESS DETAILS</div>
             <div className={styles.infoGrid}>
               <div className={styles.infoField}>
-                <div className={styles.infoFieldLabel}>PF (PROVIDENT FUND)</div>
-                <div className={styles.infoFieldValue}>{formatComplianceVal(data.compliance?.pf)}</div>
+                <div className={styles.infoFieldLabel}>BILL TO</div>
+                <div className={styles.infoFieldValue}>{billingAddress}</div>
               </div>
               <div className={styles.infoField}>
-                <div className={styles.infoFieldLabel}>ESI (STATE INSURANCE)</div>
-                <div className={styles.infoFieldValue}>{formatComplianceVal(data.compliance?.esi)}</div>
-              </div>
-              <div className={styles.infoField}>
-                <div className={styles.infoFieldLabel}>LWF (LABOUR WELFARE)</div>
-                <div className={styles.infoFieldValue}>{formatComplianceVal(data.compliance?.lwf)}</div>
-              </div>
-              <div className={styles.infoField}>
-                <div className={styles.infoFieldLabel}>TDS (TAX DEDUCTED)</div>
-                <div className={styles.infoFieldValue}>{formatComplianceVal(data.compliance?.tds)}</div>
+                <div className={styles.infoFieldLabel}>SHIP TO</div>
+                <div className={styles.infoFieldValue}>{shippingAddress}</div>
               </div>
             </div>
           </div>
 
           <div>
-            <div className={styles.managerLabel}>DOCUMENT &amp; ADDRESS</div>
+            <div className={styles.managerLabel}>DOCUMENT</div>
             <div className={styles.infoGrid}>
               <div className={styles.infoField}>
                 <div className={styles.infoFieldLabel}>AGREEMENT DOCUMENT</div>
@@ -284,10 +276,6 @@ function ClientSummaryStep({ data = {}, autoClientId = 'CLI-001' }) {
                   <FileText size={14} className={styles.contactIcon} />
                   <span>{data.document?.name || 'Not Uploaded'}</span>
                 </div>
-              </div>
-              <div className={styles.infoField}>
-                <div className={styles.infoFieldLabel}>OFFICE ADDRESS</div>
-                <div className={styles.infoFieldValue}>{address}</div>
               </div>
             </div>
           </div>

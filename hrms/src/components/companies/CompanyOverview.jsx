@@ -511,13 +511,18 @@ VERIFICATION SEAL : CERTIFIED TRUE COPY - RR SECURITY & FACILITIES HRMS
             />
             <InfoRow 
               icon={<Hash size={15} />} 
-              label="Client ID" 
+              label="Client Code" 
               value={company.clientId || company.id || 'N/A'} 
               highlight={true}
             />
             <InfoRow 
+              icon={<Layers size={15} />} 
+              label="Types" 
+              value={company.clientType || company.invoiceType || 'Regular'} 
+            />
+            <InfoRow 
               icon={<Briefcase size={15} />} 
-              label="Type of Service" 
+              label="Types of Business" 
               value={formatServiceType(company.typeOfService)} 
             />
             <InfoRow 
@@ -562,8 +567,13 @@ VERIFICATION SEAL : CERTIFIED TRUE COPY - RR SECURITY & FACILITIES HRMS
             />
             <InfoRow 
               icon={<MapPin size={15} />} 
-              label="Operating Address" 
-              value={company.address || 'No address provided'} 
+              label="Bill To Address" 
+              value={company.billingAddress || company.address || 'No address provided'} 
+            />
+            <InfoRow 
+              icon={<MapPin size={15} />} 
+              label="Ship To Address" 
+              value={company.shippingAddress || company.address || 'No address provided'} 
             />
           </div>
         </div>
@@ -654,44 +664,20 @@ VERIFICATION SEAL : CERTIFIED TRUE COPY - RR SECURITY & FACILITIES HRMS
           </div>
         </div>
 
-        {/* CARD 5: Statutory Compliance */}
+        {/* CARD 5: Address Details */}
         <div className={styles.infoCard}>
-          <h3 className={styles.infoCardTitle}>Statutory Compliance</h3>
+          <h3 className={styles.infoCardTitle}>Address Details</h3>
           <div className={styles.infoRows}>
             <InfoRow 
-              icon={<ShieldCheck size={15} />} 
-              label="PF (Provident Fund)" 
-              badge={formatComplianceValue(compliance.pf)} 
+              icon={<MapPin size={15} />} 
+              label="Bill To" 
+              value={company.billingAddress || company.address || 'No address provided'} 
             />
             <InfoRow 
-              icon={<ShieldCheck size={15} />} 
-              label="ESI (Employee State Insurance)" 
-              badge={formatComplianceValue(compliance.esi)} 
+              icon={<MapPin size={15} />} 
+              label="Ship To" 
+              value={company.shippingAddress || company.address || 'No address provided'} 
             />
-            <InfoRow 
-              icon={<ShieldCheck size={15} />} 
-              label="LWF (Labour Welfare Fund)" 
-              badge={formatComplianceValue(compliance.lwf)} 
-            />
-            <InfoRow 
-              icon={<ShieldCheck size={15} />} 
-              label="TDS (Tax Deducted at Source)" 
-              badge={formatComplianceValue(compliance.tds)} 
-            />
-            {compliance.bonus !== undefined && compliance.bonus !== null && (
-              <InfoRow 
-                icon={<ShieldCheck size={15} />} 
-                label="Annual Bonus" 
-                badge={formatComplianceValue(compliance.bonus)} 
-              />
-            )}
-            {compliance.gratuity !== undefined && compliance.gratuity !== null && (
-              <InfoRow 
-                icon={<ShieldCheck size={15} />} 
-                label="Gratuity" 
-                badge={formatComplianceValue(compliance.gratuity)} 
-              />
-            )}
           </div>
         </div>
 
