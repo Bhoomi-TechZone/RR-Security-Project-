@@ -1,12 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useLocation, useSearchParams, Link } from 'react-router-dom';
 import {
   RefreshCw,
   Download,
   Plus,
-  Wifi,
   Fingerprint,
-  Server
+  Server,
+  Loader2
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import AdminLayout from '../../components/layout/AdminLayout';
@@ -18,8 +18,6 @@ import WeeklyAttendanceView from '../../components/attendance/WeeklyAttendanceVi
 import MonthlyAttendanceView from '../../components/attendance/MonthlyAttendanceView';
 import { useCompany } from '../../context/CompanyContext';
 import attendanceService from '../../services/attendanceService';
-import { mockCorrectionRequests } from '../../data/attendanceCorrectionData';
-import { BIOMETRIC_DEVICES } from '../../data/biometricAttendanceData';
 import styles from './BiometricAttendance.module.css';
 
 function BiometricAttendance() {
@@ -27,9 +25,9 @@ function BiometricAttendance() {
   const [searchParams] = useSearchParams();
   const isUserView = location.pathname.startsWith('/user/');
 
-  // Company Master
+  // Active company isolation
   const { activeCompany } = useCompany();
-  const compId = activeCompany?.companyId || activeCompany?.id || 'RRS8392014SEC';
+  const compId = activeCompany?.companyId || activeCompany?.id || activeCompany?._id || '';
 
   // Active Tab: daily | weekly | monthly | corrections
   const [activeTab, setActiveTab] = useState(() => {
@@ -47,51 +45,80 @@ function BiometricAttendance() {
     }
   }, [searchParams, activeTab]);
 
-  // Correction Requests State
-  const [corrections, setCorrections] = useState(mockCorrectionRequests);
+  // Dynamic MongoDB State for Corrections tab
+  const [corrections, setCorrections] = useState([]);
+  const [employees, setEmployees] = useState([]);
+  const [terminals, setTerminals] = useState([]);
+  const [punchMethods, setPunchMethods] = useState(['Biometric', 'QR', 'Remote', 'Face', 'Manual']);
+  const [loadingCorrections, setLoadingCorrections] = useState(false);
   const [reviewRequest, setReviewRequest] = useState(null);
 
-  // Fetch correction requests from backend if available
-  useEffect(() => {
-    const fetchCorrections = async () => {
-      try {
-        const corrs = await attendanceService.getCorrectionRequests(compId).catch(() => []);
-        if (Array.isArray(corrs) && corrs.length > 0) {
-          setCorrections(corrs);
-        }
-      } catch (err) {
-        console.warn('Could not fetch biometric correction requests:', err);
-      }
-    };
-    fetchCorrections();
-  }, [compId]);
-
-  // Interactive states
   const [isSyncing, setIsSyncing] = useState(false);
+  const [isSavingPunch, setIsSavingPunch] = useState(false);
   const [toast, setToast] = useState(null);
   const [isTerminalsDrawerOpen, setIsTerminalsDrawerOpen] = useState(false);
   const [isManualModalOpen, setIsManualModalOpen] = useState(false);
-  const [pingStatuses, setPingStatuses] = useState({});
 
-  // New manual punch form state
   const [manualForm, setManualForm] = useState({
-    employeeId: 'EMP-001',
-    employeeName: 'Rajesh Kumar Verma',
-    direction: 'in',
-    method: 'face',
-    deviceId: 'DEV-BIO-01',
-    time: '09:00 AM'
+    employeeId: '',
+    date: new Date().toISOString().slice(0, 10),
+    direction: 'Check-In',
+    method: 'Biometric',
+    terminal: 'Attendance Terminal',
+    time: '09:00'
   });
 
   const showToast = (message, type = 'success') => {
     setToast({ message, type });
   };
 
+  const fetchCorrectionsContext = useCallback(async () => {
+    if (!compId || activeTab !== 'corrections') return;
+    setLoadingCorrections(true);
+    try {
+      const today = new Date().toISOString().slice(0, 10);
+      const [corrs, dailyCtx] = await Promise.all([
+        attendanceService.getCorrectionRequests(compId).catch(() => []),
+        attendanceService.getDailyAttendanceContext(compId, today).catch(() => null)
+      ]);
+      setCorrections(Array.isArray(corrs) ? corrs : []);
+      const empList = Array.isArray(dailyCtx?.employees) ? dailyCtx.employees : [];
+      setEmployees(empList);
+      setTerminals(Array.isArray(dailyCtx?.terminals) ? dailyCtx.terminals : []);
+      if (Array.isArray(dailyCtx?.punchMethods) && dailyCtx.punchMethods.length > 0) {
+        setPunchMethods(dailyCtx.punchMethods);
+      }
+      setManualForm((prev) => ({
+        ...prev,
+        employeeId: prev.employeeId || empList[0]?.employeeId || empList[0]?.code || ''
+      }));
+    } catch (err) {
+      console.warn('Could not fetch biometric correction requests:', err);
+      setCorrections([]);
+    } finally {
+      setLoadingCorrections(false);
+    }
+  }, [compId, activeTab]);
+
+  useEffect(() => {
+    setCorrections([]);
+    setEmployees([]);
+    setTerminals([]);
+    setReviewRequest(null);
+    setManualForm({
+      employeeId: '',
+      date: new Date().toISOString().slice(0, 10),
+      direction: 'Check-In',
+      method: 'Biometric',
+      terminal: 'Attendance Terminal',
+      time: '09:00'
+    });
+    fetchCorrectionsContext();
+  }, [compId, fetchCorrectionsContext]);
+
   const handleApproveCorrection = async (corrId) => {
     try {
-      if (compId) {
-        await attendanceService.reviewCorrectionRequest(compId, corrId, 'approve').catch(() => {});
-      }
+      await attendanceService.reviewCorrectionRequest(compId, corrId, 'approve');
       setCorrections((prev) =>
         prev.map((c) => {
           const id = c._id || c.id || c.correctionId;
@@ -99,17 +126,15 @@ function BiometricAttendance() {
         })
       );
       setReviewRequest(null);
-      showToast('✓ Biometric attendance correction approved successfully.');
+      showToast('Attendance correction approved and synced to MongoDB.');
     } catch (err) {
-      showToast(`Failed to approve correction: ${err.message}`, 'error');
+      showToast(err?.message || 'Failed to approve correction request.', 'error');
     }
   };
 
   const handleRejectCorrection = async (corrId, reason) => {
     try {
-      if (compId) {
-        await attendanceService.reviewCorrectionRequest(compId, corrId, 'reject', reason).catch(() => {});
-      }
+      await attendanceService.reviewCorrectionRequest(compId, corrId, 'reject', reason);
       setCorrections((prev) =>
         prev.map((c) => {
           const id = c._id || c.id || c.correctionId;
@@ -117,40 +142,45 @@ function BiometricAttendance() {
         })
       );
       setReviewRequest(null);
-      showToast('Correction request has been rejected.', 'info');
+      showToast('Correction request rejected in database.', 'info');
     } catch (err) {
-      showToast(`Failed to reject correction: ${err.message}`, 'error');
+      showToast(err?.message || 'Failed to reject correction request.', 'error');
     }
   };
 
-  // Sync devices action
-  const handleSyncDevices = () => {
+  const handleSyncDevices = async () => {
     setIsSyncing(true);
-    setTimeout(() => {
+    try {
+      await fetchCorrectionsContext();
+      showToast('Synced attendance records and terminals from database.', 'success');
+    } finally {
       setIsSyncing(false);
-      showToast('Successfully synced 148 punch packets from 6 Biometric Terminals!', 'success');
-    }, 1200);
+    }
   };
 
-  // Ping single device
-  const handlePingDevice = (devId) => {
-    setPingStatuses((prev) => ({ ...prev, [devId]: 'pinging' }));
-    setTimeout(() => {
-      const ms = Math.floor(Math.random() * 25) + 8;
-      setPingStatuses((prev) => ({ ...prev, [devId]: `Online (${ms}ms)` }));
-      showToast(`Device ${devId} is reachable with ${ms}ms latency`, 'success');
-    }, 800);
-  };
-
-  // Add simulated punch
-  const handleCreateManualPunch = (e) => {
+  const handleCreateManualPunch = async (e) => {
     e.preventDefault();
-    const dev = BIOMETRIC_DEVICES.find((d) => d.id === manualForm.deviceId) || BIOMETRIC_DEVICES[0];
-    setIsManualModalOpen(false);
-    showToast(`Punch recorded for ${manualForm.employeeName} via ${dev.name}`, 'success');
+    if (!manualForm.employeeId || !manualForm.time || isSavingPunch) return;
+    setIsSavingPunch(true);
+    try {
+      const res = await attendanceService.insertDailyPunch(compId, {
+        employeeId: manualForm.employeeId,
+        date: manualForm.date,
+        time: manualForm.time,
+        method: manualForm.method || 'Biometric',
+        direction: manualForm.direction || '',
+        terminal: manualForm.terminal || 'Manual Entry'
+      });
+      setIsManualModalOpen(false);
+      showToast(res?.message || 'Punch saved to database.', 'success');
+      await fetchCorrectionsContext();
+    } catch (err) {
+      showToast(err?.message || 'Failed to save punch.', 'error');
+    } finally {
+      setIsSavingPunch(false);
+    }
   };
 
-  // Export correction requests
   const handleExport = () => {
     try {
       const exportData = (corrections || []).map((c) => ({
@@ -205,23 +235,22 @@ function BiometricAttendance() {
                 <Fingerprint size={18} />
                 <span>Correction Requests</span>
               </h1>
-              <span className={styles.liveBadge} title="Real-time terminal polling active">
+              <span className={styles.liveBadge}>
                 <span className={styles.pulseDot} />
-                6 Terminals Live & Online
+                {terminals.length} Active Terminal{terminals.length === 1 ? '' : 's'}
               </span>
             </div>
           </div>
 
-          {/* Header Actions */}
           <div className={styles.headerActions}>
             <button
               type="button"
               className={styles.actionBtn}
               onClick={() => setIsTerminalsDrawerOpen(true)}
-              title="Inspect connected ZKTeco / eSSL terminals"
+              title="Inspect active terminals for this company"
             >
               <Server size={15} color="#2563eb" />
-              <span>Terminals (6)</span>
+              <span>Terminals ({terminals.length})</span>
             </button>
 
             <button
@@ -229,10 +258,10 @@ function BiometricAttendance() {
               className={`${styles.actionBtn} ${isSyncing ? styles.syncBtnRotating : ''}`}
               onClick={handleSyncDevices}
               disabled={isSyncing}
-              title="Fetch real-time biometric packets"
+              title="Refresh from database"
             >
               <RefreshCw size={15} />
-              <span>{isSyncing ? 'Syncing...' : 'Sync Devices'}</span>
+              <span>{isSyncing ? 'Refreshing...' : 'Refresh'}</span>
             </button>
 
             <button
@@ -249,7 +278,7 @@ function BiometricAttendance() {
               type="button"
               className={styles.primaryBtn}
               onClick={() => setIsManualModalOpen(true)}
-              title="Simulate or force-push an ingress/egress punch"
+              title="Insert an attendance punch in database"
             >
               <Plus size={15} />
               <span>Manual Punch</span>
@@ -263,15 +292,22 @@ function BiometricAttendance() {
             <div>
               <h2 className={styles.sectionHeading}>Attendance Correction Requests</h2>
               <p className={styles.sectionSub}>
-                Review and approve or reject employee check-in / check-out correction requests and biometric scanner mismatch appeals.
+                Review and approve or reject employee check-in / check-out correction requests and biometric mismatch appeals.
               </p>
             </div>
           </div>
 
-          <CorrectionRequests
-            requests={corrections}
-            onReview={(req) => setReviewRequest(req)}
-          />
+          {loadingCorrections ? (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, padding: 48, background: '#fff', borderRadius: 10, border: '1px solid #e2e8f0', color: '#475569' }}>
+              <Loader2 size={18} style={{ animation: 'spin 1s linear infinite' }} />
+              <span>Loading correction requests...</span>
+            </div>
+          ) : (
+            <CorrectionRequests
+              requests={corrections}
+              onReview={(req) => setReviewRequest(req)}
+            />
+          )}
         </div>
 
         {/* Drawer: Correction Review */}
@@ -282,14 +318,14 @@ function BiometricAttendance() {
           onReject={handleRejectCorrection}
         />
 
-        {/* DRAWER: Connected Biometric Terminals */}
+        {/* DRAWER: Active Company Terminals */}
         {isTerminalsDrawerOpen && (
           <div className={styles.drawerOverlay} onClick={() => setIsTerminalsDrawerOpen(false)}>
             <div className={styles.drawerContent} onClick={(e) => e.stopPropagation()}>
               <div className={styles.drawerHeader}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <Server size={18} color="#2563eb" />
-                  <h3 className={styles.drawerTitle}>Connected Biometric Terminals</h3>
+                  <h3 className={styles.drawerTitle}>Company Biometric Terminals</h3>
                 </div>
                 <button
                   type="button"
@@ -301,82 +337,32 @@ function BiometricAttendance() {
               </div>
 
               <div className={styles.drawerBody}>
-                <p style={{ margin: 0, fontSize: 13, color: '#64748b' }}>
-                  Total 6 biometric readers linked across facilities with real-time push SDK (Port 4370/8000).
-                </p>
-
-                {BIOMETRIC_DEVICES.map((dev) => (
-                  <div key={dev.id} className={styles.deviceCard}>
-                    <div className={styles.deviceTopRow}>
-                      <div>
-                        <strong style={{ fontSize: 14, color: '#0f172a' }}>{dev.name}</strong>
-                        <div style={{ fontSize: 12, color: '#64748b' }}>{dev.model}</div>
-                      </div>
-                      <span
-                        className={
-                          dev.status === 'online' ? styles.deviceStatusOnline : styles.deviceStatusSyncing
-                        }
-                      >
-                        ● {dev.status.toUpperCase()}
-                      </span>
-                    </div>
-
-                    <div style={{ fontSize: 12, color: '#475569', display: 'flex', flexDirection: 'column', gap: 4 }}>
-                      <div>
-                        <strong>IP & Port:</strong> <code>{dev.ip}:{dev.port}</code>
-                      </div>
-                      <div>
-                        <strong>Serial No:</strong> <code>{dev.serialNumber}</code>
-                      </div>
-                      <div>
-                        <strong>Site / Location:</strong> {dev.site} ({dev.location})
-                      </div>
-                      <div>
-                        <strong>Firmware:</strong> {dev.firmware}
-                      </div>
-                      <div>
-                        <strong>Capabilities:</strong> {dev.capabilities.join(', ')}
+                {terminals.length === 0 ? (
+                  <p style={{ margin: 0, fontSize: 13, color: '#64748b' }}>
+                    No biometric terminals recorded in attendance logs for this company today.
+                  </p>
+                ) : (
+                  terminals.map((termName) => (
+                    <div key={termName} className={styles.deviceCard}>
+                      <div className={styles.deviceTopRow}>
+                        <strong style={{ fontSize: 14, color: '#0f172a' }}>{termName}</strong>
+                        <span className={styles.deviceStatusOnline}>● ACTIVE</span>
                       </div>
                     </div>
-
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        borderTop: '1px solid #f1f5f9',
-                        paddingTop: 8,
-                        marginTop: 4
-                      }}
-                    >
-                      <span style={{ fontSize: 11, color: '#64748b' }}>
-                        Enrolled: <strong>{dev.enrolledUsers}</strong> | Logs: <strong>{dev.totalLogs}</strong>
-                      </span>
-                      <button
-                        type="button"
-                        className={styles.actionBtn}
-                        style={{ padding: '4px 10px', fontSize: 11 }}
-                        onClick={() => handlePingDevice(dev.id)}
-                        disabled={pingStatuses[dev.id] === 'pinging'}
-                      >
-                        <Wifi size={12} />
-                        {pingStatuses[dev.id] || 'Ping Terminal'}
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
             </div>
           </div>
         )}
 
-        {/* MODAL: Force / Manual Punch Entry */}
+        {/* MODAL: Manual Punch Entry (DB-backed) */}
         {isManualModalOpen && (
           <div className={styles.modalOverlay} onClick={() => setIsManualModalOpen(false)}>
             <div className={styles.modalContent} onClick={(e) => e.stopPropagation()}>
               <div className={styles.modalHeader}>
                 <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#0f172a' }}>
-                  Add Manual / Simulated Biometric Punch
+                  Add Attendance Punch
                 </h3>
                 <button
                   type="button"
@@ -390,12 +376,30 @@ function BiometricAttendance() {
               <form onSubmit={handleCreateManualPunch}>
                 <div className={styles.modalBody}>
                   <div className={styles.formGroup}>
-                    <label className={styles.formLabel}>Employee ID & Name</label>
-                    <input
-                      type="text"
+                    <label className={styles.formLabel}>Employee</label>
+                    <select
                       className={styles.formInput}
-                      value={`${manualForm.employeeId} - ${manualForm.employeeName}`}
-                      readOnly
+                      required
+                      value={manualForm.employeeId}
+                      onChange={(e) => setManualForm({ ...manualForm, employeeId: e.target.value })}
+                    >
+                      <option value="">Select Employee</option>
+                      {employees.map((emp) => (
+                        <option key={emp.id || emp.code} value={emp.employeeId || emp.code}>
+                          {emp.name} ({emp.code})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className={styles.formGroup}>
+                    <label className={styles.formLabel}>Date</label>
+                    <input
+                      type="date"
+                      required
+                      className={styles.formInput}
+                      value={manualForm.date}
+                      onChange={(e) => setManualForm({ ...manualForm, date: e.target.value })}
                     />
                   </div>
 
@@ -406,50 +410,35 @@ function BiometricAttendance() {
                       value={manualForm.direction}
                       onChange={(e) => setManualForm({ ...manualForm, direction: e.target.value })}
                     >
-                      <option value="in">Check-In</option>
-                      <option value="out">Check-Out</option>
-                      <option value="break_out">Break Out</option>
-                      <option value="break_in">Break In</option>
+                      <option value="">Auto</option>
+                      <option value="Check-In">Check-In</option>
+                      <option value="Check-Out">Check-Out</option>
                     </select>
                   </div>
 
                   <div className={styles.formGroup}>
-                    <label className={styles.formLabel}>Biometric Method</label>
+                    <label className={styles.formLabel}>Punch Method</label>
                     <select
                       className={styles.formInput}
                       value={manualForm.method}
                       onChange={(e) => setManualForm({ ...manualForm, method: e.target.value })}
                     >
-                      <option value="face">Face Recognition</option>
-                      <option value="fingerprint">Optical Fingerprint</option>
-                      <option value="rfid">RFID Smart Card</option>
-                      <option value="iris">Iris Scan</option>
-                    </select>
-                  </div>
-
-                  <div className={styles.formGroup}>
-                    <label className={styles.formLabel}>Target Terminal Machine</label>
-                    <select
-                      className={styles.formInput}
-                      value={manualForm.deviceId}
-                      onChange={(e) => setManualForm({ ...manualForm, deviceId: e.target.value })}
-                    >
-                      {BIOMETRIC_DEVICES.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.name} ({d.site})
+                      {punchMethods.map((m) => (
+                        <option key={m} value={m}>
+                          {m}
                         </option>
                       ))}
                     </select>
                   </div>
 
                   <div className={styles.formGroup}>
-                    <label className={styles.formLabel}>Punch Time</label>
+                    <label className={styles.formLabel}>Punch Time (HH:MM)</label>
                     <input
-                      type="text"
+                      type="time"
+                      required
                       className={styles.formInput}
                       value={manualForm.time}
                       onChange={(e) => setManualForm({ ...manualForm, time: e.target.value })}
-                      placeholder="e.g. 09:15 AM"
                     />
                   </div>
                 </div>
@@ -462,8 +451,8 @@ function BiometricAttendance() {
                   >
                     Cancel
                   </button>
-                  <button type="submit" className={styles.primaryBtn}>
-                    Save Punch Log
+                  <button type="submit" className={styles.primaryBtn} disabled={isSavingPunch}>
+                    {isSavingPunch ? 'Saving...' : 'Save Punch Log'}
                   </button>
                 </div>
               </form>

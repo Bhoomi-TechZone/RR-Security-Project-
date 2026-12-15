@@ -4,7 +4,7 @@ import {
   SlidersHorizontal, UserCheck, ShieldCheck, Mail, Bell, 
   GitMerge, CheckCircle2, AlertCircle, Save, RotateCcw, 
   Send, Eye, EyeOff, Plus, Trash2, ArrowUp, ArrowDown, 
-  ArrowRight, Info, ShieldAlert, Sparkles, X, Check, Loader2
+  ArrowRight, Info, ShieldAlert, Sparkles, X, Check, Loader2, ClipboardCheck
 } from 'lucide-react';
 import styles from './Preferences.module.css';
 
@@ -56,6 +56,14 @@ const TABS = [
     subtitle: 'Define multi-level approval workflows and escalation rules for employee requests.',
     icon: GitMerge,
     colorClass: 'tabRose'
+  },
+  {
+    id: 'attendance-settings',
+    label: 'Attendance Settings',
+    title: 'Attendance & Leaves — Attendance Settings',
+    subtitle: 'Enable monthly summary Manual Attendance capture and configure punch handling per company.',
+    icon: ClipboardCheck,
+    colorClass: 'tabSlate'
   }
 ];
 
@@ -108,6 +116,13 @@ function Preferences() {
   // 5. Approval Settings State
   const [approvalConfig, setApprovalConfig] = useState(mockApprovalConfig);
 
+  // 6. Attendance Settings State (persisted in MongoDB per companyId)
+  const [attendanceSettings, setAttendanceSettings] = useState({
+    enableManualAttendance: false,
+    blockAutoPunchesWhenManual: true,
+    lastUpdated: ''
+  });
+
   // Load Preferences dynamically from MongoDB for the active company
   useEffect(() => {
     async function loadCompanyPreferences() {
@@ -144,6 +159,12 @@ function Preferences() {
               overtime: { ...prev.overtime, ...(prefs.approvalConfig.overtime || {}) },
               reimbursement: { ...prev.reimbursement, ...(prefs.approvalConfig.reimbursement || {}) },
               employeeRequests: { ...prev.employeeRequests, ...(prefs.approvalConfig.employeeRequests || {}) }
+            }));
+          }
+          if (prefs.attendanceSettings && typeof prefs.attendanceSettings === 'object') {
+            setAttendanceSettings(prev => ({
+              ...prev,
+              ...prefs.attendanceSettings
             }));
           }
         }
@@ -307,6 +328,24 @@ function Preferences() {
       showToast('Approval workflow chains saved successfully!');
     } catch (err) {
       showToast(err.message || 'Failed to save approval workflows.', 'error');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const saveAttendanceSettings = async () => {
+    try {
+      setIsSaving(true);
+      const updated = { ...attendanceSettings, lastUpdated: new Date().toLocaleString() };
+      await preferenceService.updatePreferences(companyId, { attendanceSettings: updated });
+      setAttendanceSettings(updated);
+      showToast(
+        updated.enableManualAttendance
+          ? 'Manual Attendance enabled! Monthly summary capture is now active for this company.'
+          : 'Attendance settings saved (daily attendance tracking active).'
+      );
+    } catch (err) {
+      showToast(err.message || 'Failed to save attendance settings.', 'error');
     } finally {
       setIsSaving(false);
     }
@@ -1395,6 +1434,66 @@ function Preferences() {
                   <button type="button" className={styles.btnPrimary} onClick={saveApprovalConfig}>
                     <Save size={14} />
                     <span>Save Changes</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 5. ATTENDANCE SETTINGS TAB */}
+          {activeTab === 'attendance-settings' && (
+            <div className={styles.configCard}>
+              <div className={styles.cardBody}>
+                <div className={styles.toggleRow}>
+                  <div className={styles.toggleInfo}>
+                    <span className={styles.toggleTitle}>Enable Manual Attendance (Monthly Summary Mode)</span>
+                    <span className={styles.toggleDesc}>
+                      Allow attendance to be maintained manually as monthly totals (Presents, Absents, Leaves, Week Offs, Holidays, OT) under Attendance &gt; Manual Attendance instead of daily punch tracking. Payroll will calculate from these saved monthly totals.
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                    <StatusBadge status={attendanceSettings.enableManualAttendance ? 'Enabled' : 'Disabled'} />
+                    <label className={styles.switch}>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(attendanceSettings.enableManualAttendance)}
+                        onChange={(e) =>
+                          setAttendanceSettings((prev) => ({
+                            ...prev,
+                            enableManualAttendance: e.target.checked
+                          }))
+                        }
+                      />
+                      <span className={styles.slider}></span>
+                    </label>
+                  </div>
+                </div>
+
+                <div className={styles.infoNote} style={{ marginTop: '18px', padding: '12px 14px', borderRadius: '8px', background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e3a8a', fontSize: '13px', lineHeight: 1.5 }}>
+                  <strong>Note:</strong> When Manual Attendance is enabled, attendance is maintained manually instead of being automatically captured through employee punches. If an employee marks a punch, update the monthly attendance manually from{' '}
+                  <button
+                    type="button"
+                    onClick={() => navigate('/admin/attendance')}
+                    style={{ background: 'none', border: 'none', color: '#1d4ed8', fontWeight: 700, textDecoration: 'underline', cursor: 'pointer', padding: 0 }}
+                  >
+                    Attendance &gt; Manual Attendance
+                  </button>.
+                </div>
+              </div>
+
+              <div className={styles.cardFooter}>
+                <div className={styles.footerLeft}>
+                  Last updated: <strong>{attendanceSettings.lastUpdated || 'Not configured'}</strong>
+                </div>
+                <div className={styles.footerActions}>
+                  <button
+                    type="button"
+                    className={styles.btnPrimary}
+                    onClick={saveAttendanceSettings}
+                    disabled={isSaving}
+                  >
+                    {isSaving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+                    <span>{isSaving ? 'Saving...' : 'Save Changes'}</span>
                   </button>
                 </div>
               </div>

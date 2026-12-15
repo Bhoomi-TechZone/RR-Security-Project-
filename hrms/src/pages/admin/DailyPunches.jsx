@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Building2,
   ChevronDown,
@@ -11,9 +11,12 @@ import {
   Fingerprint,
   Info,
   KeyRound,
+  Loader2,
+  Lock,
   MapPin,
   MoreHorizontal,
   Plus,
+  QrCode,
   ScanFace,
   Search,
   Trash2,
@@ -25,18 +28,11 @@ import * as XLSX from 'xlsx';
 import AdminLayout from '../../components/layout/AdminLayout';
 import Toast from '../../components/common/Toast';
 import { useCompany } from '../../context/CompanyContext';
-import employeeService from '../../services/employeeService';
-import { clientService } from '../../services/clientService';
 import attendanceService from '../../services/attendanceService';
-import {
-  BIOMETRIC_DEVICES,
-  BIOMETRIC_METHODS,
-  DEFAULT_BIOMETRIC_DEPTS,
-  generateSamplePunchLogs
-} from '../../data/biometricAttendanceData';
 import styles from './DailyPunches.module.css';
 
 const PAGE_SIZE = 10;
+const DEFAULT_PUNCH_METHODS = ['Biometric', 'QR', 'Remote', 'Face', 'Manual'];
 
 const shiftIsoDate = (isoDate, delta) => {
   const [y, m, day] = String(isoDate || '').split('-').map(Number);
@@ -75,42 +71,90 @@ const formatTime24Sec = (val) => {
   return s;
 };
 
-const calcWorkDuration = (inTime, outTime) => {
-  if (!inTime || !outTime) return '0:00';
-  const toMin = (t) => {
-    const clean = String(t).trim();
-    const ampmMatch = clean.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)$/i);
-    if (ampmMatch) {
-      let hh = parseInt(ampmMatch[1], 10);
-      const mm = parseInt(ampmMatch[2], 10);
-      const mer = ampmMatch[3].toUpperCase();
-      if (mer === 'PM' && hh < 12) hh += 12;
-      if (mer === 'AM' && hh === 12) hh = 0;
-      return hh * 60 + mm;
-    }
-    const parts = clean.split(':');
-    return (parseInt(parts[0], 10) || 0) * 60 + (parseInt(parts[1], 10) || 0);
-  };
-  const diff = Math.max(0, toMin(outTime) - toMin(inTime));
+const toMinutes = (t) => {
+  if (!t) return null;
+  const clean = String(t).trim();
+  const ampmMatch = clean.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)$/i);
+  if (ampmMatch) {
+    let hh = parseInt(ampmMatch[1], 10);
+    const mm = parseInt(ampmMatch[2], 10);
+    const mer = ampmMatch[3].toUpperCase();
+    if (mer === 'PM' && hh < 12) hh += 12;
+    if (mer === 'AM' && hh === 12) hh = 0;
+    return hh * 60 + mm;
+  }
+  const hmsMatch = clean.match(/^(\d{1,2}):(\d{2})/);
+  if (!hmsMatch) return null;
+  return parseInt(hmsMatch[1], 10) * 60 + parseInt(hmsMatch[2], 10);
+};
+
+const calcDurationHHMM = (startTime, endTime, padHour = false) => {
+  const sMin = toMinutes(startTime);
+  const eMin = toMinutes(endTime);
+  if (sMin === null || eMin === null) return '0:00';
+  let diff = eMin - sMin;
+  if (diff < 0) diff += 24 * 60;
   const hrs = Math.floor(diff / 60);
   const mins = diff % 60;
-  return `${hrs}:${String(mins).padStart(2, '0')}`;
+  const hLabel = padHour ? String(hrs).padStart(2, '0') : String(hrs);
+  return `${hLabel}:${String(mins).padStart(2, '0')}`;
+};
+
+const formatWorkingHoursColon = (workingHoursStr, inTime, outTime) => {
+  if (workingHoursStr) {
+    const hm = String(workingHoursStr).match(/(\d+)\s*h\s*(\d+)\s*m/i);
+    if (hm) {
+      return `${Number(hm[1])}:${String(Number(hm[2])).padStart(2, '0')}`;
+    }
+    const colon = String(workingHoursStr).match(/^(\d+):(\d{2})$/);
+    if (colon) return workingHoursStr;
+  }
+  if (inTime && outTime && inTime !== outTime) {
+    return calcDurationHHMM(inTime, outTime, false);
+  }
+  return '0:00';
+};
+
+const getPunchIcon = (method) => {
+  const m = String(method || '').toLowerCase();
+  if (m.includes('qr')) return QrCode;
+  if (m.includes('finger') || m.includes('bio')) return Fingerprint;
+  if (m.includes('face')) return ScanFace;
+  if (m.includes('rfid')) return CreditCard;
+  if (m.includes('pin')) return KeyRound;
+  if (m.includes('geo') || m.includes('mobile') || m.includes('remote')) return MapPin;
+  return Edit3;
 };
 
 export default function DailyPunches() {
   const location = useLocation();
+  const navigate = useNavigate();
   const isUserView = location.pathname.startsWith('/user');
   const { activeCompany } = useCompany();
-  const companyId = activeCompany?.companyId || activeCompany?.id || 'RRS8392014SEC';
+  const companyId = activeCompany?.companyId || activeCompany?.id || activeCompany?._id || '';
 
-  const [employees, setEmployees] = useState([]);
-  const [clients, setClients] = useState([]);
-  const [punchLogs, setPunchLogs] = useState([]);
+  const [ctxData, setCtxData] = useState({
+    employees: [],
+    clients: [],
+    locations: [],
+    costCenters: [],
+    departments: [],
+    terminals: [],
+    punchMethods: DEFAULT_PUNCH_METHODS,
+    shifts: [],
+    holidays: [],
+    approvedLeaves: [],
+    records: [],
+    isClosed: false,
+    closedPeriodLabel: ''
+  });
   const [loading, setLoading] = useState(true);
 
-  // Filters matching our Attendance module
+  // Filters
   const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [clientFilter, setClientFilter] = useState('all');
+  const [locationFilter, setLocationFilter] = useState('all');
+  const [costCenterFilter, setCostCenterFilter] = useState('all');
   const [deptFilter, setDeptFilter] = useState('all');
   const [terminalFilter, setTerminalFilter] = useState('all');
   const [methodFilter, setMethodFilter] = useState('all');
@@ -126,16 +170,24 @@ export default function DailyPunches() {
   const [addModalRow, setAddModalRow] = useState(null);
   const [punchForm, setPunchForm] = useState({
     date: new Date().toISOString().slice(0, 10),
-    hh: '00',
+    hh: '09',
     mm: '00',
     ss: '00',
+    method: 'Manual',
+    direction: '',
     remarks: ''
   });
+  const [isSavingPunch, setIsSavingPunch] = useState(false);
+
   const [viewModalRow, setViewModalRow] = useState(null);
+  const [deletingPunchIdx, setDeletingPunchIdx] = useState(null);
+
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
-  const [uploadPeriodDate, setUploadPeriodDate] = useState(() => new Date().toISOString().slice(0, 7)); // YYYY-MM
+  const [uploadPeriodDate, setUploadPeriodDate] = useState(() => new Date().toISOString().slice(0, 7));
   const [uploadFile, setUploadFile] = useState(null);
   const [uploadFormat, setUploadFormat] = useState('Excel Template');
+  const [isUploading, setIsUploading] = useState(false);
+
   const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
 
   useEffect(() => {
@@ -149,129 +201,234 @@ export default function DailyPunches() {
   }, []);
 
   const loadData = useCallback(async () => {
+    if (!companyId) {
+      setCtxData({
+        employees: [],
+        clients: [],
+        locations: [],
+        costCenters: [],
+        departments: [],
+        terminals: [],
+        punchMethods: DEFAULT_PUNCH_METHODS,
+        shifts: [],
+        holidays: [],
+        approvedLeaves: [],
+        records: [],
+        isClosed: false,
+        closedPeriodLabel: ''
+      });
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     try {
-      const [empList, clientList, attList] = await Promise.all([
-        employeeService.getEmployees(companyId).catch(() => []),
-        clientService.getClients(companyId).catch(() => []),
-        attendanceService.getAttendanceRecords(companyId, { date: selectedDate }).catch(() => [])
-      ]);
-      const safeEmps = Array.isArray(empList) ? empList : [];
-      const safeAtts = Array.isArray(attList) ? attList : [];
-      setEmployees(safeEmps);
-      setClients(Array.isArray(clientList) ? clientList : []);
-
-      if (safeAtts.length > 0) {
-        const mapped = [];
-        safeAtts.forEach((rec, idx) => {
-          const empCode = rec.employeeCode || rec.employeeId || '';
-          const empName = rec.employeeName || rec.name || '';
-          const method = rec.method || rec.punchMethod || (rec.isBiometric ? 'Fingerprint' : 'Manual');
-          const dev = rec.deviceName || rec.terminal || 'Manual Entry';
-          const isLate = String(rec.status || '').toLowerCase() === 'late' || Boolean(rec.isLate);
-          const inT = rec.checkIn || rec.inTime || rec.punchIn;
-          const outT = rec.checkOut || rec.outTime || rec.punchOut;
-
-          if (inT) {
-            mapped.push({
-              id: `att-in-${rec._id || idx}`,
-              empId: empCode,
-              empName,
-              direction: 'Check-In',
-              time: formatTime24Sec(inT),
-              method,
-              deviceName: dev,
-              client: rec.clientName || rec.client || '—',
-              isLate
-            });
-          }
-          if (outT) {
-            mapped.push({
-              id: `att-out-${rec._id || idx}`,
-              empId: empCode,
-              empName,
-              direction: 'Check-Out',
-              time: formatTime24Sec(outT),
-              method,
-              deviceName: dev,
-              client: rec.clientName || rec.client || '—',
-              isLate: false
-            });
-          }
-        });
-        setPunchLogs(mapped);
-      } else {
-        setPunchLogs(safeEmps.length > 0 ? [] : generateSamplePunchLogs(selectedDate));
-      }
+      const data = await attendanceService.getDailyAttendanceContext(companyId, selectedDate);
+      setCtxData({
+        employees: Array.isArray(data?.employees) ? data.employees : [],
+        clients: Array.isArray(data?.clients) ? data.clients : [],
+        locations: Array.isArray(data?.locations) ? data.locations : [],
+        costCenters: Array.isArray(data?.costCenters) ? data.costCenters : [],
+        departments: Array.isArray(data?.departments) ? data.departments : [],
+        terminals: Array.isArray(data?.terminals) ? data.terminals : [],
+        punchMethods:
+          Array.isArray(data?.punchMethods) && data.punchMethods.length > 0
+            ? data.punchMethods
+            : DEFAULT_PUNCH_METHODS,
+        shifts: Array.isArray(data?.shifts) ? data.shifts : [],
+        holidays: Array.isArray(data?.holidays) ? data.holidays : [],
+        approvedLeaves: Array.isArray(data?.approvedLeaves) ? data.approvedLeaves : [],
+        records: Array.isArray(data?.records) ? data.records : [],
+        isClosed: Boolean(data?.isClosed),
+        closedPeriodLabel: data?.closedPeriodLabel || ''
+      });
     } catch (err) {
       console.error('Failed to load daily punches:', err);
+      setToast({
+        show: true,
+        message: err?.message || 'Failed to load daily punches from database.',
+        type: 'error'
+      });
     } finally {
       setLoading(false);
     }
   }, [companyId, selectedDate]);
 
+  // Reset filters & modals when company switches
+  useEffect(() => {
+    setClientFilter('all');
+    setLocationFilter('all');
+    setCostCenterFilter('all');
+    setDeptFilter('all');
+    setTerminalFilter('all');
+    setMethodFilter('all');
+    setRadioFilter('all');
+    setEmpSearch('');
+    setAppliedSearch('');
+    setAddModalRow(null);
+    setViewModalRow(null);
+  }, [companyId]);
+
   useEffect(() => {
     loadData();
   }, [loadData]);
 
-  const departmentOptions = useMemo(() => {
-    const set = new Set(DEFAULT_BIOMETRIC_DEPTS);
-    employees.forEach((e) => {
-      if (e.department) set.add(e.department);
-    });
-    return Array.from(set);
-  }, [employees]);
-
-  // Combine employees with their punches for the selected date
   const combinedRows = useMemo(() => {
-    const baseEmployees =
-      employees.length > 0
-        ? employees.filter((e) => String(e.status || '').toLowerCase() !== 'inactive')
-        : [
-            { employeeId: 'RRS001', name: 'Bandna Rana', designation: 'HR Manager', department: 'Human Resources', clientName: 'Apex Security Corp' },
-            { employeeId: 'RRS002', name: 'Shikha', designation: 'Manager', department: 'Marketing', clientName: 'Apex Security Corp' }
-          ];
+    const isCompanyHoliday = (ctxData.holidays || []).length > 0;
+    const isSunday = new Date(`${selectedDate}T00:00:00`).getDay() === 0;
 
-    return baseEmployees.map((emp) => {
-      const code = emp.employeeCode || emp.employeeId || emp.code || '—';
-      const empName = emp.name || emp.employeeName || 'Staff';
-      const empPunches = punchLogs.filter(
-        (p) =>
-          String(p.empId || '').toLowerCase() === String(code).toLowerCase() ||
-          String(p.empName || '').toLowerCase() === String(empName).toLowerCase()
-      );
+    return (ctxData.employees || []).map((emp) => {
+      const code = emp.code || emp.employeeId;
+      const empId = emp.employeeId || code;
 
-      const inPunch = empPunches.find((p) => p.direction === 'Check-In');
-      const outPunch = [...empPunches].reverse().find((p) => p.direction === 'Check-Out');
+      const rec =
+        (ctxData.records || []).find((r) => {
+          const rCode = String(r.employeeCode || r.employeeId || '').toLowerCase();
+          const rName = String(r.employeeName || '').toLowerCase();
+          return (
+            rCode === String(empId).toLowerCase() ||
+            rCode === String(code).toLowerCase() ||
+            rName === String(emp.name || '').toLowerCase()
+          );
+        }) || null;
 
-      let attendanceCode = 'A';
-      if (empPunches.length > 0) {
-        attendanceCode = empPunches.some((p) => p.isLate) ? 'L' : 'P';
+      const approvedLeave =
+        (ctxData.approvedLeaves || []).find((lv) => {
+          const lid = String(lv.employeeId || '').toLowerCase();
+          return lid === String(empId).toLowerCase() || lid === String(code).toLowerCase();
+        }) || null;
+
+      let punches = [];
+      if (rec) {
+        if (Array.isArray(rec.punches) && rec.punches.length > 0) {
+          punches = rec.punches.map((p, idx) => ({
+            id: p._id || `p-${rec.id || code}-${idx}`,
+            index: idx,
+            direction: p.direction || (idx === 0 ? 'Check-In' : 'Check-Out'),
+            time: formatTime24Sec(p.time),
+            method: p.type || rec.punchMethod || 'Biometric',
+            deviceName: p.terminal || rec.deviceName || 'Attendance Device',
+            note: p.note || ''
+          }));
+        } else {
+          const inT = rec.checkIn || rec.inTime;
+          const outT = rec.checkOut || rec.outTime;
+          if (inT) {
+            punches.push({
+              id: `in-${rec.id || code}`,
+              index: 0,
+              direction: 'Check-In',
+              time: formatTime24Sec(inT),
+              method: rec.punchMethod || 'Biometric',
+              deviceName: rec.deviceName || 'Attendance Device',
+              note: ''
+            });
+          }
+          if (outT) {
+            punches.push({
+              id: `out-${rec.id || code}`,
+              index: inT ? 1 : 0,
+              direction: 'Check-Out',
+              time: formatTime24Sec(outT),
+              method: rec.punchMethod || 'Biometric',
+              deviceName: rec.deviceName || 'Attendance Device',
+              note: ''
+            });
+          }
+        }
       }
 
-      const workDuration =
-        inPunch && outPunch ? calcWorkDuration(inPunch.time, outPunch.time) : '0:00';
+      const inPunch = punches.find((p) => p.direction === 'Check-In') || punches[0] || null;
+      const outPunch =
+        punches.length >= 2
+          ? [...punches].reverse().find((p) => p.direction === 'Check-Out') || punches[punches.length - 1]
+          : null;
+
+      const shiftStart = emp.shiftStart || '09:00 AM';
+      const shiftEnd = emp.shiftEnd || '06:00 PM';
+      const shiftTime = rec?.shiftTiming || `${shiftStart} - ${shiftEnd}`;
+      const shiftDuration = calcDurationHHMM(shiftStart, shiftEnd, true);
+      const workDuration = formatWorkingHoursColon(
+        rec?.workingHours,
+        inPunch?.time,
+        outPunch?.time
+      );
+
+      // Attendance code mapping matching HRMS spec: P, PA, L, A, W, H, or leave code (CL, EL, SL, CO, UL)
+      const recStatusLower = String(rec?.status || '').toLowerCase();
+      let attendanceCode = 'A';
+      let attendanceType = 'absent';
+
+      if (rec) {
+        if (recStatusLower === 'late' || Number(rec.lateMinutes || 0) > 0) {
+          attendanceCode = 'L';
+          attendanceType = 'late';
+        } else if (recStatusLower === 'halfday' || recStatusLower === 'half-day' || rec.isHalfDay) {
+          attendanceCode = 'PA';
+          attendanceType = 'half';
+        } else if (recStatusLower === 'present') {
+          attendanceCode = 'P';
+          attendanceType = 'present';
+        } else if (recStatusLower === 'holiday') {
+          attendanceCode = 'H';
+          attendanceType = 'holiday';
+        } else if (recStatusLower === 'weekoff' || recStatusLower === 'week-off') {
+          attendanceCode = 'W';
+          attendanceType = 'weekoff';
+        } else if (recStatusLower === 'onleave' || recStatusLower === 'leave') {
+          attendanceCode = String(rec.leaveCode || approvedLeave?.leaveCode || 'CL').toUpperCase();
+          attendanceType = 'leave';
+        } else if (punches.length > 0) {
+          attendanceCode = 'P';
+          attendanceType = 'present';
+        }
+      } else if (approvedLeave) {
+        attendanceCode = String(approvedLeave.leaveCode || 'CL').toUpperCase();
+        attendanceType = 'leave';
+      } else if (isCompanyHoliday) {
+        attendanceCode = 'H';
+        attendanceType = 'holiday';
+      } else if (isSunday || String(emp.rosterStatus || '').toLowerCase() === 'weekoff') {
+        attendanceCode = 'W';
+        attendanceType = 'weekoff';
+      }
 
       return {
-        id: emp._id || code,
+        id: emp.id || code,
+        employeeId: empId,
         employeeCode: code,
-        employeeName: empName,
+        employeeName: emp.name || code,
         designation: emp.designation || 'Staff',
         department: emp.department || 'Operations',
-        client: emp.clientName || emp.client || empPunches[0]?.client || '—',
-        shiftTime: emp.shiftTime || '09:00 AM - 06:00 PM',
-        shiftDuration: '09:00',
+        client: emp.clientName || '—',
+        location: emp.location || '—',
+        costCenter: emp.costCenter || '—',
+        shiftName: rec?.shiftName || emp.shiftName || 'Morning Shift',
+        shiftTime,
+        shiftDuration,
         workDuration,
-        punches: empPunches,
-        attendanceCode
+        punches,
+        inPunch,
+        outPunch,
+        attendanceCode,
+        attendanceType
       };
     });
-  }, [employees, punchLogs]);
+  }, [ctxData, selectedDate]);
+
+  // Keep viewModalRow synced with freshly saved MongoDB data
+  useEffect(() => {
+    if (!viewModalRow) return;
+    const updated = combinedRows.find((r) => r.employeeCode === viewModalRow.employeeCode);
+    if (updated) setViewModalRow(updated);
+  }, [combinedRows, viewModalRow]);
 
   const filteredRows = useMemo(() => {
     const q = appliedSearch.trim().toLowerCase();
     return combinedRows.filter((row) => {
       if (clientFilter !== 'all' && row.client !== clientFilter) return false;
+      if (locationFilter !== 'all' && row.location !== locationFilter) return false;
+      if (costCenterFilter !== 'all' && row.costCenter !== costCenterFilter) return false;
       if (deptFilter !== 'all' && row.department !== deptFilter) return false;
       if (terminalFilter !== 'all' && !row.punches.some((p) => p.deviceName === terminalFilter)) {
         return false;
@@ -279,15 +436,27 @@ export default function DailyPunches() {
       if (methodFilter !== 'all' && !row.punches.some((p) => p.method === methodFilter)) {
         return false;
       }
-      if (radioFilter === 'late' && row.attendanceCode !== 'L') return false;
-      if (radioFilter === 'absent' && row.attendanceCode !== 'A') return false;
+      if (radioFilter === 'late' && row.attendanceType !== 'late') return false;
+      if (radioFilter === 'absent' && row.attendanceType !== 'absent') return false;
       if (radioFilter === 'no_punches' && row.punches.length > 0) return false;
-      if (appliedSearch && appliedSearch !== 'all' && row.employeeCode !== appliedSearch) {
-        return false;
+      if (q) {
+        const matchName = row.employeeName.toLowerCase().includes(q);
+        const matchCode = row.employeeCode.toLowerCase().includes(q);
+        if (!matchName && !matchCode) return false;
       }
       return true;
     });
-  }, [combinedRows, clientFilter, deptFilter, terminalFilter, methodFilter, radioFilter, appliedSearch]);
+  }, [
+    combinedRows,
+    clientFilter,
+    locationFilter,
+    costCenterFilter,
+    deptFilter,
+    terminalFilter,
+    methodFilter,
+    radioFilter,
+    appliedSearch
+  ]);
 
   const totalPages = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
   const paginatedRows = useMemo(() => {
@@ -297,79 +466,141 @@ export default function DailyPunches() {
 
   useEffect(() => {
     setPage(1);
-  }, [clientFilter, deptFilter, terminalFilter, methodFilter, radioFilter, appliedSearch, selectedDate]);
+  }, [
+    clientFilter,
+    locationFilter,
+    costCenterFilter,
+    deptFilter,
+    terminalFilter,
+    methodFilter,
+    radioFilter,
+    appliedSearch,
+    selectedDate
+  ]);
+
+  const handleSearchSubmit = (e) => {
+    e?.preventDefault();
+    setAppliedSearch(empSearch.trim());
+  };
 
   const handleOpenAddPunch = (row) => {
     setAddModalRow(row);
     setPunchForm({
       date: selectedDate,
-      hh: '00',
+      hh: '09',
       mm: '00',
       ss: '00',
+      method: 'Manual',
+      direction: '',
       remarks: ''
     });
   };
 
-  const handleSaveManualPunch = (e) => {
+  const handleSaveManualPunch = async (e) => {
     e.preventDefault();
-    if (!addModalRow) return;
-    const formatted = `${punchForm.hh}:${punchForm.mm}:${punchForm.ss}`;
-    const mins = (parseInt(punchForm.hh, 10) || 0) * 60 + (parseInt(punchForm.mm, 10) || 0);
-    const hasIn = addModalRow.punches.some((p) => p.direction === 'Check-In');
-    const direction = hasIn ? 'Check-Out' : 'Check-In';
-    const isLate = direction === 'Check-In' && mins > 9 * 60 + 15;
+    if (!addModalRow || isSavingPunch) return;
+    if (ctxData.isClosed) {
+      setToast({
+        show: true,
+        message: `Period ${ctxData.closedPeriodLabel || ''} is Closed. Reopen it in Payroll > Periods first.`,
+        type: 'error'
+      });
+      return;
+    }
 
-    const newPunch = {
-      id: `mp-${Date.now()}`,
-      empId: addModalRow.employeeCode,
-      empName: addModalRow.employeeName,
-      direction,
-      time: formatted,
-      method: 'Manual',
-      deviceName: 'Manual Entry',
-      client: addModalRow.client,
-      remarks: punchForm.remarks,
-      isLate
-    };
-    setPunchLogs((prev) => [...prev, newPunch]);
-    setAddModalRow(null);
-    setToast({ show: true, message: `Punch inserted for ${addModalRow.employeeName}.`, type: 'success' });
+    setIsSavingPunch(true);
+    try {
+      const formatted = `${punchForm.hh}:${punchForm.mm}:${punchForm.ss}`;
+      const res = await attendanceService.insertDailyPunch(companyId, {
+        employeeId: addModalRow.employeeId || addModalRow.employeeCode,
+        date: punchForm.date || selectedDate,
+        time: formatted,
+        method: punchForm.method || 'Manual',
+        direction: punchForm.direction || '',
+        terminal: 'Manual Entry',
+        remarks: punchForm.remarks
+      });
+      setAddModalRow(null);
+      setToast({
+        show: true,
+        message: res?.message || `Punch saved in database for ${addModalRow.employeeName}.`,
+        type: 'success'
+      });
+      await loadData();
+    } catch (err) {
+      setToast({
+        show: true,
+        message: err?.message || 'Failed to save punch in database.',
+        type: 'error'
+      });
+    } finally {
+      setIsSavingPunch(false);
+    }
   };
 
-  const handleDeletePunch = (punchId) => {
-    setPunchLogs((prev) => prev.filter((p) => p.id !== punchId));
-    setViewModalRow((prev) =>
-      prev ? { ...prev, punches: prev.punches.filter((p) => p.id !== punchId) } : null
-    );
-    setToast({ show: true, message: 'Punch removed.', type: 'warning' });
+  const handleDeletePunch = async (row, punch) => {
+    if (!row || deletingPunchIdx !== null) return;
+    if (ctxData.isClosed) {
+      setToast({
+        show: true,
+        message: `Period ${ctxData.closedPeriodLabel || ''} is Closed. Reopen it in Payroll > Periods first.`,
+        type: 'error'
+      });
+      return;
+    }
+
+    setDeletingPunchIdx(punch.index);
+    try {
+      const res = await attendanceService.deleteDailyPunch(companyId, {
+        employeeId: row.employeeId || row.employeeCode,
+        date: selectedDate,
+        punchIndex: punch.index,
+        punchId: punch.id
+      });
+      setToast({
+        show: true,
+        message: res?.message || 'Punch deleted and attendance recalculated.',
+        type: 'warning'
+      });
+      await loadData();
+    } catch (err) {
+      setToast({
+        show: true,
+        message: err?.message || 'Failed to delete punch.',
+        type: 'error'
+      });
+    } finally {
+      setDeletingPunchIdx(null);
+    }
   };
 
   const handleExportExcel = () => {
-    const rows = filteredRows.map((r, i) => {
-      const inP = r.punches.find((p) => p.direction === 'Check-In');
-      const outP = [...r.punches].reverse().find((p) => p.direction === 'Check-Out');
-      return {
-        SN: i + 1,
-        'Employee ID': r.employeeCode,
-        'Employee Name': r.employeeName,
-        Designation: r.designation,
-        Department: r.department,
-        Date: formatMixedDate(selectedDate),
-        Shift: r.shiftTime,
-        'First Punch (IN)': inP?.time || '—',
-        'Last Punch (OUT)': outP?.time || '—',
-        'All Punches': r.punches.map((p) => `${p.direction === 'Check-In' ? 'IN' : 'OUT'}: ${p.time} (${p.method || 'Manual'})`).join(' | ') || 'No Punches',
-        'Shift Duration': r.shiftDuration,
-        'Work Duration': r.workDuration,
-        Attendance: r.attendanceCode
-      };
-    });
+    const rows = filteredRows.map((r, i) => ({
+      SN: i + 1,
+      'Employee ID': r.employeeCode,
+      'Employee Name': r.employeeName,
+      Designation: r.designation,
+      Department: r.department,
+      'Business Unit / Client': r.client,
+      Location: r.location,
+      Date: formatMixedDate(selectedDate),
+      Shift: r.shiftTime,
+      'First Punch (IN)': r.inPunch?.time || '—',
+      'Last Punch (OUT)': r.outPunch?.time || '—',
+      'All Punches':
+        r.punches
+          .map((p) => `${p.direction === 'Check-In' ? 'IN' : 'OUT'}: ${p.time} (${p.method || 'Manual'})`)
+          .join(' | ') || 'No Punches',
+      'Shift Duration': r.shiftDuration,
+      'Work Duration': r.workDuration,
+      Attendance: r.attendanceCode
+    }));
     const ws = XLSX.utils.json_to_sheet(rows);
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Punch Time Report');
-    XLSX.writeFile(wb, `Punch_Time_Report_${selectedDate}.xlsx`);
+    XLSX.utils.book_append_sheet(wb, ws, 'Daily Punches');
+    XLSX.writeFile(wb, `Daily_Punches_${selectedDate}.xlsx`);
     setOptionsOpen(false);
-    setToast({ show: true, message: 'Punch Time Report downloaded.', type: 'success' });
+    setToast({ show: true, message: 'Daily Punches Excel downloaded.', type: 'success' });
   };
 
   const shiftPeriodMonth = (ym, delta) => {
@@ -385,13 +616,15 @@ export default function DailyPunches() {
   };
 
   const handleDownloadTemplate = () => {
+    const sampleEmp = ctxData.employees[0];
     const sample = [
       {
-        'Employee ID': 'RRS001',
+        'Employee ID': sampleEmp?.code || sampleEmp?.employeeId || 'EMP-001',
         Date: selectedDate,
         'Check-In': '09:00 AM',
         'Check-Out': '06:00 PM',
-        Method: 'Manual'
+        Method: 'Manual',
+        Terminal: 'Excel Import'
       }
     ];
     const ws = XLSX.utils.json_to_sheet(sample);
@@ -402,71 +635,78 @@ export default function DailyPunches() {
 
   const handleUploadSubmit = async (e) => {
     e.preventDefault();
-    if (!uploadFile) {
-      setToast({ show: true, message: 'Please select a file to upload.', type: 'error' });
+    if (!uploadFile || isUploading) {
+      if (!uploadFile) {
+        setToast({ show: true, message: 'Please select a file to upload.', type: 'error' });
+      }
       return;
     }
+
+    setIsUploading(true);
     try {
       const buf = await uploadFile.arrayBuffer();
       const wb = XLSX.read(buf, { type: 'array' });
       const firstSheet = wb.Sheets[wb.SheetNames[0]];
-      const rows = XLSX.utils.sheet_to_json(firstSheet);
-      const imported = [];
-      rows.forEach((r, idx) => {
-        const empId = r['Employee ID'] || r.employeeId || r.empId;
-        if (!empId) return;
-        const empMatch = combinedRows.find(
-          (row) => String(row.employeeCode).toLowerCase() === String(empId).toLowerCase()
-        );
-        const method = r.Method || r.method || 'Manual';
-        if (r['Check-In']) {
-          imported.push({
-            id: `imp-in-${Date.now()}-${idx}`,
-            empId: String(empId),
-            empName: empMatch?.employeeName || String(empId),
-            direction: 'Check-In',
-            time: String(r['Check-In']),
-            method,
-            deviceName: 'Excel Import',
-            client: empMatch?.client || '—',
-            isLate: false
-          });
-        }
-        if (r['Check-Out']) {
-          imported.push({
-            id: `imp-out-${Date.now()}-${idx}`,
-            empId: String(empId),
-            empName: empMatch?.employeeName || String(empId),
-            direction: 'Check-Out',
-            time: String(r['Check-Out']),
-            method,
-            deviceName: 'Excel Import',
-            client: empMatch?.client || '—',
-            isLate: false
-          });
-        }
-      });
-      if (imported.length > 0) {
-        setPunchLogs((prev) => [...prev, ...imported]);
+      const rawRows = XLSX.utils.sheet_to_json(firstSheet);
+
+      const formattedRows = rawRows
+        .map((r) => ({
+          employeeId: r['Employee ID'] || r.employeeId || r.empId || r.Code || '',
+          date: r.Date || r.date || selectedDate,
+          checkIn: r['Check-In'] || r.checkIn || r.inTime || '',
+          checkOut: r['Check-Out'] || r.checkOut || r.outTime || '',
+          method: r.Method || r.method || 'Manual',
+          terminal: r.Terminal || r.terminal || 'Excel Import'
+        }))
+        .filter((r) => r.employeeId && (r.checkIn || r.checkOut));
+
+      if (formattedRows.length === 0) {
+        setToast({
+          show: true,
+          message: 'No valid rows with Employee ID and Check-In/Check-Out were found.',
+          type: 'error'
+        });
+        setIsUploading(false);
+        return;
       }
+
+      const res = await attendanceService.uploadDailyPunchesExcel(companyId, {
+        rows: formattedRows,
+        defaultDate: selectedDate
+      });
       setUploadModalOpen(false);
       setUploadFile(null);
       setToast({
         show: true,
-        message: `Uploaded ${rows.length} record(s) from ${uploadFile.name}.`,
+        message: res?.message || `Imported ${res?.importedCount || formattedRows.length} punch record(s).`,
         type: 'success'
       });
+      await loadData();
     } catch (err) {
-      console.error('Upload parse error:', err);
-      setToast({ show: true, message: 'Could not read the selected file.', type: 'error' });
+      console.error('Upload parse/save error:', err);
+      setToast({
+        show: true,
+        message: err?.message || 'Could not import the selected Excel file.',
+        type: 'error'
+      });
+    } finally {
+      setIsUploading(false);
     }
   };
 
-  const getAttBadgeClass = (code) => {
-    if (code === 'P') return styles.attPresent;
-    if (code === 'L') return styles.attLate;
-    if (code === 'HD') return styles.attHalf;
+  const getAttBadgeClass = (type) => {
+    if (type === 'present') return styles.attPresent;
+    if (type === 'late') return styles.attLate;
+    if (type === 'half') return styles.attHalf;
+    if (type === 'leave') return styles.attLeave;
+    if (type === 'holiday') return styles.attHoliday;
+    if (type === 'weekoff') return styles.attWeekOff;
     return styles.attAbsent;
+  };
+
+  const handleOpenEditMonthly = (row) => {
+    const base = isUserView ? '/user/biometric-attendance' : '/admin/biometric-attendance';
+    navigate(`${base}?tab=monthly&emp=${encodeURIComponent(row.employeeCode)}&date=${selectedDate}`);
   };
 
   return (
@@ -493,7 +733,9 @@ export default function DailyPunches() {
               <Fingerprint size={18} />
               <span>Daily Punches</span>
             </h1>
-            <p className={styles.pageSubtitle}>View or edit daily time punches for a single date.</p>
+            <p className={styles.pageSubtitle}>
+              View, verify, and edit daily time punches for a single date.
+            </p>
           </div>
           <div className={styles.optionsWrap} ref={optionsRef}>
             <button
@@ -527,24 +769,62 @@ export default function DailyPunches() {
           </div>
         </header>
 
-        {/* 4 Attendance Module Dropdown Filters */}
+        {ctxData.isClosed && (
+          <div className={styles.closedBanner}>
+            <Lock size={15} />
+            <span>
+              Payroll Period <strong>{ctxData.closedPeriodLabel || selectedDate.slice(0, 7)}</strong> is Closed. Reopen it under Payroll &gt; Periods to add or delete punches.
+            </span>
+          </div>
+        )}
+
+        {/* Dynamic Company-Isolated Filter Dropdowns */}
         <div className={styles.dropdownsRow}>
           <div className={styles.filterField}>
-            <label>Client</label>
+            <label>Business Unit / Client</label>
             <select
               className={styles.filterSelect}
               value={clientFilter}
               onChange={(e) => setClientFilter(e.target.value)}
             >
               <option value="all">All Clients</option>
-              {clients.map((c) => {
-                const name = c.clientName || c.name;
-                return (
-                  <option key={c._id || name} value={name}>
-                    {name}
-                  </option>
-                );
-              })}
+              {ctxData.clients.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className={styles.filterField}>
+            <label>Location</label>
+            <select
+              className={styles.filterSelect}
+              value={locationFilter}
+              onChange={(e) => setLocationFilter(e.target.value)}
+            >
+              <option value="all">All Locations</option>
+              {ctxData.locations.map((loc) => (
+                <option key={loc} value={loc}>
+                  {loc}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className={styles.filterField}>
+            <label>Cost Center</label>
+            <select
+              className={styles.filterSelect}
+              value={costCenterFilter}
+              onChange={(e) => setCostCenterFilter(e.target.value)}
+            >
+              <option value="all">All Cost Centers</option>
+              {ctxData.costCenters.map((cc) => (
+                <option key={cc} value={cc}>
+                  {cc}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -556,7 +836,7 @@ export default function DailyPunches() {
               onChange={(e) => setDeptFilter(e.target.value)}
             >
               <option value="all">All Departments</option>
-              {departmentOptions.map((d) => (
+              {ctxData.departments.map((d) => (
                 <option key={d} value={d}>
                   {d}
                 </option>
@@ -572,9 +852,9 @@ export default function DailyPunches() {
               onChange={(e) => setTerminalFilter(e.target.value)}
             >
               <option value="all">All Terminals</option>
-              {BIOMETRIC_DEVICES.map((dev) => (
-                <option key={dev.id} value={dev.name}>
-                  {dev.name}
+              {ctxData.terminals.map((dev) => (
+                <option key={dev} value={dev}>
+                  {dev}
                 </option>
               ))}
             </select>
@@ -588,12 +868,11 @@ export default function DailyPunches() {
               onChange={(e) => setMethodFilter(e.target.value)}
             >
               <option value="all">All Methods</option>
-              {BIOMETRIC_METHODS.filter((m) => m.value !== 'all').map((m) => (
-                <option key={m.value} value={m.label}>
-                  {m.label}
+              {ctxData.punchMethods.map((m) => (
+                <option key={m} value={m}>
+                  {m}
                 </option>
               ))}
-              <option value="Manual">Manual</option>
             </select>
           </div>
         </div>
@@ -619,7 +898,7 @@ export default function DailyPunches() {
         </div>
 
         {/* Date Stepper & Employee Search */}
-        <div className={styles.actionFilterBar}>
+        <form className={styles.actionFilterBar} onSubmit={handleSearchSubmit}>
           <div className={styles.dateStepper}>
             <button
               type="button"
@@ -646,36 +925,28 @@ export default function DailyPunches() {
           </div>
 
           <div className={styles.searchGroup}>
-            <select
+            <input
+              type="text"
+              list="dailyPunchesEmpList"
               className={styles.empSearchInput}
-              value={empSearch || 'all'}
-              onChange={(e) => {
-                const val = e.target.value;
-                setEmpSearch(val);
-                setAppliedSearch(val);
-              }}
-              aria-label="Filter by employee"
-            >
-              <option value="all">All Employees</option>
+              placeholder="Search Employee Name or ID..."
+              value={empSearch}
+              onChange={(e) => setEmpSearch(e.target.value)}
+              aria-label="Search Employee Name"
+            />
+            <datalist id="dailyPunchesEmpList">
               {combinedRows.map((emp) => (
-                <option key={emp.id} value={emp.employeeCode}>
+                <option key={emp.id} value={emp.employeeName}>
                   {emp.employeeName} ({emp.employeeCode})
                 </option>
               ))}
-            </select>
-            <button
-              type="button"
-              className={styles.viewBtn}
-              onClick={() => {
-                setAppliedSearch(empSearch || 'all');
-                loadData();
-              }}
-            >
+            </datalist>
+            <button type="submit" className={styles.viewBtn}>
               <Search size={14} />
               <span>View</span>
             </button>
           </div>
-        </div>
+        </form>
 
         {/* Main Table */}
         <div className={styles.tableCard}>
@@ -696,7 +967,10 @@ export default function DailyPunches() {
                 {loading ? (
                   <tr>
                     <td colSpan={7} className={styles.emptyCell}>
-                      Loading daily punches...
+                      <div className={styles.loadingWrap}>
+                        <Loader2 size={18} className={styles.spinner} />
+                        <span>Loading daily punches...</span>
+                      </div>
                     </td>
                   </tr>
                 ) : paginatedRows.length === 0 ? (
@@ -725,34 +999,40 @@ export default function DailyPunches() {
                             <Building2 size={13} color="#7c3aed" />
                             <span>{row.department}</span>
                           </span>
+                          {(row.client !== '—' || row.location !== '—') && (
+                            <span className={styles.depLine} style={{ color: '#64748b', fontSize: 12 }}>
+                              <MapPin size={12} color="#64748b" />
+                              <span>{row.client !== '—' ? row.client : row.location}</span>
+                            </span>
+                          )}
                         </div>
                       </td>
                       <td>
                         <div className={styles.shiftCell}>
-                          <span className={styles.shiftPill}>{row.shiftTime}</span>
-                          {row.punches.length > 0 && (
+                          <span className={styles.shiftPill} title={row.shiftName}>
+                            {row.shiftTime}
+                          </span>
+                          {row.punches.length > 0 ? (
                             <div className={styles.punchPills}>
                               {row.punches.map((p) => {
-                                const m = String(p.method || '').toLowerCase();
-                                let IconComp = Edit3;
-                                if (m.includes('finger')) IconComp = Fingerprint;
-                                else if (m.includes('face')) IconComp = ScanFace;
-                                else if (m.includes('rfid')) IconComp = CreditCard;
-                                else if (m.includes('pin')) IconComp = KeyRound;
-                                else if (m.includes('geo') || m.includes('mobile')) IconComp = MapPin;
-
+                                const IconComp = getPunchIcon(p.method);
                                 return (
                                   <span
                                     key={p.id}
                                     className={styles.punchChip}
-                                    title={`${p.direction} (${p.method || 'Manual'})`}
+                                    title={`${p.direction} • ${p.method || 'Manual'} (${p.deviceName || 'Attendance Device'})`}
                                   >
                                     <IconComp size={13} className={styles.punchIcon} />
                                     <span>{p.time}</span>
+                                    <span className={styles.punchMethodTag}>
+                                      ({p.direction === 'Check-In' ? 'IN' : 'OUT'} · {p.method || 'Manual'})
+                                    </span>
                                   </span>
                                 );
                               })}
                             </div>
+                          ) : (
+                            <span className={styles.noPunchHint}>No punch recorded</span>
                           )}
                         </div>
                       </td>
@@ -763,7 +1043,7 @@ export default function DailyPunches() {
                         </div>
                       </td>
                       <td style={{ textAlign: 'center' }}>
-                        <span className={`${styles.attBadge} ${getAttBadgeClass(row.attendanceCode)}`}>
+                        <span className={`${styles.attBadge} ${getAttBadgeClass(row.attendanceType)}`}>
                           {row.attendanceCode}
                         </span>
                       </td>
@@ -773,7 +1053,7 @@ export default function DailyPunches() {
                             type="button"
                             className={styles.addPunchBtn}
                             onClick={() => handleOpenAddPunch(row)}
-                            title="Add Manual Punch"
+                            title={ctxData.isClosed ? 'Period Closed' : 'Add Manual Punch / Edit'}
                           >
                             <Plus size={14} />
                           </button>
@@ -781,7 +1061,7 @@ export default function DailyPunches() {
                             type="button"
                             className={styles.moreBtn}
                             onClick={() => setViewModalRow(row)}
-                            title="View Punch Details"
+                            title="View Detailed Punch Information"
                           >
                             <MoreHorizontal size={14} />
                           </button>
@@ -795,24 +1075,21 @@ export default function DailyPunches() {
           </div>
         </div>
 
-        {/* Punch Legend matching our Attendance Module */}
+        {/* Punch & Attendance Legend */}
         <div className={styles.legendSection}>
-          <span className={styles.legendTitle}>Punch Legend:</span>
+          <span className={styles.legendTitle}>Punch &amp; Attendance Legend:</span>
           <div className={styles.legendStrip}>
             <span className={styles.legendChip}>
-              <Fingerprint size={12} color="#2563eb" /> Fingerprint
+              <Fingerprint size={12} color="#2563eb" /> Biometric
+            </span>
+            <span className={styles.legendChip}>
+              <QrCode size={12} color="#0284c7" /> QR Code
+            </span>
+            <span className={styles.legendChip}>
+              <MapPin size={12} color="#16a34a" /> Remote / Mobile
             </span>
             <span className={styles.legendChip}>
               <ScanFace size={12} color="#7c3aed" /> Face Recognition
-            </span>
-            <span className={styles.legendChip}>
-              <CreditCard size={12} color="#0284c7" /> RFID Card
-            </span>
-            <span className={styles.legendChip}>
-              <KeyRound size={12} color="#ea580c" /> PIN
-            </span>
-            <span className={styles.legendChip}>
-              <MapPin size={12} color="#16a34a" /> Mobile Geo
             </span>
             <span className={styles.legendChip}>
               <Edit3 size={12} color="#475569" /> Manual
@@ -823,14 +1100,23 @@ export default function DailyPunches() {
             <span className={styles.legendChip} style={{ color: '#166534' }}>
               P - Present
             </span>
+            <span className={styles.legendChip} style={{ color: '#1d4ed8' }}>
+              PA - Half Day
+            </span>
             <span className={styles.legendChip} style={{ color: '#b45309' }}>
               L - Late
             </span>
             <span className={styles.legendChip} style={{ color: '#dc2626' }}>
               A - Absent
             </span>
-            <span className={styles.legendChip} style={{ color: '#1d4ed8' }}>
-              HD - Half Day
+            <span className={styles.legendChip} style={{ color: '#475569' }}>
+              W - Week Off
+            </span>
+            <span className={styles.legendChip} style={{ color: '#0f766e' }}>
+              H - Holiday
+            </span>
+            <span className={styles.legendChip} style={{ color: '#6d28d9' }}>
+              CL / EL / SL - Approved Leave
             </span>
           </div>
         </div>
@@ -875,7 +1161,8 @@ export default function DailyPunches() {
               onClick={(e) => e.stopPropagation()}
               onSubmit={handleSaveManualPunch}
             >
-              <div className={styles.uploadModalHeader}>
+              <div className={styles.modalHeader}>
+                <h3>Add Daily Punch</h3>
                 <button
                   type="button"
                   className={styles.closeBtn}
@@ -885,10 +1172,12 @@ export default function DailyPunches() {
                   <X size={20} />
                 </button>
               </div>
-              <div className={styles.uploadModalBody}>
+              <div className={styles.uploadModalBody} style={{ paddingTop: 14 }}>
                 <div className={styles.uploadRow}>
-                  <label>Employee Name</label>
-                  <strong className={styles.insertEmpName}>{addModalRow.employeeName}</strong>
+                  <label>Employee</label>
+                  <strong className={styles.insertEmpName}>
+                    {addModalRow.employeeName} ({addModalRow.employeeCode})
+                  </strong>
                 </div>
 
                 <div className={styles.uploadRow}>
@@ -949,10 +1238,39 @@ export default function DailyPunches() {
                 </div>
 
                 <div className={styles.uploadRow}>
+                  <label>Punch Method</label>
+                  <select
+                    className={styles.uploadSelect}
+                    value={punchForm.method}
+                    onChange={(e) => setPunchForm((p) => ({ ...p, method: e.target.value }))}
+                  >
+                    {ctxData.punchMethods.map((m) => (
+                      <option key={m} value={m}>
+                        {m}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className={styles.uploadRow}>
+                  <label>Direction</label>
+                  <select
+                    className={styles.uploadSelect}
+                    value={punchForm.direction}
+                    onChange={(e) => setPunchForm((p) => ({ ...p, direction: e.target.value }))}
+                  >
+                    <option value="">Auto (Sort by Time)</option>
+                    <option value="Check-In">Check-In</option>
+                    <option value="Check-Out">Check-Out</option>
+                  </select>
+                </div>
+
+                <div className={styles.uploadRow}>
                   <label>Remarks</label>
                   <input
                     type="text"
                     className={styles.uploadSelect}
+                    placeholder="Reason for manual punch..."
                     value={punchForm.remarks}
                     onChange={(e) => setPunchForm((p) => ({ ...p, remarks: e.target.value }))}
                   />
@@ -962,24 +1280,38 @@ export default function DailyPunches() {
                 <button
                   type="button"
                   className={styles.closeLinkBtn}
+                  onClick={() => handleOpenEditMonthly(addModalRow)}
+                >
+                  Edit Full Attendance
+                </button>
+                <button
+                  type="button"
+                  className={styles.closeLinkBtn}
                   onClick={() => setAddModalRow(null)}
                 >
                   Cancel
                 </button>
-                <button type="submit" className={styles.uploadSubmitBtn}>
-                  Insert
+                <button type="submit" className={styles.uploadSubmitBtn} disabled={isSavingPunch}>
+                  {isSavingPunch ? (
+                    <>
+                      <Loader2 size={14} className={styles.spinner} />
+                      <span>Saving...</span>
+                    </>
+                  ) : (
+                    <span>Insert Punch</span>
+                  )}
                 </button>
               </div>
             </form>
           </div>
         )}
 
-        {/* All Punches Modal */}
+        {/* All Punches Detail Modal */}
         {viewModalRow && (
           <div className={styles.modalBackdrop} onClick={() => setViewModalRow(null)}>
             <div className={styles.allPunchesBox} onClick={(e) => e.stopPropagation()}>
               <div className={styles.modalHeader}>
-                <h3>All Punches</h3>
+                <h3>Detailed Punch Information</h3>
                 <button
                   type="button"
                   className={styles.closeBtn}
@@ -994,7 +1326,9 @@ export default function DailyPunches() {
                   <strong className={styles.allPunchesEmp}>
                     {viewModalRow.employeeName} ({viewModalRow.employeeCode})
                   </strong>
-                  <span className={styles.allPunchesDate}>{formatMixedDate(selectedDate)}</span>
+                  <span className={styles.allPunchesDate}>
+                    {formatMixedDate(selectedDate)} · Shift: {viewModalRow.shiftTime} · Work: {viewModalRow.workDuration} · Status: {viewModalRow.attendanceCode}
+                  </span>
                 </div>
 
                 <div className={styles.allPunchesCard}>
@@ -1004,13 +1338,7 @@ export default function DailyPunches() {
                     </div>
                   ) : (
                     viewModalRow.punches.map((p) => {
-                      const m = String(p.method || '').toLowerCase();
-                      let IconComp = Edit3;
-                      if (m.includes('finger')) IconComp = Fingerprint;
-                      else if (m.includes('face')) IconComp = ScanFace;
-                      else if (m.includes('rfid')) IconComp = CreditCard;
-                      else if (m.includes('pin')) IconComp = KeyRound;
-                      else if (m.includes('geo') || m.includes('mobile')) IconComp = MapPin;
+                      const IconComp = getPunchIcon(p.method);
                       const isIn = p.direction === 'Check-In';
 
                       return (
@@ -1021,7 +1349,8 @@ export default function DailyPunches() {
                               <strong>{p.time}</strong>
                             </div>
                             <span className={styles.allPunchSource}>
-                              {p.deviceName || p.method || 'Manual Entry'}
+                              {p.method || 'Manual'} · {p.deviceName || 'Attendance Device'}
+                              {p.note ? ` — ${p.note}` : ''}
                             </span>
                           </div>
                           <span className={isIn ? styles.inBadge : styles.outBadge}>
@@ -1030,11 +1359,16 @@ export default function DailyPunches() {
                           <button
                             type="button"
                             className={styles.punchDeleteBtn}
-                            onClick={() => handleDeletePunch(p.id)}
+                            disabled={deletingPunchIdx !== null}
+                            onClick={() => handleDeletePunch(viewModalRow, p)}
                             title="Delete Punch"
                             aria-label="Delete Punch"
                           >
-                            <Trash2 size={14} />
+                            {deletingPunchIdx === p.index ? (
+                              <Loader2 size={13} className={styles.spinner} />
+                            ) : (
+                              <Trash2 size={14} />
+                            )}
                           </button>
                         </div>
                       );
@@ -1044,13 +1378,35 @@ export default function DailyPunches() {
 
                 <div className={styles.allPunchesNote}>
                   <Info size={14} />
-                  <span>All punches for selected date are shown (no allocation by shift)</span>
+                  <span>All punches stored in database for {formatMixedDate(selectedDate)} are shown.</span>
                 </div>
               </div>
               <div className={styles.uploadModalFooter}>
                 <button
                   type="button"
                   className={styles.closeLinkBtn}
+                  onClick={() => {
+                    const target = viewModalRow;
+                    setViewModalRow(null);
+                    handleOpenAddPunch(target);
+                  }}
+                >
+                  + Add Punch
+                </button>
+                <button
+                  type="button"
+                  className={styles.closeLinkBtn}
+                  onClick={() => {
+                    const target = viewModalRow;
+                    setViewModalRow(null);
+                    handleOpenEditMonthly(target);
+                  }}
+                >
+                  Edit Attendance
+                </button>
+                <button
+                  type="button"
+                  className={styles.uploadSubmitBtn}
                   onClick={() => setViewModalRow(null)}
                 >
                   Close
@@ -1068,7 +1424,8 @@ export default function DailyPunches() {
               onClick={(e) => e.stopPropagation()}
               onSubmit={handleUploadSubmit}
             >
-              <div className={styles.uploadModalHeader}>
+              <div className={styles.modalHeader}>
+                <h3>Upload Daily Punches</h3>
                 <button
                   type="button"
                   className={styles.closeBtn}
@@ -1078,7 +1435,7 @@ export default function DailyPunches() {
                   <X size={20} />
                 </button>
               </div>
-              <div className={styles.uploadModalBody}>
+              <div className={styles.uploadModalBody} style={{ paddingTop: 14 }}>
                 <div className={styles.uploadRow}>
                   <label>
                     Select Period <span className={styles.reqStar}>*</span>
@@ -1153,9 +1510,18 @@ export default function DailyPunches() {
                 >
                   Close
                 </button>
-                <button type="submit" className={styles.uploadSubmitBtn}>
-                  <Upload size={14} />
-                  <span>Upload</span>
+                <button type="submit" className={styles.uploadSubmitBtn} disabled={isUploading}>
+                  {isUploading ? (
+                    <>
+                      <Loader2 size={14} className={styles.spinner} />
+                      <span>Uploading...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Upload size={14} />
+                      <span>Upload</span>
+                    </>
+                  )}
                 </button>
               </div>
             </form>

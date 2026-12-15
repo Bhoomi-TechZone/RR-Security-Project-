@@ -98,6 +98,10 @@ const attendanceSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    absent: {
+      type: Number,
+      default: 0,
+    },
     weekOff: {
       type: Number,
       default: 0,
@@ -118,9 +122,101 @@ const attendanceSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    co: {
+      type: Number,
+      default: 0,
+    },
     lwp: {
       type: Number,
       default: 0,
+    },
+    leaveCode: {
+      type: String,
+      default: '',
+      trim: true,
+      uppercase: true,
+    },
+    isHalfDay: {
+      type: Boolean,
+      default: false,
+    },
+    firstHalfStatus: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    firstHalfLeaveCode: {
+      type: String,
+      default: '',
+      trim: true,
+      uppercase: true,
+    },
+    secondHalfStatus: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    secondHalfLeaveCode: {
+      type: String,
+      default: '',
+      trim: true,
+      uppercase: true,
+    },
+    punchMethod: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    deviceName: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    punches: [
+      {
+        time: { type: String, default: '' },
+        type: { type: String, default: 'Biometric' },
+        direction: { type: String, default: '' },
+        terminal: { type: String, default: '' },
+        note: { type: String, default: '' },
+      },
+    ],
+    strikes: {
+      type: [String],
+      default: [],
+    },
+    overtimeMinutes: {
+      type: Number,
+      default: 0,
+    },
+    overtimeHours: {
+      type: Number,
+      default: 0,
+    },
+    shiftId: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    shiftName: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    shiftTiming: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    systemRemarks: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    internalRemarks: {
+      type: String,
+      default: '',
+      trim: true,
     },
     totalPaidDays: {
       type: Number,
@@ -131,6 +227,11 @@ const attendanceSchema = new mongoose.Schema(
       default: null,
     },
     isManual: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    isMonthlyManual: {
       type: Boolean,
       default: false,
       index: true,

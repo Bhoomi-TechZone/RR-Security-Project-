@@ -30,6 +30,7 @@ const MUSTER_COLUMNS = [...DAY_COLUMNS, OT_COLUMN];
 function AttendanceTable({
   records = [],
   isLoading = false,
+  disabled = false,
   startIndex = 0,
   onView,
   onInlineSave,
@@ -114,6 +115,7 @@ function AttendanceTable({
       className={styles.numInput}
       value={getFieldVal(rowKey, col.key, baseVals[col.key])}
       onChange={(e) => handleNumChange(rowKey, col.key, e.target.value)}
+      disabled={disabled}
       aria-label={col.title}
     />
   );
@@ -209,17 +211,18 @@ function AttendanceTable({
                           type="button"
                           className={styles.saveCircleBtn}
                           onClick={() => handleSaveRow(rec, rowKey, baseVals)}
-                          disabled={savingKey === rowKey}
+                          disabled={disabled || savingKey === rowKey}
                           title="Save attendance"
                           aria-label="Save attendance"
                         >
-                          <Save size={14} />
+                          {savingKey === rowKey ? <Loader2 size={14} className={styles.spinnerIcon} /> : <Save size={14} />}
                         </button>
                         <button
                           type="button"
                           className={styles.deleteCircleBtn}
                           onClick={() => onDelete && onDelete(rec)}
-                          title="Delete attendance"
+                          disabled={disabled || !rec.isSaved}
+                          title={rec.isSaved ? 'Delete attendance' : 'No saved entry to delete'}
                           aria-label="Delete attendance"
                         >
                           <Trash2 size={14} />
@@ -287,17 +290,18 @@ function AttendanceTable({
                       type="button"
                       className={styles.saveCircleBtn}
                       onClick={() => handleSaveRow(rec, rowKey, baseVals)}
-                      disabled={savingKey === rowKey}
+                      disabled={disabled || savingKey === rowKey}
                       title="Save attendance"
                       aria-label="Save attendance"
                     >
-                      <Save size={14} />
+                      {savingKey === rowKey ? <Loader2 size={14} className={styles.spinnerIcon} /> : <Save size={14} />}
                     </button>
                     <button
                       type="button"
                       className={styles.deleteCircleBtn}
                       onClick={() => onDelete && onDelete(rec)}
-                      title="Delete attendance"
+                      disabled={disabled || !rec.isSaved}
+                      title={rec.isSaved ? 'Delete attendance' : 'No saved entry to delete'}
                       aria-label="Delete attendance"
                     >
                       <Trash2 size={14} />

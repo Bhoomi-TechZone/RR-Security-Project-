@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Search,
   ChevronLeft,
@@ -6,8 +6,6 @@ import {
 } from 'lucide-react';
 import styles from './AttendanceFilters.module.css';
 
-const DEFAULT_SITES = ['Main Gate', 'Warehouse', 'Office Building', 'Hospital Block', 'Parking Area', 'Main Site', 'HQ Tower'];
-const DEFAULT_DEPTS = ['Security', 'Operations', 'Administration', 'HR', 'Accounts', 'Housekeeping', 'Facility Management'];
 const STATUS_OPTIONS = [
   { value: '', label: 'All Statuses' },
   { value: 'present', label: 'Present' },
@@ -33,58 +31,62 @@ function AttendanceFilters({
   records = [],
   clients = [],
   sites = [],
+  costCenters = [],
   departments = [],
   employees = [],
+  onViewSubmit,
 }) {
+  const [searchDraft, setSearchDraft] = useState(filters.search || '');
+
+  useEffect(() => {
+    setSearchDraft(filters.search || '');
+  }, [filters.search]);
+
   const handleChange = (key, value) => onChange({ ...filters, [key]: value });
 
   const dynamicClients = Array.from(
     new Set([
-      ...clients.map((c) => c.clientName || c.name || c),
+      ...clients.map((c) => c.clientName || c.name || c).filter(Boolean),
+      ...employees.map((e) => e.clientName || e.companyName).filter(Boolean),
       ...records.map((r) => r.companyName || r.clientName).filter(Boolean),
     ])
-  ).filter(Boolean);
+  ).filter(Boolean).sort();
 
   const dynamicSites = Array.from(
     new Set([
-      ...DEFAULT_SITES,
-      ...sites.map((s) => s.name || s),
+      ...sites.map((s) => s.locationName || s.name || s).filter(Boolean),
+      ...employees.map((e) => e.location || e.site).filter(Boolean),
       ...records.map((r) => r.site).filter(Boolean),
     ])
-  ).filter(Boolean);
+  ).filter(Boolean).sort();
+
+  const dynamicCostCenters = Array.from(
+    new Set([
+      ...costCenters.map((cc) => cc.name || cc).filter(Boolean),
+      ...employees.map((e) => e.costCenter).filter(Boolean),
+    ])
+  ).filter(Boolean).sort();
 
   const dynamicDepts = Array.from(
     new Set([
-      ...DEFAULT_DEPTS,
-      ...departments.map((d) => d.name || d),
+      ...departments.map((d) => d.name || d).filter(Boolean),
+      ...employees.map((e) => e.department).filter(Boolean),
       ...records.map((r) => r.department).filter(Boolean),
     ])
-  ).filter(Boolean);
+  ).filter(Boolean).sort();
 
-  const dynamicEmployees = React.useMemo(() => {
-    const map = new Map();
-    (employees || []).forEach((e) => {
-      const id = String(e.employeeId || e.employeeCode || e._id || '').trim();
-      if (!id) return;
-      const fullName = `${e.firstName || ''} ${e.lastName || ''}`.trim() || e.name || e.employeeName || id;
-      map.set(id, { id, name: fullName, code: e.employeeId || e.employeeCode || '' });
-    });
-    (records || []).forEach((r) => {
-      const id = String(r.employeeId || '').trim();
-      if (!id) return;
-      if (!map.has(id)) {
-        map.set(id, { id, name: r.employeeName || id, code: id });
-      }
-    });
-    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
-  }, [employees, records]);
+  const handleApplyView = () => {
+    const updated = { ...filters, search: searchDraft.trim() };
+    onChange(updated);
+    if (onViewSubmit) onViewSubmit(updated);
+  };
 
   return (
     <div className={styles.filterContainer}>
-      {/* Row 1: Labeled Dropdown Grid matching Biometric Attendance */}
+      {/* Row 1: Dynamic Company-Isolated Filters */}
       <div className={styles.dropdownsRow}>
         <div className={styles.filterField}>
-          <label>Client</label>
+          <label>Business Unit / Client</label>
           <select
             className={styles.filterSelect}
             value={filters.companyId || ''}
@@ -98,15 +100,29 @@ function AttendanceFilters({
         </div>
 
         <div className={styles.filterField}>
-          <label>Site</label>
+          <label>Location</label>
           <select
             className={styles.filterSelect}
             value={filters.site || ''}
             onChange={(e) => handleChange('site', e.target.value)}
           >
-            <option value="">All Sites</option>
+            <option value="">All Locations</option>
             {dynamicSites.map((s) => (
               <option key={s} value={s}>{s}</option>
+            ))}
+          </select>
+        </div>
+
+        <div className={styles.filterField}>
+          <label>Cost Center</label>
+          <select
+            className={styles.filterSelect}
+            value={filters.costCenter || ''}
+            onChange={(e) => handleChange('costCenter', e.target.value)}
+          >
+            <option value="">All Cost Centers</option>
+            {dynamicCostCenters.map((cc) => (
+              <option key={cc} value={cc}>{cc}</option>
             ))}
           </select>
         </div>
@@ -124,22 +140,9 @@ function AttendanceFilters({
             ))}
           </select>
         </div>
-
-        <div className={styles.filterField}>
-          <label>Status</label>
-          <select
-            className={styles.filterSelect}
-            value={filters.status || ''}
-            onChange={(e) => handleChange('status', e.target.value)}
-          >
-            {STATUS_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>{o.label}</option>
-            ))}
-          </select>
-        </div>
       </div>
 
-      {/* Row 2: Month Stepper + Employee Filter + View */}
+      {/* Row 2: Month Stepper + Search Employee Name + View Button */}
       <div className={styles.controlsRow}>
         <div className={styles.controlsLeft}>
           <div className={styles.stepperGroup}>
@@ -169,26 +172,28 @@ function AttendanceFilters({
           </div>
         </div>
 
-        {/* Joined Employee Dropdown + View Button */}
+        {/* Search Employee Name + View Button (blank shows all employees; name shows matching employee) */}
         <div className={styles.searchGroup}>
-          <select
+          <input
+            type="text"
             className={styles.empSelect}
-            value={filters.employeeId || ''}
-            onChange={(e) => handleChange('employeeId', e.target.value)}
-            title="Filter by Employee"
-          >
-            <option value="">All Employees</option>
-            {dynamicEmployees.map((emp) => (
-              <option key={emp.id} value={emp.id}>
-                {emp.name} {emp.code && emp.code !== emp.name ? `(${emp.code})` : ''}
-              </option>
-            ))}
-          </select>
+            style={{ background: '#fff' }}
+            placeholder="Search Employee Name (blank for all)"
+            value={searchDraft}
+            onChange={(e) => setSearchDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                handleApplyView();
+              }
+            }}
+            aria-label="Search Employee Name"
+          />
 
           <button
             type="button"
             className={styles.viewBtn}
-            onClick={() => handleChange('employeeId', filters.employeeId || '')}
+            onClick={handleApplyView}
             title="View filtered attendance"
           >
             <Search size={14} />

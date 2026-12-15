@@ -192,6 +192,188 @@ class AttendanceService {
     }
     return data;
   }
+
+  /**
+   * Monthly Attendance Dynamic APIs (Company Isolated)
+   */
+  async getMonthlyAttendanceContext(companyId, month) {
+    const query = new URLSearchParams();
+    if (month) query.append('month', month);
+    if (companyId) query.append('companyId', companyId);
+    const res = await fetch(`${API_BASE_URL}/attendance/monthly-context?${query.toString()}`, {
+      method: 'GET',
+      headers: this.getHeaders(companyId),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to load monthly attendance data');
+    return data;
+  }
+
+  async saveMonthlyDayAttendance(companyId, payload) {
+    const res = await fetch(`${API_BASE_URL}/attendance/monthly/day`, {
+      method: 'POST',
+      headers: this.getHeaders(companyId),
+      body: JSON.stringify({ companyId, ...payload }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      const err = new Error(data.message || 'Failed to save attendance details');
+      err.code = data.code;
+      err.availableBalance = data.availableBalance;
+      throw err;
+    }
+    return data;
+  }
+
+  async replaceMonthlyStatus(companyId, payload) {
+    const res = await fetch(`${API_BASE_URL}/attendance/monthly/replace`, {
+      method: 'POST',
+      headers: this.getHeaders(companyId),
+      body: JSON.stringify({ companyId, ...payload }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to replace attendance status');
+    return data;
+  }
+
+  async recalculateEmployeeMonth(companyId, payload) {
+    const res = await fetch(`${API_BASE_URL}/attendance/monthly/recalculate`, {
+      method: 'POST',
+      headers: this.getHeaders(companyId),
+      body: JSON.stringify({ companyId, ...payload }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to recalculate monthly attendance');
+    return data;
+  }
+
+  async uploadMonthlyAttendanceExcel(companyId, payload) {
+    const res = await fetch(`${API_BASE_URL}/attendance/monthly/bulk-upload`, {
+      method: 'POST',
+      headers: this.getHeaders(companyId),
+      body: JSON.stringify({ companyId, ...payload }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to upload monthly attendance');
+    return data;
+  }
+
+  /**
+   * Manual Attendance Dynamic APIs (Company Isolated)
+   */
+  async getManualAttendanceContext(companyId, month) {
+    const query = new URLSearchParams();
+    if (month) query.append('month', month);
+    if (companyId) query.append('companyId', companyId);
+    const res = await fetch(`${API_BASE_URL}/attendance/manual-summary?${query.toString()}`, {
+      method: 'GET',
+      headers: this.getHeaders(companyId),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to load manual attendance data');
+    return data;
+  }
+
+  async saveManualAttendanceSummary(companyId, payload) {
+    const res = await fetch(`${API_BASE_URL}/attendance/manual-summary`, {
+      method: 'POST',
+      headers: this.getHeaders(companyId),
+      body: JSON.stringify({ companyId, ...payload }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to save manual attendance');
+    return data;
+  }
+
+  async deleteManualAttendanceSummary(companyId, employeeId, month) {
+    const res = await fetch(
+      `${API_BASE_URL}/attendance/manual-summary/${encodeURIComponent(employeeId)}?month=${encodeURIComponent(month)}&companyId=${companyId || ''}`,
+      {
+        method: 'DELETE',
+        headers: this.getHeaders(companyId),
+      }
+    );
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to delete manual attendance');
+    return data;
+  }
+
+  async bulkUploadManualAttendance(companyId, payload) {
+    const res = await fetch(`${API_BASE_URL}/attendance/manual-summary/bulk-upload`, {
+      method: 'POST',
+      headers: this.getHeaders(companyId),
+      body: JSON.stringify({ companyId, ...payload }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to bulk upload manual attendance');
+    return data;
+  }
+
+  /**
+   * Weekly Attendance Dynamic API (Company Isolated)
+   */
+  async getWeeklyAttendanceContext(companyId, startDate, endDate) {
+    const query = new URLSearchParams();
+    if (startDate) query.append('startDate', startDate);
+    if (endDate) query.append('endDate', endDate);
+    if (companyId) query.append('companyId', companyId);
+    const res = await fetch(`${API_BASE_URL}/attendance/weekly-context?${query.toString()}`, {
+      method: 'GET',
+      headers: this.getHeaders(companyId),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to load weekly attendance data');
+    return data;
+  }
+
+  /**
+   * Daily Attendance Dynamic APIs (Company Isolated)
+   */
+  async getDailyAttendanceContext(companyId, date) {
+    const query = new URLSearchParams();
+    if (date) query.append('date', date);
+    if (companyId) query.append('companyId', companyId);
+    const res = await fetch(`${API_BASE_URL}/attendance/daily-context?${query.toString()}`, {
+      method: 'GET',
+      headers: this.getHeaders(companyId),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to load daily attendance data');
+    return data;
+  }
+
+  async insertDailyPunch(companyId, payload) {
+    const res = await fetch(`${API_BASE_URL}/attendance/daily/punch`, {
+      method: 'POST',
+      headers: this.getHeaders(companyId),
+      body: JSON.stringify({ companyId, ...payload }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to insert attendance punch');
+    return data;
+  }
+
+  async deleteDailyPunch(companyId, payload) {
+    const res = await fetch(`${API_BASE_URL}/attendance/daily/punch`, {
+      method: 'DELETE',
+      headers: this.getHeaders(companyId),
+      body: JSON.stringify({ companyId, ...payload }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to delete attendance punch');
+    return data;
+  }
+
+  async uploadDailyPunchesExcel(companyId, payload) {
+    const res = await fetch(`${API_BASE_URL}/attendance/daily/bulk-upload`, {
+      method: 'POST',
+      headers: this.getHeaders(companyId),
+      body: JSON.stringify({ companyId, ...payload }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to upload daily attendance punches');
+    return data;
+  }
 }
 
 export const attendanceService = new AttendanceService();

@@ -1247,6 +1247,152 @@ export const deleteLeaveType = async (req, res) => {
   }
 };
 
+const expandDatesForLeave = (leaveDoc) => {
+  const dates = new Set();
+  if (Array.isArray(leaveDoc.dateBreakdown) && leaveDoc.dateBreakdown.length > 0) {
+    leaveDoc.dateBreakdown.forEach((d) => {
+      if (d?.date) dates.add(String(d.date).slice(0, 10));
+    });
+    return dates;
+  }
+  const startStr = String(leaveDoc.fromDate || '').slice(0, 10);
+  const endStr = String(leaveDoc.toDate || startStr).slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startStr)) return dates;
+  const cur = new Date(`${startStr}T00:00:00Z`);
+  const end = new Date(`${endStr}T00:00:00Z`);
+  let guard = 0;
+  while (!Number.isNaN(cur.getTime()) && cur <= end && guard < 366) {
+    dates.add(cur.toISOString().slice(0, 10));
+    cur.setUTCDate(cur.getUTCDate() + 1);
+    guard += 1;
+  }
+  return dates;
+};
+
+/**
+ * Reconcile & persist LeaveBalance documents for one employee or entire company.
+ * Counts BOTH Approved Leave requests AND manual attendance-level leave marks (avoiding double counting)
+ * and preserves negative balances when Check Balance was bypassed.
+ */
+export const reconcileEmployeeLeaveBalance = async ({ companyId, employeeId, adminEmail = '' }) => {
+  if (!companyId || !employeeId) return null;
+  const empRegex = new RegExp(`^${String(employeeId).trim().replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i');
+  const [emp, companyLeaveTypes, empLeaves, empManualAttLeaves] = await Promise.all([
+    Employee.findOne({ companyId, $or: [{ employeeId: empRegex }, { employeeCode: empRegex }] }).lean(),
+    LeaveType.find({ companyId }).lean(),
+    Leave.find({ companyId, employeeId: empRegex, status: { $nin: ['Cancelled', 'Rejected'] } }).lean(),
+    Attendance.find({
+      companyId,
+      employeeId: empRegex,
+      $or: [{ cl: { $gt: 0 } }, { sl: { $gt: 0 } }, { el: { $gt: 0 } }, { co: { $gt: 0 } }, { status: 'onLeave' }, { status: 'halfDay' }, { isHalfDay: true }],
+    }).lean(),
+  ]);
+
+  const canonicalEmpId = emp?.employeeId || emp?.employeeCode || String(employeeId).trim();
+  const defaultBalancesObj = {};
+  if (companyLeaveTypes && companyLeaveTypes.length > 0) {
+    companyLeaveTypes.forEach((t) => {
+      if (t.code) {
+        defaultBalancesObj[t.code.toUpperCase()] = {
+          opening: t.category === 'Unpaid' ? 0 : Number(t.quota) || 12,
+          accrued: 0,
+          used: 0,
+          pending: 0,
+        };
+      }
+    });
+  } else {
+    defaultBalancesObj.CL = { opening: 8, accrued: 4, used: 0, pending: 0 };
+    defaultBalancesObj.SL = { opening: 6, accrued: 2, used: 0, pending: 0 };
+    defaultBalancesObj.EL = { opening: 10, accrued: 5, used: 0, pending: 0 };
+    defaultBalancesObj.CO = { opening: 0, accrued: 0, used: 0, pending: 0 };
+    defaultBalancesObj.LWP = { opening: 0, accrued: 0, used: 0, pending: 0 };
+  }
+  if (!defaultBalancesObj.CO) {
+    defaultBalancesObj.CO = { opening: 0, accrued: 0, used: 0, pending: 0 };
+  }
+
+  let balDoc = await LeaveBalance.findOne({ companyId, employeeId: empRegex });
+  if (!balDoc) {
+    balDoc = await LeaveBalance.create({
+      companyId,
+      adminEmail: adminEmail || emp?.adminEmail || 'admin@company.com',
+      employeeId: canonicalEmpId,
+      employeeName: emp?.name || emp?.employeeName || canonicalEmpId,
+      department: emp?.department || 'Operations',
+      policyName: 'Company Leave Policy',
+      balances: defaultBalancesObj,
+    });
+  }
+
+  // Track dates already accounted for by Approved Leave requests per leaveCode so manual attendance doesn't double-count
+  const approvedDateCodes = new Set();
+  empLeaves
+    .filter((l) => l.status === 'Approved')
+    .forEach((l) => {
+      const code = String(l.leaveCode || '').toUpperCase();
+      if (!code) return;
+      expandDatesForLeave(l).forEach((d) => approvedDateCodes.add(`${code}_${d}`));
+    });
+
+  const attUsedByCode = {};
+  empManualAttLeaves.forEach((att) => {
+    const dStr = String(att.date || '').slice(0, 10);
+    const addUnit = (code, units) => {
+      const uc = String(code || '').toUpperCase();
+      if (!uc || units <= 0 || approvedDateCodes.has(`${uc}_${dStr}`)) return;
+      attUsedByCode[uc] = (attUsedByCode[uc] || 0) + units;
+    };
+    addUnit('CL', Number(att.cl) || 0);
+    addUnit('SL', Number(att.sl) || 0);
+    addUnit('EL', Number(att.el) || 0);
+    addUnit('CO', Number(att.co) || 0);
+    // Support custom leave codes if not already counted via cl/sl/el/co columns
+    if (att.leaveCode && !['CL', 'SL', 'EL', 'CO', 'UL', 'LWP'].includes(String(att.leaveCode).toUpperCase())) {
+      addUnit(att.leaveCode, att.isHalfDay ? 0.5 : 1);
+    }
+  });
+
+  const allCodes = new Set(['CL', 'SL', 'EL', 'CO', 'LWP']);
+  companyLeaveTypes.forEach((t) => t.code && allCodes.add(t.code.toUpperCase()));
+  empLeaves.forEach((l) => l.leaveCode && allCodes.add(l.leaveCode.toUpperCase()));
+  Object.keys(balDoc.balances || {}).forEach((k) => allCodes.add(k.toUpperCase()));
+
+  const balObj = { ...(balDoc.balances || {}) };
+  for (const code of allCodes) {
+    const typeInfo = companyLeaveTypes.find((t) => String(t.code).toUpperCase() === code);
+    const defaultQuota = typeInfo ? (typeInfo.category === 'Unpaid' ? 0 : Number(typeInfo.quota) || 12) : (code === 'CO' || code === 'LWP' ? 0 : 8);
+
+    const approvedDays = empLeaves
+      .filter((l) => String(l.leaveCode).toUpperCase() === code && l.status === 'Approved')
+      .reduce((acc, l) => acc + (Number(l.days) || 0), 0);
+
+    const manualAttDays = Number(attUsedByCode[code] || 0);
+
+    const pendingDays = empLeaves
+      .filter((l) => String(l.leaveCode).toUpperCase() === code && l.status && l.status.startsWith('Pending'))
+      .reduce((acc, l) => acc + (Number(l.days) || 0), 0);
+
+    const cur = balObj[code] || {
+      opening: defaultQuota,
+      accrued: 0,
+      used: 0,
+      pending: 0,
+    };
+
+    const totalUsed = Number((approvedDays + manualAttDays).toFixed(2));
+    cur.used = totalUsed;
+    cur.pending = pendingDays;
+    cur.available = Number(((Number(cur.opening) || 0) + (Number(cur.accrued) || 0) - totalUsed - pendingDays).toFixed(2));
+    balObj[code] = cur;
+  }
+
+  balDoc.balances = balObj;
+  balDoc.markModified('balances');
+  await balDoc.save();
+  return balDoc.toJSON();
+};
+
 /**
  * @desc    Get employee leave balances for company
  * @route   GET /api/leaves/balances
@@ -1257,14 +1403,18 @@ export const getEmployeeLeaveBalances = async (req, res) => {
     const adminEmail = req.user.email.toLowerCase();
     const companyId = req.headers['x-company-id'] || req.query.companyId;
 
-    // Fetch registered employees, active leave types, and active leave requests from MongoDB database
-    const [employees, companyLeaveTypes, allLeaves] = await Promise.all([
+    // Fetch registered employees, active leave types, active leave requests, and attendance leave overrides from MongoDB
+    const [employees, companyLeaveTypes, allLeaves, allAttLeaves] = await Promise.all([
       Employee.find({ companyId }),
       LeaveType.find({ companyId }),
       Leave.find({
         companyId,
         status: { $nin: ['Cancelled', 'Rejected'] },
       }),
+      Attendance.find({
+        companyId,
+        $or: [{ cl: { $gt: 0 } }, { sl: { $gt: 0 } }, { el: { $gt: 0 } }, { co: { $gt: 0 } }, { leaveCode: { $ne: '' } }],
+      }).select('employeeId date cl sl el co leaveCode isHalfDay').lean(),
     ]);
 
     let balances = await LeaveBalance.find({ companyId });
@@ -1349,15 +1499,47 @@ export const getEmployeeLeaveBalances = async (req, res) => {
         )
       );
 
+      // Live Reconcile: compute exact used & pending days from active Leave requests + manual attendance leave marks (allowing negative balances)
+      const approvedDateCodes = new Set();
+      empLeaves
+        .filter((l) => l.status === 'Approved')
+        .forEach((l) => {
+          const code = String(l.leaveCode || '').toUpperCase();
+          if (!code) return;
+          expandDatesForLeave(l).forEach((d) => approvedDateCodes.add(`${code}_${d}`));
+        });
+
+      const empAttLeaves = allAttLeaves.filter((att) =>
+        possibleIds.some((id) => String(att.employeeId || '').toLowerCase() === String(id).toLowerCase())
+      );
+      const attUsedByCode = {};
+      empAttLeaves.forEach((att) => {
+        const dStr = String(att.date || '').slice(0, 10);
+        const addUnit = (code, units) => {
+          const uc = String(code || '').toUpperCase();
+          if (!uc || units <= 0 || approvedDateCodes.has(`${uc}_${dStr}`)) return;
+          attUsedByCode[uc] = (attUsedByCode[uc] || 0) + units;
+        };
+        addUnit('CL', Number(att.cl) || 0);
+        addUnit('SL', Number(att.sl) || 0);
+        addUnit('EL', Number(att.el) || 0);
+        addUnit('CO', Number(att.co) || 0);
+        if (att.leaveCode && !['CL', 'SL', 'EL', 'CO', 'UL', 'LWP'].includes(String(att.leaveCode).toUpperCase())) {
+          addUnit(att.leaveCode, att.isHalfDay ? 0.5 : 1);
+        }
+      });
+
       const balObj = b.balances || {};
 
       for (const code of allCodes) {
         const typeInfo = companyLeaveTypes.find((t) => t.code === code);
-        const defaultQuota = typeInfo ? (typeInfo.category === 'Unpaid' ? 0 : Number(typeInfo.quota) || 12) : 8;
+        const defaultQuota = typeInfo ? (typeInfo.category === 'Unpaid' ? 0 : Number(typeInfo.quota) || 12) : (code === 'CO' || code === 'LWP' ? 0 : 8);
 
         const approvedDays = empLeaves
           .filter((l) => l.leaveCode === code && l.status === 'Approved')
           .reduce((acc, l) => acc + (Number(l.days) || 0), 0);
+
+        const manualAttDays = Number(attUsedByCode[code] || 0);
 
         const pendingDays = empLeaves
           .filter((l) => l.leaveCode === code && l.status && l.status.startsWith('Pending'))
@@ -1370,9 +1552,10 @@ export const getEmployeeLeaveBalances = async (req, res) => {
           pending: 0,
         };
 
-        cur.used = approvedDays;
+        const totalUsed = Number((approvedDays + manualAttDays).toFixed(2));
+        cur.used = totalUsed;
         cur.pending = pendingDays;
-        cur.available = Math.max(0, (Number(cur.opening) || 0) + (Number(cur.accrued) || 0) - approvedDays - pendingDays);
+        cur.available = Number(((Number(cur.opening) || 0) + (Number(cur.accrued) || 0) - totalUsed - pendingDays).toFixed(2));
         balObj[code] = cur;
       }
 

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useLocation, useSearchParams, Link } from 'react-router-dom';
-import { Download, UploadCloud, Loader2, RefreshCw, ClipboardCheck, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import { AlertTriangle, Download, UploadCloud, Loader2, RefreshCw, ClipboardCheck, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import AdminLayout from '../../components/layout/AdminLayout';
 import AttendanceFilters from '../../components/attendance/AttendanceFilters';
@@ -13,8 +13,6 @@ import RequestBackButton from '../../components/common/RequestBackButton';
 import { useCompany } from '../../context/CompanyContext';
 import { usePermissions } from '../../context/PermissionContext';
 import attendanceService from '../../services/attendanceService';
-import { clientService } from '../../services/clientService';
-import employeeService from '../../services/employeeService';
 import styles from './Attendance.module.css';
 
 const getLocalDateStr = () => {
@@ -159,6 +157,7 @@ const INITIAL_FILTERS = {
   search: '',
   companyId: '',
   site: '',
+  costCenter: '',
   department: '',
   status: '',
   employeeId: ''
@@ -187,12 +186,17 @@ const sanitizeRecords = (list) => {
 function Attendance() {
   const { activeCompany } = useCompany();
   const { canAdd, canExport } = usePermissions();
-  const compId = activeCompany?.companyId || activeCompany?.id || 'RRS8392014SEC';
+  const compId = activeCompany?.companyId || activeCompany?.id || activeCompany?._id || '';
 
   // --- Dynamic State Loaded directly from MongoDB Atlas ---
   const [records, setRecords] = useState([]);
   const [clientsList, setClientsList] = useState([]);
+  const [locationsList, setLocationsList] = useState([]);
+  const [costCentersList, setCostCentersList] = useState([]);
+  const [departmentsList, setDepartmentsList] = useState([]);
   const [employeesList, setEmployeesList] = useState([]);
+  const [manualAttendanceEnabled, setManualAttendanceEnabled] = useState(true);
+  const [isPeriodClosed, setIsPeriodClosed] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
   // --- Month & Route States ---
@@ -248,49 +252,42 @@ function Attendance() {
     }
   };
 
-  // Fetch Master Clients & Employees
+  // Reset state cleanly on active company switch
   useEffect(() => {
-    const fetchMasters = async () => {
-      try {
-        const [cls, emps] = await Promise.all([
-          clientService.getClients(compId).catch(() => []),
-          employeeService.getEmployees(compId).catch(() => [])
-        ]);
-        setClientsList(cls || []);
-        setEmployeesList(Array.isArray(emps) ? emps : (emps?.employees || []));
-      } catch (err) {
-        console.warn('Error fetching master records:', err);
-      }
-    };
-    fetchMasters();
-  }, [compId]);
+    setRecords([]);
+    setClientsList([]);
+    setLocationsList([]);
+    setCostCentersList([]);
+    setDepartmentsList([]);
+    setEmployeesList([]);
+    setDeleteModalRecord(null);
+    setFilters({ ...INITIAL_FILTERS, status: searchParams.get('status') || '' });
+    setCurrentPage(1);
+  }, [compId, searchParams]);
 
-  // Fetch Records from Database
+  // Fetch complete Manual Attendance context strictly from MongoDB per companyId
   const fetchRecords = useCallback(async () => {
+    if (!compId) {
+      setIsLoading(false);
+      return;
+    }
     try {
       setIsLoading(true);
-      const params = {};
-
-      if (selectedMonth) {
-        params.month = selectedMonth;
-      }
-
-      if (filters.search) params.search = filters.search;
-      if (filters.employeeId) params.employeeId = filters.employeeId;
-      if (filters.companyId) params.clientName = filters.companyId;
-      if (filters.site) params.site = filters.site;
-      if (filters.department) params.department = filters.department;
-      if (filters.status) params.status = filters.status;
-
-      const data = await attendanceService.getAttendanceRecords(compId, params);
-      const list = Array.isArray(data) ? data : (data.records || []);
-      setRecords(sanitizeRecords(list));
+      const data = await attendanceService.getManualAttendanceContext(compId, selectedMonth);
+      setManualAttendanceEnabled(Boolean(data?.enableManualAttendance));
+      setIsPeriodClosed(Boolean(data?.period?.isClosed || data?.period?.status === 'Closed'));
+      setClientsList(Array.isArray(data?.clients) ? data.clients : []);
+      setLocationsList(Array.isArray(data?.locations) ? data.locations : []);
+      setCostCentersList(Array.isArray(data?.costCenters) ? data.costCenters : []);
+      setDepartmentsList(Array.isArray(data?.departments) ? data.departments : []);
+      setEmployeesList(Array.isArray(data?.employees) ? data.employees : []);
+      setRecords(sanitizeRecords(Array.isArray(data?.records) ? data.records : []));
     } catch (err) {
-      console.warn('MongoDB attendance load error:', err.message);
+      showToast(err?.message || 'Failed to load manual attendance data.', 'danger');
     } finally {
       setIsLoading(false);
     }
-  }, [compId, selectedMonth, filters]);
+  }, [compId, selectedMonth]);
 
   useEffect(() => {
     fetchRecords();
@@ -306,133 +303,102 @@ function Attendance() {
     setCurrentPage(1);
   };
 
-  // Filtered records for selected month and dropdown filters
+  // Merge active company employees with saved monthly records so every matching employee appears cleanly in the Manual Attendance table
   const filteredRecords = useMemo(() => {
-    const list = records.filter((r) => {
-      if (selectedMonth) {
-        const [selY, selM] = selectedMonth.split('-');
-        const monthNames = [
-          'january', 'february', 'march', 'april', 'may', 'june',
-          'july', 'august', 'september', 'october', 'november', 'december'
-        ];
-        const selMonthName = selM ? monthNames[parseInt(selM, 10) - 1] : '';
-        const matchDate = r.date && (r.date.startsWith(selectedMonth) || (selMonthName && String(r.date).toLowerCase().includes(selMonthName)));
-        const rMonthLower = String(r.month || '').toLowerCase();
-        const matchMonth = r.month && (
-          r.month === selectedMonth ||
-          rMonthLower.includes(selectedMonth.toLowerCase()) ||
-          (selMonthName && rMonthLower.includes(selMonthName))
-        );
-        const rYearMatch = !selY || !r.year || String(r.year) === String(selY) || (r.date && r.date.startsWith(selY));
-        if (!matchDate && !(matchMonth && rYearMatch)) return false;
-      }
+    const savedByNormKey = new Map();
+    records.forEach((r) => {
+      const k = String(r.employeeId || '').replace(/[-_ ]/g, '').toLowerCase();
+      if (k) savedByNormKey.set(k, r);
+    });
 
-      // Search matches name, ID, client
+    const daysInMonth = (() => {
+      if (!selectedMonth || !selectedMonth.includes('-')) return 30;
+      const [y, m] = selectedMonth.split('-').map(Number);
+      return new Date(y, m, 0).getDate();
+    })();
+
+    const mergedRows = [];
+    const seen = new Set();
+
+    (employeesList || []).forEach((emp) => {
+      const empId = emp.employeeId || emp.employeeCode || '';
+      const normKey = String(empId).replace(/[-_ ]/g, '').toLowerCase();
+      if (!normKey || seen.has(normKey)) return;
+      seen.add(normKey);
+
+      const saved = savedByNormKey.get(normKey);
+      if (saved) {
+        mergedRows.push({
+          ...saved,
+          clientName: saved.clientName || emp.clientName || '',
+          companyName: saved.companyName || emp.clientName || '',
+          site: saved.site || emp.location || emp.site || '',
+          costCenter: emp.costCenter || emp.site || '',
+          department: saved.department || emp.department || '',
+          isSaved: true,
+        });
+      } else {
+        mergedRows.push({
+          id: `draft-${empId}-${selectedMonth}`,
+          employeeId: empId,
+          employeeName: emp.employeeName || empId,
+          fatherName: emp.fatherName || '',
+          initials: emp.initials || 'EM',
+          clientName: emp.clientName || '',
+          companyName: emp.clientName || '',
+          site: emp.location || emp.site || '',
+          costCenter: emp.costCenter || emp.site || '',
+          department: emp.department || '',
+          month: selectedMonth,
+          year: Number(selectedMonth.slice(0, 4)),
+          date: `${selectedMonth}-01`,
+          present: 0,
+          absent: 0,
+          holidays: 0,
+          weekOff: 0,
+          cl: 0,
+          el: 0,
+          sl: 0,
+          lwp: 0,
+          overtimeHours: 0,
+          totalPaidDays: 0,
+          workingDays: daysInMonth,
+          isSaved: false,
+        });
+      }
+    });
+
+    records.forEach((r) => {
+      const normKey = String(r.employeeId || '').replace(/[-_ ]/g, '').toLowerCase();
+      if (normKey && !seen.has(normKey)) {
+        seen.add(normKey);
+        mergedRows.push({ ...r, isSaved: true });
+      }
+    });
+
+    return mergedRows.filter((r) => {
       if (filters.search) {
         const query = filters.search.toLowerCase();
         const matchesName = (r.employeeName || '').toLowerCase().includes(query);
         const matchesId = (r.employeeId || '').toLowerCase().includes(query);
-        const matchesClient = (r.clientName || r.companyName || '').toLowerCase().includes(query);
-        if (!matchesName && !matchesId && !matchesClient) return false;
+        if (!matchesName && !matchesId) return false;
       }
 
-      // Employee ID filter
       if (filters.employeeId) {
         const empIdFilter = String(filters.employeeId).toLowerCase();
         const empId = String(r.employeeId || '').toLowerCase();
-        const empCode = String(r.employeeCode || '').toLowerCase();
         const empName = String(r.employeeName || '').toLowerCase();
-        if (empId !== empIdFilter && empCode !== empIdFilter && empName !== empIdFilter) return false;
+        if (empId !== empIdFilter && empName !== empIdFilter) return false;
       }
 
-      // Client / Company
       if (filters.companyId && r.companyName !== filters.companyId && r.clientName !== filters.companyId) return false;
-      // Site
       if (filters.site && r.site !== filters.site) return false;
-      // Department
+      if (filters.costCenter && r.costCenter !== filters.costCenter && r.site !== filters.costCenter) return false;
       if (filters.department && r.department !== filters.department) return false;
-      // Status
-      if (filters.status) {
-        const normStatus = String(r.status || '').toLowerCase().replace(/[-_ ]/g, '');
-        const targetStatus = String(filters.status || '').toLowerCase().replace(/[-_ ]/g, '');
-        if (normStatus !== targetStatus) return false;
-      }
 
       return true;
     });
-
-    // Consolidate by employeeId so each employee has ONLY ONE monthly record
-    const empMap = new Map();
-    list.forEach((r) => {
-      const key = String(r.employeeId || r.employeeCode || r.employeeName || '').replace(/[-_ ]/g, '').toLowerCase();
-      if (!key) return;
-
-        const isPres = r.status === 'present' || (r.present && Number(r.present) > 0);
-        const presCount = (r.present !== undefined && Number(r.present) > 1)
-          ? Number(r.present)
-          : (isPres ? 1 : 0);
-        const woCount = Number(r.weekOff) || (r.status === 'weekOff' ? 1 : 0);
-        const holCount = Number(r.holidays) || (r.status === 'holiday' ? 1 : 0);
-        const clCount = Number(r.cl) || 0;
-        const slCount = Number(r.sl) || 0;
-        const elCount = Number(r.el) || 0;
-        const absentCount = r.absent !== undefined ? Number(r.absent) || 0 : (r.status === 'absent' ? 1 : 0);
-        const lwpCount = Number(r.lwp) || 0;
-
-        if (!empMap.has(key)) {
-          empMap.set(key, {
-            ...r,
-            present: presCount,
-            weekOff: woCount,
-            holidays: holCount,
-            cl: clCount,
-            sl: slCount,
-            el: elCount,
-            absent: absentCount,
-            lwp: lwpCount,
-            _totalDaysCount: 1,
-            _hasSummary: (r.present && Number(r.present) > 1) || (r.workingDays && Number(r.workingDays) > 1),
-          });
-        } else {
-          const acc = empMap.get(key);
-          if ((r.present && Number(r.present) > 1) || (r.workingDays && Number(r.workingDays) > 1)) {
-            empMap.set(key, {
-              ...r,
-              present: Number(r.present) || 0,
-              weekOff: Number(r.weekOff) || 0,
-              holidays: Number(r.holidays) || 0,
-              cl: Number(r.cl) || 0,
-              sl: Number(r.sl) || 0,
-              el: Number(r.el) || 0,
-              absent: Number(r.absent) || 0,
-              lwp: Number(r.lwp) || 0,
-              workingDays: Number(r.workingDays) || 30,
-              _hasSummary: true,
-            });
-          } else if (!acc._hasSummary) {
-            acc.present += presCount;
-            acc.weekOff += woCount;
-            acc.holidays += holCount;
-            acc.cl += clCount;
-            acc.sl += slCount;
-            acc.el += elCount;
-            acc.absent += absentCount;
-            acc.lwp += lwpCount;
-            acc._totalDaysCount += 1;
-            acc.workingDays = acc._totalDaysCount;
-          }
-        }
-      });
-
-      return Array.from(empMap.values()).map((row) => {
-        const [y, m] = (selectedMonth || row.date || '').split('-');
-        const daysInMonth = (y && m) ? new Date(Number(y), Number(m), 0).getDate() : 30;
-        return {
-          ...row,
-          workingDays: (row.workingDays && row.workingDays > 1) ? row.workingDays : daysInMonth,
-        };
-      });
-  }, [records, filters, selectedMonth]);
+  }, [employeesList, records, filters, selectedMonth]);
 
   // Paginated records
   const totalPages = Math.ceil(filteredRecords.length / pageSize) || 1;
@@ -456,20 +422,12 @@ function Attendance() {
     if (!deleteModalRecord) return;
     try {
       setIsDeletingRecord(true);
-      const recordId = deleteModalRecord._id || deleteModalRecord.id || deleteModalRecord.employeeId;
-      
-      const targetMonth = deleteModalRecord.month || selectedMonth || (deleteModalRecord.date ? deleteModalRecord.date.slice(0, 7) : '');
+      const targetMonth = selectedMonth || deleteModalRecord.month || (deleteModalRecord.date ? deleteModalRecord.date.slice(0, 7) : '');
       const empId = deleteModalRecord.employeeId;
 
-      const deleteOptions = {
-        month: targetMonth,
-        employeeId: empId,
-        deleteAllMonth: true,
-      };
-
-      const res = await attendanceService.deleteAttendanceRecord(compId, recordId, deleteOptions);
+      const res = await attendanceService.deleteManualAttendanceSummary(compId, empId, targetMonth);
       setDeleteModalRecord(null);
-      showToast(res.message || `✓ Attendance records for ${deleteModalRecord.employeeName || deleteModalRecord.employeeId} deleted successfully.`);
+      showToast(res.message || `✓ Attendance summary for ${deleteModalRecord.employeeName || empId} deleted successfully.`);
       await fetchRecords();
     } catch (err) {
       showToast(`Failed to delete attendance: ${err.message}`, 'danger');
@@ -478,120 +436,60 @@ function Attendance() {
     }
   };
 
-  // Instant Edit Handler
+  // Save inline monthly totals directly to MongoDB (isMonthlyManual: true)
   const handleEditRecordSubmit = async (formData) => {
     try {
-      const status = formData.status || 'present';
-      const isPres = status === 'present' || status === 'late';
-      const isWO = status === 'weekOff';
-      const isHol = status === 'holiday';
-      const isHalf = status === 'halfDay';
-      const isLeave = status === 'onLeave';
-      const isAbs = status === 'absent';
-
-      const isSingleDay = !formData.workingDays || Number(formData.workingDays) <= 1;
-
-      const present = isSingleDay
-        ? (isPres ? 1 : (isHalf ? 0.5 : 0))
-        : (formData.present !== undefined ? Number(formData.present) : (isPres ? 1 : 0));
-      const weekOff = isSingleDay
-        ? (isWO ? 1 : 0)
-        : (formData.weekOff !== undefined ? Number(formData.weekOff) : 0);
-      const holidays = isSingleDay
-        ? (isHol ? 1 : 0)
-        : (formData.holidays !== undefined ? Number(formData.holidays) : 0);
-      const cl = isSingleDay
-        ? (isLeave ? 1 : 0)
-        : (formData.cl !== undefined ? Number(formData.cl) : 0);
-      const sl = isSingleDay ? 0 : (formData.sl !== undefined ? Number(formData.sl) : 0);
-      const el = isSingleDay ? 0 : (formData.el !== undefined ? Number(formData.el) : 0);
-      const lwp = isSingleDay
-        ? (isAbs ? 1 : 0)
-        : (formData.lwp !== undefined ? Number(formData.lwp) : 0);
-
-      const totalPaidDays = isSingleDay
-        ? ((isPres || isWO || isHol || isLeave) ? 1 : (isHalf ? 0.5 : 0))
-        : (formData.totalPaidDays !== undefined ? Number(formData.totalPaidDays) : (present + weekOff + holidays + cl + sl + el));
-      const workingDays = isSingleDay
-        ? 1
-        : (formData.workingDays !== undefined ? Number(formData.workingDays) : totalPaidDays);
-
-      const defaultHours = isPres ? '8h 00m' : (isHalf ? '4h 00m' : '—');
-      const workingHours = formData.workingHours && !formData.workingHours.includes('day')
-        ? formData.workingHours
-        : defaultHours;
-
       const payload = {
         companyId: compId,
         employeeId: formData.employeeId,
-        employeeName: formData.employeeName,
-        fatherName: formData.fatherName || '',
-        month: formData.month || (formData.date ? formData.date.slice(0, 7) : ''),
-        year: Number(formData.year) || (formData.date ? Number(formData.date.slice(0, 4)) : new Date().getFullYear()),
-        present,
-        weekOff,
-        holidays,
-        cl,
-        sl,
-        el,
+        month: selectedMonth,
+        present: Number(formData.present) || 0,
         absent: Number(formData.absent) || 0,
-        lwp,
+        holidays: Number(formData.holidays) || 0,
+        weekOff: Number(formData.weekOff) || 0,
+        cl: Number(formData.cl) || 0,
+        el: Number(formData.el) || 0,
+        sl: Number(formData.sl) || 0,
+        lwp: Number(formData.lwp) || 0,
         overtimeHours: Number(formData.overtimeHours ?? formData.otHours ?? 0) || 0,
-        totalPaidDays,
-        workingDays,
-        clientName: formData.clientName || formData.companyName || 'RR Security',
-        companyName: formData.companyName || formData.clientName || 'RR Security',
-        site: formData.site || 'Main Site',
-        department: formData.department || 'Security',
-        date: formData.date || getLocalDateStr(),
-        checkIn: isPres ? (formData.checkIn || '09:00 AM') : (isHalf ? '09:00 AM' : null),
-        checkOut: isPres ? (formData.checkOut || '05:00 PM') : (isHalf ? '01:00 PM' : null),
-        workingHours,
-        status,
-        lateMinutes: status === 'late' ? 15 : 0,
-        remarks: formData.remarks || '',
+        remarks: formData.remarks || 'Manual monthly attendance entry',
       };
 
-      await attendanceService.saveAttendanceRecord(compId, payload);
+      const res = await attendanceService.saveManualAttendanceSummary(compId, payload);
       await fetchRecords();
-      showToast(`✓ Attendance status updated to "${status}" for ${formData.employeeName || 'employee'}.`);
+      showToast(res?.message || `✓ Manual attendance saved for ${formData.employeeName || formData.employeeId}.`);
     } catch (err) {
-      showToast(`Failed to update attendance: ${err.message}`, 'danger');
+      showToast(err?.message || 'Failed to save manual attendance.', 'danger');
     }
   };
 
   // Export Report Handler
   const handleExport = (exportConfig) => {
-    const { fromDate: fDate, toDate: tDate, clientName, status, format } = exportConfig;
+    const { clientName, site, department, format } = exportConfig;
 
-    const dataToExport = records.filter((r) => {
-      if (fDate && r.date && r.date < fDate) return false;
-      if (tDate && r.date && r.date > tDate) return false;
+    const dataToExport = filteredRecords.filter((r) => {
       if (clientName && r.companyName !== clientName && r.clientName !== clientName) return false;
-      if (status && r.status !== status) return false;
+      if (site && r.site !== site) return false;
+      if (department && r.department !== department) return false;
       return true;
     }).map((r) => ({
       'Employee ID': r.employeeId,
       'Employee Name': r.employeeName,
       'Father Name': r.fatherName || '—',
-      'Month': r.month || '—',
-      'Year': r.year || '—',
-      'Present Days': r.present !== undefined ? r.present : (r.status === 'present' ? 1 : 0),
-      'Week Off (WO)': r.weekOff !== undefined ? r.weekOff : 0,
-      'Holidays (HL)': r.holidays !== undefined ? r.holidays : 0,
-      'CL (Casual Leave)': r.cl !== undefined ? r.cl : 0,
-      'SL (Sick Leave)': r.sl !== undefined ? r.sl : 0,
-      'EL (Earn Leave)': r.el !== undefined ? r.el : 0,
-      'LWP (Leave Without Pay)': r.lwp !== undefined ? r.lwp : 0,
-      'Working Days': r.workingDays !== undefined ? r.workingDays : (r.totalPaidDays !== undefined ? r.totalPaidDays : '—'),
-      'Client Name': r.companyName || r.clientName || 'General',
-      'Site': r.site || 'Main Site',
-      'Department': r.department || 'Security',
-      'Date': r.date,
-      'Check In': r.checkIn || '—',
-      'Check Out': r.checkOut || '—',
-      'Working Hours': r.workingHours || '—',
-      'Status': r.status || 'present'
+      'Month': selectedMonth,
+      'Present (P)': r.present || 0,
+      'Absent (A)': r.absent || 0,
+      'Holidays (H)': r.holidays || 0,
+      'Week Off (W)': r.weekOff || 0,
+      'Casual Leave (CL)': r.cl || 0,
+      'Earned Leave (EL)': r.el || 0,
+      'Sick Leave (SL)': r.sl || 0,
+      'LWP': r.lwp || 0,
+      'Total Paid Days': r.totalPaidDays || ((Number(r.present) || 0) + (Number(r.holidays) || 0) + (Number(r.weekOff) || 0) + (Number(r.cl) || 0) + (Number(r.el) || 0) + (Number(r.sl) || 0)),
+      'OT (Hrs)': r.overtimeHours || 0,
+      'Client': r.companyName || r.clientName || '—',
+      'Location': r.site || '—',
+      'Department': r.department || '—',
     }));
 
     if (dataToExport.length === 0) {
@@ -602,48 +500,31 @@ function Attendance() {
     if (format === 'pdf') {
       const printWindow = window.open('', '_blank', 'width=1000,height=900');
       if (printWindow) {
-        const companyName = activeCompany?.name || 'RR Security & Facilities';
+        const companyName = activeCompany?.companyName || activeCompany?.name || 'Company';
         const html = `
 <!DOCTYPE html>
 <html>
 <head>
-  <title>Attendance Report - ${companyName}</title>
+  <title>Manual Attendance - ${companyName}</title>
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 24px; color: #0f172a; }
-    .header { border-bottom: 2px solid #2563eb; padding-bottom: 12px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: flex-end; }
+    .header { border-bottom: 2px solid #2563eb; padding-bottom: 12px; margin-bottom: 20px; }
     .title { font-size: 20px; font-weight: 800; color: #1e3a8a; text-transform: uppercase; }
     .meta { font-size: 12px; color: #64748b; margin-top: 4px; }
     table { width: 100%; border-collapse: collapse; font-size: 12px; }
     th { background: #f1f5f9; padding: 8px 10px; text-align: left; border: 1px solid #cbd5e1; font-weight: 700; color: #334155; }
     td { padding: 8px 10px; border: 1px solid #cbd5e1; }
-    .tag { display: inline-block; padding: 2px 8px; border-radius: 9999px; font-weight: 600; font-size: 11px; text-transform: uppercase; }
-    .tag-present { background: #dcfce7; color: #15803d; }
-    .tag-absent { background: #fee2e2; color: #b91c1c; }
-    .tag-late { background: #fef3c7; color: #b45309; }
-    .tag-half_day { background: #e0f2fe; color: #0369a1; }
   </style>
 </head>
 <body>
   <div class="header">
-    <div>
-      <div class="title">${companyName}</div>
-      <div class="meta">Attendance Register | Date Range: ${fDate || 'All'} to ${tDate || 'All'} | Total Records: ${dataToExport.length}</div>
-    </div>
+    <div class="title">${companyName}</div>
+    <div class="meta">Manual Attendance Summary | Period: ${formatPeriodBadge(selectedMonth)} | Employees: ${dataToExport.length}</div>
   </div>
   <table>
     <thead>
       <tr>
-        <th>#</th>
-        <th>Emp ID</th>
-        <th>Name</th>
-        <th>Client</th>
-        <th>Site</th>
-        <th>Dept</th>
-        <th>Date</th>
-        <th>Check In</th>
-        <th>Check Out</th>
-        <th>Hours</th>
-        <th>Status</th>
+        <th>#</th><th>Emp ID</th><th>Name</th><th>P</th><th>A</th><th>H</th><th>W</th><th>CL</th><th>EL</th><th>SL</th><th>LWP</th><th>Paid Days</th><th>OT Hrs</th>
       </tr>
     </thead>
     <tbody>
@@ -652,65 +533,78 @@ function Attendance() {
           <td>${idx + 1}</td>
           <td><strong>${row['Employee ID']}</strong></td>
           <td>${row['Employee Name']}</td>
-          <td>${row['Client Name']}</td>
-          <td>${row['Site']}</td>
-          <td>${row['Department']}</td>
-          <td>${row['Date']}</td>
-          <td>${row['Check In']}</td>
-          <td>${row['Check Out']}</td>
-          <td>${row['Working Hours']}</td>
-          <td><span class="tag tag-${row['Status']}">${row['Status']}</span></td>
+          <td>${row['Present (P)']}</td>
+          <td>${row['Absent (A)']}</td>
+          <td>${row['Holidays (H)']}</td>
+          <td>${row['Week Off (W)']}</td>
+          <td>${row['Casual Leave (CL)']}</td>
+          <td>${row['Earned Leave (EL)']}</td>
+          <td>${row['Sick Leave (SL)']}</td>
+          <td>${row['LWP']}</td>
+          <td><strong>${row['Total Paid Days']}</strong></td>
+          <td>${row['OT (Hrs)']}</td>
         </tr>
       `).join('')}
     </tbody>
   </table>
-  <script>
-    window.onload = function() { window.print(); };
-  </script>
+  <script>window.onload = function() { window.print(); };</script>
 </body>
-</html>
-        `;
+</html>`;
         printWindow.document.open();
         printWindow.document.write(html);
         printWindow.document.close();
-        showToast(`✓ Generated printable PDF report for ${dataToExport.length} records.`);
+        showToast(`✓ Generated printable PDF report for ${dataToExport.length} employees.`);
       }
       return;
     }
 
     const worksheet = XLSX.utils.json_to_sheet(dataToExport);
     const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'Attendance');
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Manual Attendance');
 
-    const fileName = `Attendance_Report_${fDate || 'start'}_to_${tDate || 'end'}.${format === 'csv' ? 'csv' : 'xlsx'}`;
+    const fileName = `Manual_Attendance_${selectedMonth}.${format === 'csv' ? 'csv' : 'xlsx'}`;
     XLSX.writeFile(workbook, fileName);
-
+    setShowExportModal(false);
     showToast(`✓ Exported ${dataToExport.length} records to ${fileName}`);
   };
 
-  // Import Handler
+  // Import Handler -> saves directly to MongoDB as monthly manual attendance
   const handleImportRecords = async (importPayload) => {
-    const { month, date, records: newRecords, isMonthly } = importPayload;
+    const { month, records: newRecords } = importPayload;
     if (!newRecords || newRecords.length === 0) return;
 
     try {
       setIsLoading(true);
-      const res = await attendanceService.bulkImportAttendance(compId, {
-        ...importPayload,
-        isMonthly: true,
-        month: month || selectedMonth,
+      const targetMonth = month || selectedMonth;
+      const mappedRows = newRecords.map((r) => ({
+        employeeId: r.employeeId || r.empId || '',
+        employeeName: r.employeeName || '',
+        present: r.present ?? 0,
+        absent: r.absent ?? 0,
+        holidays: r.holidays ?? 0,
+        weekOff: r.weekOff ?? 0,
+        cl: r.cl ?? 0,
+        el: r.el ?? 0,
+        sl: r.sl ?? 0,
+        co: r.co ?? 0,
+        lwp: r.lwp ?? 0,
+        overtimeHours: r.overtimeHours ?? r.otHours ?? 0,
+      }));
+
+      const res = await attendanceService.bulkUploadManualAttendance(compId, {
+        month: targetMonth,
+        rows: mappedRows,
       });
 
       setShowImportModal(false);
-      showToast(`✓ Successfully imported & consolidated ${res.count || newRecords.length} attendance records.`);
+      showToast(res?.message || `✓ Successfully imported ${res?.importedCount || mappedRows.length} manual attendance records.`);
 
-      if (month) {
+      if (month && month !== selectedMonth) {
         setSelectedMonth(month);
+      } else {
+        await fetchRecords();
       }
-
-      await fetchRecords();
     } catch (err) {
-      console.error('Import to database failed:', err);
       showToast(`Failed to import to database: ${err.message}`, 'danger');
     } finally {
       setIsLoading(false);
@@ -809,6 +703,63 @@ function Attendance() {
 
         {/* MONTHLY MANUAL ATTENDANCE CONTENT */}
         <div className={styles.tabContent}>
+            {!isLoading && !manualAttendanceEnabled && (
+              <div
+                style={{
+                  background: '#fffbeb',
+                  border: '1px solid #fde68a',
+                  borderRadius: '8px',
+                  padding: '12px 16px',
+                  marginBottom: '12px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: '10px',
+                  color: '#92400e',
+                  fontSize: '13px',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <AlertTriangle size={16} />
+                  <span>
+                    <strong>Manual Attendance is Disabled:</strong> Go to <strong>Setup &gt; Attendance &amp; Leaves &gt; Attendance Settings</strong> to enable Manual Attendance before saving monthly summary entries.
+                  </span>
+                </div>
+                <Link
+                  to="/admin/preferences?tab=attendance-settings"
+                  style={{
+                    background: '#d97706',
+                    color: '#fff',
+                    padding: '6px 12px',
+                    borderRadius: '6px',
+                    fontWeight: 600,
+                    fontSize: '12.5px',
+                    textDecoration: 'none',
+                  }}
+                >
+                  Open Attendance Settings
+                </Link>
+              </div>
+            )}
+
+            {!isLoading && isPeriodClosed && (
+              <div
+                style={{
+                  background: '#fef2f2',
+                  border: '1px solid #fecaca',
+                  borderRadius: '8px',
+                  padding: '10px 16px',
+                  marginBottom: '12px',
+                  color: '#991b1b',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                }}
+              >
+                Period {formatPeriodBadge(selectedMonth)} is Closed. Attendance entries are locked; reopen the period in Payroll &gt; Periods before making changes.
+              </div>
+            )}
+
             {/* Unified Filter Bar */}
             <AttendanceFilters
               filters={filters}
@@ -817,13 +768,18 @@ function Attendance() {
               onMonthChange={handleMonthChange}
               records={records}
               clients={clientsList}
+              sites={locationsList}
+              costCenters={costCentersList}
+              departments={departmentsList}
               employees={employeesList}
+              onViewSubmit={() => setCurrentPage(1)}
             />
 
             {/* Attendance Table */}
             <AttendanceTable
               records={paginatedRecords}
               isLoading={isLoading}
+              disabled={!manualAttendanceEnabled || isPeriodClosed}
               startIndex={(currentPage - 1) * pageSize}
               onInlineSave={handleEditRecordSubmit}
               onDelete={(rec) => handleDeleteRecord(rec)}
@@ -883,9 +839,9 @@ function Attendance() {
           onExport={handleExport}
           currentDate={getLocalDateStr()}
           currentMonth={selectedMonth}
-          records={records}
+          records={filteredRecords}
           clients={clientsList}
-          activeCompanyName={activeCompany?.companyName || activeCompany?.name || 'RR Security'}
+          activeCompanyName={activeCompany?.companyName || activeCompany?.name || ''}
         />
 
         <AttendanceImportModal
@@ -896,7 +852,7 @@ function Attendance() {
           currentMonth={selectedMonth}
           activeTab="overview"
           employees={employeesList}
-          activeCompanyName={activeCompany?.companyName || activeCompany?.name || 'RSAG Sealing Solutions Pvt Ltd'}
+          activeCompanyName={activeCompany?.companyName || activeCompany?.name || ''}
           activeCompanyId={compId}
         />
 
