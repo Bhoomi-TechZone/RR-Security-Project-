@@ -138,6 +138,18 @@ const SETUP_MODULES = [
     isExternal: true
   },
   {
+    id: 'attendance-settings',
+    title: 'Attendance Settings',
+    desc: 'Enable or disable monthly summary Manual Attendance capture and configure attendance preferences.',
+    category: 'all-masters-setup',
+    icon: Clock,
+    badge: 'Attendance & Leaves',
+    iconBg: '#ecfeff',
+    iconColor: '#0891b2',
+    route: '/admin/preferences?tab=attendance-settings',
+    isExternal: true
+  },
+  {
     id: 'shifts',
     title: 'Shift Master',
     desc: 'Define standard shifts, rotational schedules, start/end timings, and grace periods.',

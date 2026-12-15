@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useLocation, Link } from 'react-router-dom';
-import { AlertCircle, Download, RefreshCw } from 'lucide-react';
+import { AlertCircle, Download, Loader2, RefreshCw } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import AdminLayout from '../../components/layout/AdminLayout';
 import Toast from '../../components/common/Toast';
@@ -8,8 +8,6 @@ import CorrectionRequests from '../../components/attendance/CorrectionRequests';
 import CorrectionReviewDrawer from '../../components/attendance/CorrectionReviewDrawer';
 import { useCompany } from '../../context/CompanyContext';
 import attendanceService from '../../services/attendanceService';
-import { mockCorrectionRequests } from '../../data/attendanceCorrectionData';
-import { getStoredHubRequests, updateHubRequestStatus } from '../../data/requestHubData';
 import styles from './CorrectionRequestsPage.module.css';
 
 const getRequestSource = (req) => {
@@ -24,72 +22,53 @@ function CorrectionRequestsPage() {
   const location = useLocation();
   const isUserView = location.pathname.startsWith('/user/');
   const { activeCompany } = useCompany();
-  const compId = activeCompany?.companyId || activeCompany?.id || 'RRS8392014SEC';
+  const compId = activeCompany?.companyId || activeCompany?.id || activeCompany?._id || '';
 
   const [corrections, setCorrections] = useState([]);
   const [sourceFilter, setSourceFilter] = useState('all');
   const [reviewRequest, setReviewRequest] = useState(null);
   const [toast, setToast] = useState(null);
+  const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   const fetchCorrections = useCallback(async (manual = false) => {
-    if (manual) setIsRefreshing(true);
+    if (!compId) {
+      setCorrections([]);
+      setLoading(false);
+      return;
+    }
+    if (manual) {
+      setIsRefreshing(true);
+    } else {
+      setLoading(true);
+    }
+
     try {
-      const corrs = await attendanceService.getCorrectionRequests(compId).catch(() => []);
-      const apiCorrs = Array.isArray(corrs) ? corrs : [];
-      const hubCorrs = getStoredHubRequests()
-        .filter((item) => item.categoryId === 'attendance-correction')
-        .map((item) => ({
-          id: item.id,
-          source: 'manual',
-          employeeName: item.employeeName,
-          employeeId: item.employeeId,
-          initials: (item.employeeName || 'EM')
-            .split(' ')
-            .map((p) => p[0])
-            .join('')
-            .slice(0, 2)
-            .toUpperCase(),
-          date: item.details?.Date || item.submittedDate,
-          site: item.site || 'Main Site',
-          originalCheckIn: '09:00',
-          originalCheckOut: '',
-          requestedCheckIn: '09:00',
-          requestedCheckOut: '18:00',
-          reason: item.reason || item.summary,
-          submittedAt: item.submittedDate,
-          status:
-            item.status === 'Approved'
-              ? 'approved'
-              : item.status === 'Rejected'
-              ? 'rejected'
-              : 'pendingCorrection',
-          adminRemarks: item.remarks || ''
-        }));
-
-      const apiIds = new Set(apiCorrs.map((c) => c.id || c._id || c.correctionId));
-      const merged = [
-        ...hubCorrs.filter((hc) => !apiIds.has(hc.id)),
-        ...apiCorrs
-      ];
-
-      setCorrections(merged.length > 0 ? merged : mockCorrectionRequests);
+      const corrs = await attendanceService.getCorrectionRequests(compId);
+      setCorrections(Array.isArray(corrs) ? corrs : []);
       if (manual) {
-        setToast({ message: 'Correction requests refreshed.', type: 'info' });
+        setToast({ message: 'Correction requests refreshed from database.', type: 'info' });
       }
     } catch (err) {
-      console.warn('Could not fetch correction requests:', err);
-      setCorrections(mockCorrectionRequests);
+      console.error('Could not fetch correction requests:', err);
+      setCorrections([]);
+      setToast({
+        message: err?.message || 'Failed to load attendance correction requests.',
+        type: 'error'
+      });
     } finally {
+      setLoading(false);
       if (manual) {
-        setTimeout(() => setIsRefreshing(false), 700);
+        setIsRefreshing(false);
       }
     }
   }, [compId]);
 
   useEffect(() => {
-    fetchCorrections();
-  }, [fetchCorrections]);
+    setCorrections([]);
+    setReviewRequest(null);
+    fetchCorrections(false);
+  }, [compId, fetchCorrections]);
 
   const filteredRequests = useMemo(() => {
     if (sourceFilter === 'all') return corrections;
@@ -102,11 +81,7 @@ function CorrectionRequestsPage() {
 
   const handleApproveCorrection = async (corrId) => {
     try {
-      if (String(corrId).startsWith('REQ-')) {
-        updateHubRequestStatus(corrId, 'Approved', 'Approved from Attendance Corrections');
-      } else if (compId) {
-        await attendanceService.reviewCorrectionRequest(compId, corrId, 'approve').catch(() => {});
-      }
+      await attendanceService.reviewCorrectionRequest(compId, corrId, 'approve');
       setCorrections((prev) =>
         prev.map((c) => {
           const id = c._id || c.id || c.correctionId;
@@ -114,19 +89,15 @@ function CorrectionRequestsPage() {
         })
       );
       setReviewRequest(null);
-      showToast('✓ Attendance correction approved successfully.');
+      showToast('Attendance correction approved and updated in database.');
     } catch (err) {
-      showToast(`Failed to approve correction: ${err.message}`, 'error');
+      showToast(err?.message || 'Failed to approve correction request.', 'error');
     }
   };
 
   const handleRejectCorrection = async (corrId, reason) => {
     try {
-      if (String(corrId).startsWith('REQ-')) {
-        updateHubRequestStatus(corrId, 'Rejected', reason || 'Rejected from Attendance Corrections');
-      } else if (compId) {
-        await attendanceService.reviewCorrectionRequest(compId, corrId, 'reject', reason).catch(() => {});
-      }
+      await attendanceService.reviewCorrectionRequest(compId, corrId, 'reject', reason);
       setCorrections((prev) =>
         prev.map((c) => {
           const id = c._id || c.id || c.correctionId;
@@ -134,9 +105,9 @@ function CorrectionRequestsPage() {
         })
       );
       setReviewRequest(null);
-      showToast('Correction request has been rejected.', 'info');
+      showToast('Correction request rejected in database.', 'info');
     } catch (err) {
-      showToast(`Failed to reject correction: ${err.message}`, 'error');
+      showToast(err?.message || 'Failed to reject correction request.', 'error');
     }
   };
 
@@ -214,12 +185,19 @@ function CorrectionRequestsPage() {
         </div>
       </div>
 
-      <CorrectionRequests
-        requests={filteredRequests}
-        onReview={(req) => setReviewRequest(req)}
-        sourceFilter={sourceFilter}
-        onSourceChange={setSourceFilter}
-      />
+      {loading ? (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, padding: 48, background: '#fff', borderRadius: 10, border: '1px solid #e2e8f0', color: '#475569' }}>
+          <Loader2 size={20} className={styles.spinIcon} />
+          <span>Loading correction requests...</span>
+        </div>
+      ) : (
+        <CorrectionRequests
+          requests={filteredRequests}
+          onReview={(req) => setReviewRequest(req)}
+          sourceFilter={sourceFilter}
+          onSourceChange={setSourceFilter}
+        />
+      )}
 
       <CorrectionReviewDrawer
         request={reviewRequest}

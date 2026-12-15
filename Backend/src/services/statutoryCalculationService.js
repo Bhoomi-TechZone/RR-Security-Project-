@@ -768,13 +768,16 @@ export const computeEmployeePayrollCalculations = ({
   let overtimeHours = 0;
 
   if (empAtt.length > 0) {
-    empAtt.forEach((a) => {
+    const manualMonthlyRows = empAtt.filter((a) => Boolean(a.isMonthlyManual));
+    const sourceRows = manualMonthlyRows.length > 0 ? manualMonthlyRows : empAtt;
+    sourceRows.forEach((a) => {
       if (a.present !== undefined) presentDays += Number(a.present) || 0;
       if (a.weekOff !== undefined) weekOffDays += Number(a.weekOff) || 0;
       if (a.holidays !== undefined) holidayDays += Number(a.holidays) || 0;
       if (a.cl !== undefined) paidLeaves += Number(a.cl) || 0;
       if (a.sl !== undefined) paidLeaves += Number(a.sl) || 0;
       if (a.el !== undefined) paidLeaves += Number(a.el) || 0;
+      if (a.co !== undefined) paidLeaves += Number(a.co) || 0;
       if (a.lwp !== undefined) lopDays += Number(a.lwp) || 0;
       if (a.overtimeHours !== undefined) overtimeHours += Number(a.overtimeHours) || 0;
     });

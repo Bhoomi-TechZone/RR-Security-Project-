@@ -101,12 +101,19 @@ const DEFAULT_APPROVAL_CONFIG = {
   lastUpdated: new Date().toISOString(),
 };
 
+const DEFAULT_ATTENDANCE_SETTINGS = {
+  enableManualAttendance: false,
+  blockAutoPunchesWhenManual: true,
+  lastUpdated: new Date().toISOString(),
+};
+
 const DEFAULT_PREFERENCES = {
   employeePortal: DEFAULT_EMPLOYEE_PORTAL,
   reportingManager: DEFAULT_REPORTING_MANAGER,
   emailConfig: DEFAULT_EMAIL_CONFIG,
   notificationConfig: DEFAULT_NOTIFICATION_CONFIG,
   approvalConfig: DEFAULT_APPROVAL_CONFIG,
+  attendanceSettings: DEFAULT_ATTENDANCE_SETTINGS,
 };
 
 /**
@@ -178,6 +185,10 @@ export const getPreferences = async (req, res) => {
       approvalConfig: {
         ...DEFAULT_APPROVAL_CONFIG,
         ...(companyPrefs.approvalConfig || {}),
+      },
+      attendanceSettings: {
+        ...DEFAULT_ATTENDANCE_SETTINGS,
+        ...(companyPrefs.attendanceSettings || {}),
       },
     };
 
@@ -298,7 +309,7 @@ export const updatePreferences = async (req, res) => {
 
     let company = await findCompany(companyId, adminEmail);
 
-    const fields = ['employeePortal', 'reportingManager', 'emailConfig', 'notificationConfig', 'approvalConfig'];
+    const fields = ['employeePortal', 'reportingManager', 'emailConfig', 'notificationConfig', 'approvalConfig', 'attendanceSettings'];
 
     if (company) {
       if (!company.preferences) {

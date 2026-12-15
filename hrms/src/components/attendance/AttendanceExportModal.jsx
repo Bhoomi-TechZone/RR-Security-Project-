@@ -22,7 +22,7 @@ function AttendanceExportModal({
   records = [],
   clients = [],
   currentMonth,
-  activeCompanyName = 'RR Security'
+  activeCompanyName = ''
 }) {
   if (!isOpen) return null;
 
