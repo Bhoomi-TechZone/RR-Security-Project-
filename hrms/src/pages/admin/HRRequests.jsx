@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   ArrowLeftRight,
@@ -25,7 +25,9 @@ import {
   FileText
 } from 'lucide-react';
 import AdminLayout from '../../components/layout/AdminLayout';
-import { REQUEST_CATEGORIES, getStoredHubRequests } from '../../data/requestHubData';
+import { useCompany } from '../../context/CompanyContext';
+import hrRequestService from '../../services/hrRequestService';
+import { REQUEST_CATEGORIES } from '../../data/requestHubData';
 import styles from './HRRequests.module.css';
 
 const CATEGORY_ICONS = {
@@ -52,28 +54,26 @@ function HRRequests() {
   const navigate = useNavigate();
   const location = useLocation();
   const isUserPanel = location.pathname.startsWith('/user');
+  const { activeCompanyId, activeCompany } = useCompany();
+  const companyId = activeCompanyId || activeCompany?.companyId || activeCompany?.id || 'RRS8392014SEC';
+
   const [showHelpDrawer, setShowHelpDrawer] = useState(false);
-  const [hubRequests, setHubRequests] = useState(() => getStoredHubRequests());
+  const [pendingCounts, setPendingCounts] = useState({});
+
+  const loadSummary = useCallback(async () => {
+    try {
+      const counts = await hrRequestService.getSummary(companyId);
+      setPendingCounts(counts || {});
+    } catch (err) {
+      console.error('Failed to load HR requests summary:', err);
+      setPendingCounts({});
+    }
+  }, [companyId]);
 
   useEffect(() => {
-    const syncRequests = () => setHubRequests(getStoredHubRequests());
-    window.addEventListener('storage', syncRequests);
-    window.addEventListener('novaspark:hub-requests-updated', syncRequests);
-    return () => {
-      window.removeEventListener('storage', syncRequests);
-      window.removeEventListener('novaspark:hub-requests-updated', syncRequests);
-    };
-  }, []);
-
-  const pendingCounts = useMemo(() => {
-    const counts = {};
-    hubRequests.forEach((req) => {
-      if (req.status === 'Pending') {
-        counts[req.categoryId] = (counts[req.categoryId] || 0) + 1;
-      }
-    });
-    return counts;
-  }, [hubRequests]);
+    setPendingCounts({});
+    loadSummary();
+  }, [loadSummary]);
 
   const handleCardClick = (card) => {
     const basePath = isUserPanel

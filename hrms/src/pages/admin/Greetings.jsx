@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Save,
   ChevronRight,
@@ -10,6 +10,7 @@ import {
   RefreshCw,
   Building2,
   Calendar,
+  Clock,
   Users,
   Image as ImageIcon,
   HelpCircle,
@@ -130,15 +131,37 @@ const TEMPLATE_METADATA = [
   }
 ];
 
+const DEFAULT_SCHEDULE = {
+  autoSendEnabled: true,
+  sendTime: '09:00',
+  timezone: 'Asia/Kolkata'
+};
+
+const TIMEZONE_OPTIONS = [
+  { value: 'Asia/Kolkata', label: 'India (Asia/Kolkata, IST +05:30)' },
+  { value: 'Asia/Dubai', label: 'UAE (Asia/Dubai, GST +04:00)' },
+  { value: 'Asia/Singapore', label: 'Singapore (Asia/Singapore, SGT +08:00)' },
+  { value: 'Europe/London', label: 'UK (Europe/London, GMT/BST)' },
+  { value: 'America/New_York', label: 'US Eastern (America/New_York)' },
+  { value: 'UTC', label: 'UTC' }
+];
+
 export default function Greetings() {
   const navigate = useNavigate();
-  const { currentCompanyId, activeCompany } = useCompany();
+  const location = useLocation();
+  const isUserPanel = location.pathname.startsWith('/user');
+  const { activeCompanyId, activeCompany } = useCompany();
+  const currentCompanyId =
+    activeCompanyId || activeCompany?.companyId || activeCompany?.id || 'RRS8392014SEC';
 
   const [greetings, setGreetings] = useState(DEFAULT_GREETINGS);
+  const [schedule, setSchedule] = useState(DEFAULT_SCHEDULE);
+  const [lastAutoSentDate, setLastAutoSentDate] = useState('');
+  const [lastAutoSentAt, setLastAutoSentAt] = useState(null);
   const [upcomingEvents, setUpcomingEvents] = useState([]);
   const [emailConfigured, setEmailConfigured] = useState(false);
   const [senderEmail, setSenderEmail] = useState('');
-  const [companyName, setCompanyName] = useState('RR Security & Facilities');
+  const [companyName, setCompanyName] = useState(activeCompany?.name || '');
 
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -198,7 +221,19 @@ export default function Greetings() {
             message: data.config.newJoining?.message || DEFAULT_GREETINGS.newJoining.message
           }
         });
+        if (data.config.schedule) {
+          setSchedule({
+            autoSendEnabled:
+              data.config.schedule.autoSendEnabled !== undefined
+                ? Boolean(data.config.schedule.autoSendEnabled)
+                : DEFAULT_SCHEDULE.autoSendEnabled,
+            sendTime: data.config.schedule.sendTime || DEFAULT_SCHEDULE.sendTime,
+            timezone: data.config.schedule.timezone || DEFAULT_SCHEDULE.timezone
+          });
+        }
       }
+      setLastAutoSentDate(data?.lastAutoSentDate || '');
+      setLastAutoSentAt(data?.lastAutoSentAt || null);
       setUpcomingEvents(Array.isArray(data?.upcomingEvents) ? data.upcomingEvents : []);
       setEmailConfigured(Boolean(data?.emailConfigured));
       setSenderEmail(data?.senderEmail || '');
@@ -214,6 +249,9 @@ export default function Greetings() {
   }, [currentCompanyId]);
 
   useEffect(() => {
+    setGreetings(DEFAULT_GREETINGS);
+    setSchedule(DEFAULT_SCHEDULE);
+    setUpcomingEvents([]);
     loadGreetings();
   }, [loadGreetings]);
 
@@ -229,7 +267,7 @@ export default function Greetings() {
     };
     setGreetings(updated);
     try {
-      await greetingService.saveGreetings(updated, currentCompanyId);
+      await greetingService.saveGreetings({ ...updated, schedule }, currentCompanyId);
       const fieldLabels = {
         enabled: 'Greetings Status',
         sendCopyToManagers: 'Send copy to Managers',
@@ -241,6 +279,24 @@ export default function Greetings() {
       // Revert state on failure
       setGreetings(greetings);
       notify('Failed to save toggle state: ' + (err.message || 'Network error'), 'error');
+    }
+  };
+
+  const handleScheduleToggle = async () => {
+    const nextEnabled = !schedule.autoSendEnabled;
+    const nextSchedule = { ...schedule, autoSendEnabled: nextEnabled };
+    setSchedule(nextSchedule);
+    try {
+      await greetingService.saveGreetings({ ...greetings, schedule: nextSchedule }, currentCompanyId);
+      notify(
+        nextEnabled
+          ? `Automatic daily greetings enabled for ${nextSchedule.sendTime} (${nextSchedule.timezone}).`
+          : 'Automatic daily greetings paused.',
+        'success'
+      );
+    } catch (err) {
+      setSchedule(schedule);
+      notify('Failed to update auto-send schedule: ' + (err.message || 'Network error'), 'error');
     }
   };
 
@@ -260,8 +316,11 @@ export default function Greetings() {
     if (e) e.preventDefault();
     setIsSaving(true);
     try {
-      await greetingService.saveGreetings(greetings, currentCompanyId);
-      notify(`✓ Greetings configuration saved successfully for ${companyName || 'this company'}.`, 'success');
+      await greetingService.saveGreetings({ ...greetings, schedule }, currentCompanyId);
+      notify(
+        `✓ Greetings & schedule (${schedule.sendTime} ${schedule.timezone}) saved for ${companyName || 'this company'}.`,
+        'success'
+      );
     } catch (err) {
       console.error(err);
       notify(err.message || 'Failed to save greetings configuration.', 'error');
@@ -318,7 +377,7 @@ export default function Greetings() {
     setEditingStickerType(null);
 
     try {
-      await greetingService.saveGreetings(updated, currentCompanyId);
+      await greetingService.saveGreetings({ ...updated, schedule }, currentCompanyId);
       notify('✓ Greeting sticker updated and saved successfully!', 'success');
     } catch (err) {
       console.error(err);
@@ -490,6 +549,129 @@ export default function Greetings() {
           )}
         </div>
 
+        {/* Automatic Daily Delivery Schedule Bar (Company Isolated) */}
+        <div
+          style={{
+            background: '#ffffff',
+            border: '1px solid #e2e8f0',
+            borderRadius: 10,
+            padding: '14px 18px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 14,
+            boxShadow: '0 1px 2px rgba(0, 0, 0, 0.03)'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Clock size={16} color="#2563eb" />
+              <strong style={{ fontSize: 13.5, color: '#0f172a' }}>Automatic Send Schedule:</strong>
+            </div>
+
+            <label className={styles.toggleRow}>
+              <span className={styles.switch}>
+                <input
+                  type="checkbox"
+                  checked={Boolean(schedule.autoSendEnabled)}
+                  onChange={handleScheduleToggle}
+                />
+                <span className={styles.slider}></span>
+              </span>
+              <span className={styles.toggleLabel}>
+                {schedule.autoSendEnabled ? 'Auto-Send Enabled' : 'Auto-Send Paused'}
+              </span>
+            </label>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <label
+                htmlFor="greetings-send-time"
+                style={{ fontSize: 12.5, fontWeight: 600, color: '#475569' }}
+              >
+                Daily Send Time
+              </label>
+              <input
+                id="greetings-send-time"
+                type="time"
+                value={schedule.sendTime}
+                onChange={(e) =>
+                  setSchedule((prev) => ({ ...prev, sendTime: e.target.value || '09:00' }))
+                }
+                disabled={!schedule.autoSendEnabled}
+                style={{
+                  height: 32,
+                  padding: '0 8px',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: 6,
+                  fontSize: 13,
+                  color: '#0f172a',
+                  background: schedule.autoSendEnabled ? '#ffffff' : '#f1f5f9'
+                }}
+              />
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <label
+                htmlFor="greetings-timezone"
+                style={{ fontSize: 12.5, fontWeight: 600, color: '#475569' }}
+              >
+                Time Zone
+              </label>
+              <select
+                id="greetings-timezone"
+                value={schedule.timezone}
+                onChange={(e) =>
+                  setSchedule((prev) => ({ ...prev, timezone: e.target.value }))
+                }
+                disabled={!schedule.autoSendEnabled}
+                style={{
+                  height: 32,
+                  padding: '0 8px',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: 6,
+                  fontSize: 12.5,
+                  color: '#0f172a',
+                  background: schedule.autoSendEnabled ? '#ffffff' : '#f1f5f9'
+                }}
+              >
+                {TIMEZONE_OPTIONS.map((tz) => (
+                  <option key={tz.value} value={tz.value}>
+                    {tz.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <span
+              style={{
+                fontSize: 12,
+                color: schedule.autoSendEnabled ? '#15803d' : '#64748b',
+                background: schedule.autoSendEnabled ? '#f0fdf4' : '#f8fafc',
+                border: `1px solid ${schedule.autoSendEnabled ? '#bbf7d0' : '#e2e8f0'}`,
+                padding: '4px 10px',
+                borderRadius: 6,
+                fontWeight: 600
+              }}
+            >
+              {schedule.autoSendEnabled
+                ? `Auto-runs daily at ${schedule.sendTime} (${schedule.timezone})${lastAutoSentDate ? ` • Last sent: ${lastAutoSentDate}` : ''}`
+                : 'Manual dispatch only'}
+            </span>
+            <button
+              type="button"
+              className={styles.btnSaveRed}
+              onClick={handleSave}
+              disabled={isSaving}
+            >
+              <Save size={13} />
+              <span>{isSaving ? 'Saving...' : 'Save Schedule'}</span>
+            </button>
+          </div>
+        </div>
+
         {/* 2x2 Grid with 4 Greeting Cards (Matching Screenshot 1) */}
         <div className={styles.cardsGrid2x2}>
           {TEMPLATE_METADATA.map((tmpl) => {
@@ -633,7 +815,10 @@ export default function Greetings() {
 
           <ul className={styles.instructionsBulletList}>
             <li>Greetings are sent to employees/managers on their email, as well as push notifications on their mobile app, if registered on Workman.</li>
-            <li>Greetings are processed between 7:00 AM to 8:00 AM every morning.</li>
+            <li>
+              Greetings are automatically processed and dispatched daily at your company&apos;s configured Send Time (currently{' '}
+              <strong>{schedule.sendTime}</strong>, {schedule.timezone}) without any manual action.
+            </li>
             <li>
               Dynamic fields available in subject and message:
               <ul className={styles.nestedSubBullets}>
@@ -913,7 +1098,7 @@ export default function Greetings() {
                 <p>
                   <strong>How Automated Greetings Work:</strong>
                   <br />
-                  NovaSpark HRMS automatically tracks employee Birthdays, Work Anniversaries, Wedding Anniversaries, and New Joiners per company. Every morning between <strong>7:00 AM to 8:00 AM</strong>, greetings are generated and sent according to your company preferences.
+                  NovaSpark HRMS automatically tracks employee Birthdays, Work Anniversaries, Wedding Anniversaries, and New Joiners per company. Every day at your configured Send Time (<strong>{schedule.sendTime}</strong>, {schedule.timezone}), greetings are generated and sent automatically according to your company preferences.
                 </p>
 
                 <p>

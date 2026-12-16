@@ -1,16 +1,27 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { ChevronDown, CheckCircle2, X, Check } from 'lucide-react';
 import Dropdown from '../common/Dropdown';
 import styles from '../../pages/admin/Reimbursements.module.css';
 import StatusBadge from '../common/StatusBadge';
 
 export default function ExpenseTypeManager({
-  expenseTypes,
+  expenseTypes = [],
   onSaveExpenseType,
   onToggleStatus,
+  onDeleteExpenseType,
   addTrigger = 0
 }) {
   const [modalState, setModalState] = useState({ isOpen: false, data: null });
+
+  const uniqueExpenseTypes = useMemo(() => {
+    const seen = new Set();
+    return (expenseTypes || []).filter((t) => {
+      const key = `${String(t.code || '').trim().toUpperCase()}::${String(t.name || '').trim().toLowerCase()}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [expenseTypes]);
 
   useEffect(() => {
     if (addTrigger > 0) {
@@ -43,7 +54,13 @@ export default function ExpenseTypeManager({
             </tr>
           </thead>
           <tbody>
-            {expenseTypes.map((type) => (
+            {uniqueExpenseTypes.length === 0 ? (
+              <tr>
+                <td colSpan={7} style={{ textAlign: 'center', padding: '32px', color: '#64748b' }}>
+                  No expense categories configured for this company yet.
+                </td>
+              </tr>
+            ) : uniqueExpenseTypes.map((type) => (
               <tr key={type._id || type.id || type.code}>
                 <td style={{ whiteSpace: 'nowrap' }}>
                   <strong style={{ color: '#0f172a' }}>{type.name}</strong>
@@ -106,6 +123,16 @@ export default function ExpenseTypeManager({
                         >
                           {type.status === 'Active' ? 'Deactivate' : 'Activate'}
                         </button>
+                        {onDeleteExpenseType && (
+                          <button
+                            type="button"
+                            className={styles.menuItemBtn}
+                            style={{ color: '#dc2626' }}
+                            onClick={() => onDeleteExpenseType(type)}
+                          >
+                            Delete Category
+                          </button>
+                        )}
                       </div>
                     </Dropdown>
                   </div>

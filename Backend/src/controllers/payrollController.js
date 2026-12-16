@@ -21,7 +21,7 @@ import ShiftRoster from '../models/shiftRosterModel.js';
 import Overtime from '../models/overtimeModel.js';
 import Separation from '../models/separationModel.js';
 import { ReimbursementClaim } from '../models/reimbursementModel.js';
-import { DeductionSchedule, DeductionHistory } from '../models/advanceLoanModel.js';
+import { AdvanceLoanRequest, DeductionSchedule, DeductionHistory } from '../models/advanceLoanModel.js';
 import StatutoryConfig from '../models/statutoryModel.js';
 import { resolveStatutoryConfig } from './statutoryController.js';
 import { getPeriodConfigForMonth, rejectIfPeriodClosed } from '../services/periodLockService.js';
@@ -415,7 +415,7 @@ export const getPayrollRecords = async (req, res) => {
 
     const totalDaysInMonth = periodCfg.totalDaysInMonth;
 
-    const [employees, attendanceList, overtimeList, arrearList, loanSchedules, gratuityMap, statutoryRes, companyDoc] = await Promise.all([
+    const [employees, attendanceList, overtimeList, arrearList, loanSchedules, loanDisbursements, gratuityMap, statutoryRes, companyDoc] = await Promise.all([
       Employee.find({
         companyId,
         status: { $regex: /^active$/i },
@@ -457,6 +457,19 @@ export const getPayrollRecords = async (req, res) => {
         'installments.month': month,
       })
         .select('employeeId type installments')
+        .lean(),
+
+      AdvanceLoanRequest.find({
+        companyId,
+        type: 'loan',
+        addedInSalary: true,
+        status: { $in: ['approved', 'completed'] },
+        $or: [
+          { issueDate: { $regex: new RegExp(`^${month}`) } },
+          { issueDate: { $in: ['', null] }, requestDate: { $regex: new RegExp(`^${month}`) } },
+        ],
+      })
+        .select('employeeId amount issueDate requestDate')
         .lean(),
 
       buildGratuityMapForMonth(companyId, month),
@@ -502,13 +515,21 @@ export const getPayrollRecords = async (req, res) => {
     for (const sch of loanSchedules) {
       const key = normalizeId(sch.employeeId);
       if (!key) continue;
-      const inst = (sch.installments || []).find((i) => i.month === month && i.status === 'pending');
-      if (inst) {
+      const pendingInsts = (sch.installments || []).filter((i) => i.month === month && i.status === 'pending');
+      if (pendingInsts.length > 0) {
+        const instSum = pendingInsts.reduce((sum, i) => sum + (Number(i.amount) || 0), 0);
         const prev = loansByEmp.get(key) || { advances: 0, loanEmi: 0 };
-        if (sch.type === 'advance') prev.advances += Number(inst.amount) || 0;
-        else prev.loanEmi += Number(inst.amount) || 0;
+        if (sch.type === 'advance') prev.advances += instSum;
+        else prev.loanEmi += instSum;
         loansByEmp.set(key, prev);
       }
+    }
+
+    const loanDisbursementsByEmp = new Map();
+    for (const disb of loanDisbursements) {
+      const key = normalizeId(disb.employeeId);
+      if (!key) continue;
+      loanDisbursementsByEmp.set(key, (loanDisbursementsByEmp.get(key) || 0) + (Number(disb.amount) || 0));
     }
 
     const records = applyHoldOverlay(
@@ -517,6 +538,7 @@ export const getPayrollRecords = async (req, res) => {
         const otMeta = overtimeByEmp.get(normKey);
         const arrearAmt = arrearsByEmp.get(normKey);
         const loanMeta = loansByEmp.get(normKey);
+        const loanDisbAmt = loanDisbursementsByEmp.get(normKey) || loanDisbursementsByEmp.get(normalizeId(emp.employeeCode)) || 0;
         const gratuityAmt = gratuityMap.get(normKey) || gratuityMap.get(normalizeId(emp.employeeCode)) || 0;
         const overrides = {};
         if (otMeta && otMeta.hours > 0) {
@@ -525,6 +547,7 @@ export const getPayrollRecords = async (req, res) => {
         }
         if (arrearAmt > 0) overrides.arrears = arrearAmt;
         if (gratuityAmt > 0) overrides.gratuity = gratuityAmt;
+        if (loanDisbAmt > 0) overrides.loanDisbursement = loanDisbAmt;
         if (loanMeta) {
           if (loanMeta.advances > 0) overrides.advances = loanMeta.advances;
           if (loanMeta.loanEmi > 0) overrides.loanEmi = loanMeta.loanEmi;
@@ -878,6 +901,7 @@ export const runPayrollCalculation = async (req, res) => {
       overtimeList,
       arrearList,
       loanSchedules,
+      loanDisbursements,
       gratuityMap,
       statutoryRes,
       companyDoc,
@@ -924,6 +948,19 @@ export const runPayrollCalculation = async (req, res) => {
         'installments.month': month,
       })
         .select('employeeId type installments')
+        .lean(),
+
+      AdvanceLoanRequest.find({
+        companyId,
+        type: 'loan',
+        addedInSalary: true,
+        status: { $in: ['approved', 'completed'] },
+        $or: [
+          { issueDate: { $regex: new RegExp(`^${month}`) } },
+          { issueDate: { $in: ['', null] }, requestDate: { $regex: new RegExp(`^${month}`) } },
+        ],
+      })
+        .select('employeeId amount issueDate requestDate')
         .lean(),
 
       buildGratuityMapForMonth(companyId, month),
@@ -1052,13 +1089,21 @@ export const runPayrollCalculation = async (req, res) => {
     for (const sch of loanSchedules) {
       const key = normalizeId(sch.employeeId);
       if (!key) continue;
-      const inst = (sch.installments || []).find((i) => i.month === month && i.status === 'pending');
-      if (inst) {
+      const pendingInsts = (sch.installments || []).filter((i) => i.month === month && i.status === 'pending');
+      if (pendingInsts.length > 0) {
+        const instSum = pendingInsts.reduce((sum, i) => sum + (Number(i.amount) || 0), 0);
         const prev = loansByEmp.get(key) || { advances: 0, loanEmi: 0 };
-        if (sch.type === 'advance') prev.advances += Number(inst.amount) || 0;
-        else prev.loanEmi += Number(inst.amount) || 0;
+        if (sch.type === 'advance') prev.advances += instSum;
+        else prev.loanEmi += instSum;
         loansByEmp.set(key, prev);
       }
+    }
+
+    const loanDisbursementsByEmp = new Map();
+    for (const disb of loanDisbursements) {
+      const key = normalizeId(disb.employeeId);
+      if (!key) continue;
+      loanDisbursementsByEmp.set(key, (loanDisbursementsByEmp.get(key) || 0) + (Number(disb.amount) || 0));
     }
 
     const employeeTimingsMs = [];
@@ -1070,6 +1115,7 @@ export const runPayrollCalculation = async (req, res) => {
       const otMeta = overtimeByEmp.get(normEmpId) || overtimeByEmp.get(normCode);
       const arrearAmt = arrearsByEmp.get(normEmpId) || arrearsByEmp.get(normCode) || 0;
       const loanMeta = loansByEmp.get(normEmpId) || loansByEmp.get(normCode);
+      const loanDisbAmt = loanDisbursementsByEmp.get(normEmpId) || loanDisbursementsByEmp.get(normCode) || 0;
       const gratuityAmt = gratuityMap.get(normEmpId) || gratuityMap.get(normCode) || 0;
 
       const overrides = {};
@@ -1079,6 +1125,7 @@ export const runPayrollCalculation = async (req, res) => {
       }
       if (arrearAmt > 0) overrides.arrears = arrearAmt;
       if (gratuityAmt > 0) overrides.gratuity = gratuityAmt;
+      if (loanDisbAmt > 0) overrides.loanDisbursement = loanDisbAmt;
       if (loanMeta) {
         if (loanMeta.advances > 0) overrides.advances = loanMeta.advances;
         if (loanMeta.loanEmi > 0) overrides.loanEmi = loanMeta.loanEmi;
@@ -1649,6 +1696,7 @@ export const generateSalarySlips = async (req, res) => {
         if (!rec.deductions) rec.deductions = {};
 
         const earnedGross = rec.earnings?.totalGross || 0;
+        const wageGross = Math.max(0, earnedGross - (Number(rec.earnings?.loanDisbursement) || 0));
         const earnedBasic = rec.earnings?.basic || 0;
         const earnedVda = rec.earnings?.vda || 0;
         const empState = empDoc.state || empDoc.workState || empDoc.siteState || empDoc.siteLocation || empDoc.site || empDoc.presentAddress || empDoc.address || '';
@@ -1659,7 +1707,7 @@ export const generateSalarySlips = async (req, res) => {
         rec.deductions.pfEmployer = pfCalc.employer;
 
         // ESI
-        const esiCalc = calculateESI(earnedGross, Number(empDoc.grossSalary) || earnedGross, rec.paidDays || 0, empDoc, statutory?.esi, rec.earnings, statutory?.salaryComponents);
+        const esiCalc = calculateESI(wageGross, Number(empDoc.grossSalary) || wageGross, rec.paidDays || 0, empDoc, statutory?.esi, rec.earnings, statutory?.salaryComponents);
         rec.deductions.esiEmployee = esiCalc.employee;
         rec.deductions.esiEmployer = esiCalc.employer;
 
@@ -1667,8 +1715,8 @@ export const generateSalarySlips = async (req, res) => {
         const ptWage3 = computePTWageBase({
           emp: empDoc,
           statutoryPt: statutory?.pt,
-          monthlyGross: Number(empDoc.grossSalary) || earnedGross,
-          earnedGross,
+          monthlyGross: Number(empDoc.grossSalary) || wageGross,
+          earnedGross: wageGross,
           monthlyEarnings: { basic: empDoc.basic, vda: empDoc.vda, hra: empDoc.hra, conveyance: empDoc.conveyance, specialAllowance: empDoc.specialAllowance, otherAllowance: empDoc.otherAllowance },
           earnedEarnings: rec.earnings,
           salaryComponentsMaster: statutory?.salaryComponents,
@@ -1676,11 +1724,11 @@ export const generateSalarySlips = async (req, res) => {
         rec.deductions.pt = calculatePT(ptWage3, empState, ptSlabs, month, ptEnabled, empDoc.gender);
 
         // TDS
-        rec.deductions.tds = calculateTDS(earnedGross, empDoc, statutory?.tds);
+        rec.deductions.tds = calculateTDS(wageGross, empDoc, statutory?.tds);
 
         // LWF
         const isLwfApplicable = empDoc.lwfApplicable !== false && String(empDoc.lwfApplicable).toLowerCase() !== 'no';
-        const lwfCalc = calculateLWF(earnedGross, empState, statutory?.lwfRules, month, isLwfApplicable, statutory?.lwf?.enabled !== false);
+        const lwfCalc = calculateLWF(wageGross, empState, statutory?.lwfRules, month, isLwfApplicable, statutory?.lwf?.enabled !== false);
         rec.deductions.lwf = lwfCalc.employee;
 
         rec.deductions.totalDeductions =

@@ -37,7 +37,8 @@ import onboardingRoutes from './routes/onboardingRoutes.js';
 import greetingRoutes from './routes/greetingRoutes.js';
 import separationRoutes from './routes/separationRoutes.js';
 import storageRoutes from './routes/storageRoutes.js';
-import { dispatchAllCompaniesGreetings } from './services/greetingService.js';
+import hrRequestRoutes from './routes/hrRequestRoutes.js';
+import { runScheduledGreetingsCheck } from './services/greetingService.js';
 
 // ===========================================
 // Load Environment Variables
@@ -262,6 +263,9 @@ app.use('/api/greetings', greetingRoutes);
 // Dynamic Separation & FnF Settlement Engine (Multi-Tenant Company Isolated)
 app.use('/api/separation', separationRoutes);
 
+// Unified Dynamic HR Requests Hub (17 categories aggregated & isolated per company)
+app.use('/api/hr-requests', hrRequestRoutes);
+
 // Cloudflare R2 Object Storage (Documents, Images, Salary Slips, Attachments)
 app.use('/api/storage', storageRoutes);
 
@@ -300,25 +304,19 @@ app.listen(PORT, () => {
   console.log(`🔗 API Base: http://localhost:${PORT}/api/auth`);
   console.log('===========================================');
 
-  // Initialize automated daily greetings engine (checks accurately in 7:00 AM - 8:00 AM morning delivery window)
+  // Initialize per-company scheduled daily greetings engine (checks each company's configured sendTime & timezone)
   setTimeout(() => {
-    dispatchAllCompaniesGreetings().catch(err =>
-      console.warn('[Server] Initial greetings dispatch check notice:', err.message)
+    runScheduledGreetingsCheck().catch(err =>
+      console.warn('[Server] Initial scheduled greetings check notice:', err.message)
     );
-  }, 15000);
+  }, 10000);
 
-  // Periodic morning dispatch checker every 5 minutes to ensure accurate delivery between 7:00 AM and 8:00 AM
-  setInterval(async () => {
-    try {
-      const now = new Date();
-      const currentHour = now.getHours();
-      if (currentHour === 7) {
-        await dispatchAllCompaniesGreetings();
-      }
-    } catch (err) {
-      console.warn('[Server] Morning greetings check notice:', err.message);
-    }
-  }, 5 * 60 * 1000);
+  // Check every 30 seconds so each company's configured automatic sendTime triggers promptly
+  setInterval(() => {
+    runScheduledGreetingsCheck().catch(err =>
+      console.warn('[Server] Scheduled greetings check notice:', err.message)
+    );
+  }, 30 * 1000);
 });
 
 

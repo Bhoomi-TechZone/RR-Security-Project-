@@ -107,14 +107,21 @@ const generateScheduleRows = ({
 };
 
 const normalizeLoanRecord = (r, index) => {
-  const amount = Number(r.approvedAmount || r.amount || 0);
-  const count = Math.max(1, Number(r.numberOfMonths || r.installmentsCount || 6));
-  const issueDate = (r.requestDate || r.createdAt || new Date().toISOString()).slice(0, 10);
+  const amount = Number(r.amount || r.approvedAmount || 0);
+  const instCountFromSchedule = Array.isArray(r.schedule)
+    ? r.schedule.filter((row) => !row.isDisbursement).length
+    : 0;
+  const count = instCountFromSchedule || Math.max(1, Number(r.numberOfMonths || r.installmentsCount || 6));
+  const issueDate = (r.issueDate || r.requestDate || r.createdAt || new Date().toISOString()).slice(0, 10);
   const startMonth = r.firstDeductionMonth || r.adjustmentMonth || '';
   const deductionStart =
-    startMonth && startMonth.length === 7
+    r.deductionStart ||
+    (startMonth && startMonth.length === 7
       ? `${startMonth}-01`
-      : addMonthsToIso(issueDate, 1);
+      : addMonthsToIso(issueDate, 1));
+  const interestMethod =
+    r.interestMethod ||
+    (Number(r.interestRate) > 0 ? `Fixed Rate ${r.interestRate}%` : 'Interest Free');
 
   return {
     id: r.requestId || r._id || r.id || `LN-${index + 1}`,
@@ -124,23 +131,36 @@ const normalizeLoanRecord = (r, index) => {
     issueDate,
     deductionStart,
     installmentsCount: count,
-    interestMethod: 'Interest Free',
+    interestMethod,
     status: (r.status || 'pending').toLowerCase(),
     remarks: r.remarks || '',
-    schedule: generateScheduleRows({
-      loanAmount: amount,
-      issueDate,
-      deductionStart,
-      installmentsCount: count
-    })
+    schedule:
+      Array.isArray(r.schedule) && r.schedule.length > 0
+        ? r.schedule.map((row, rowIdx) => ({
+            id: row.id || (row.isDisbursement ? `disb-${rowIdx}` : `inst-${rowIdx}`),
+            isDisbursement: Boolean(row.isDisbursement),
+            date: row.date || issueDate,
+            opening: Number(row.opening) || 0,
+            principal: Number(row.principal) || 0,
+            interest: Number(row.interest) || 0,
+            installment: Number(row.installment) || 0,
+            balance: Number(row.balance) || 0,
+            deductible: row.isDisbursement ? false : row.deductible !== false
+          }))
+        : generateScheduleRows({
+            loanAmount: amount,
+            issueDate,
+            deductionStart,
+            installmentsCount: count
+          })
   };
 };
 
 export default function MyAdvancesLoans() {
-  const { activeCompany } = useCompany();
+  const { activeCompanyId, activeCompany } = useCompany();
   const currentUser = authService.getCurrentUser() || authService.getUser() || {};
   const companyId =
-    activeCompany?._id || activeCompany?.companyId || currentUser?.companyId || 'RRS8392014SEC';
+    currentUser?.companyId || activeCompanyId || activeCompany?.companyId || 'RRS8392014SEC';
   const employeeId = currentUser?.employeeId || currentUser?.employeeCode || currentUser?.id || '';
   const employeeName = currentUser?.name || currentUser?.employeeName || 'Employee';
   const designation = currentUser?.designation || currentUser?.role || 'Staff Member';

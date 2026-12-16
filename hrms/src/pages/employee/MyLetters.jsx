@@ -24,7 +24,7 @@ import letterService from '../../services/letterService';
 import { useCompany } from '../../context/CompanyContext';
 import { generateLetterPdf } from '../../utils/letterPdfUtil';
 import { LETTER_TYPES as ADMIN_LETTER_TYPES } from '../../data/letterManagementData';
-import { addHubRequest } from '../../data/requestHubData';
+import hrRequestService from '../../services/hrRequestService';
 import styles from './EmployeeModulePage.module.css';
 
 const LETTER_TYPES = [
@@ -259,28 +259,25 @@ export default function MyLetters() {
 
     persist([newItem, ...letters]);
 
-    addHubRequest({
-      id: newId,
+    hrRequestService.createRequest(companyId, {
       categoryId: 'letter-request',
       categoryLabel: 'HR Letters',
       employeeId,
       employeeName,
       designation: currentUser?.designation || 'Staff Member',
-      site: currentUser?.site || 'DLF CyberCity Tech Park',
+      site: currentUser?.site || currentUser?.siteLocation || 'Main Site',
       submittedDate: today,
       summary: `${form.letterType} (${form.deliveryMode})`,
       amountOrMetric: 'Official Letter',
       priority: form.urgency,
       stage: 'Pending HR Issuance',
-      status: 'Pending',
       reason: form.purpose.trim(),
-      remarks: '',
       details: {
         'Letter Type': form.letterType,
         Purpose: form.purpose.trim(),
         Format: form.deliveryMode
       }
-    });
+    }).catch(() => {});
 
     setIsModalOpen(false);
     setForm({

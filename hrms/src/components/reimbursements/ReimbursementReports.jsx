@@ -6,9 +6,26 @@ export default function ReimbursementReports({ claims, expenseTypes, onExport })
 
   // Aggregations
   const expenseTypeReport = useMemo(() => {
-    return expenseTypes.map(t => {
-      const matched = claims.filter(c => c.expenseType === t.name);
-      const totalClaimed = matched.reduce((s, c) => s + (Number(c.amount) || 0), 0);
+    const categoryMap = new Map();
+    (expenseTypes || []).forEach((t) => {
+      const key = String(t.name || '').trim().toLowerCase();
+      if (key && !categoryMap.has(key)) {
+        categoryMap.set(key, { name: t.name, code: t.code || 'GEN' });
+      }
+    });
+    (claims || []).forEach((c) => {
+      const key = String(c.expenseType || '').trim().toLowerCase();
+      if (key && !categoryMap.has(key)) {
+        categoryMap.set(key, { name: c.expenseType, code: 'GEN' });
+      }
+    });
+
+    return Array.from(categoryMap.values()).map((t) => {
+      const targetKey = String(t.name || '').trim().toLowerCase();
+      const matched = (claims || []).filter(
+        (c) => String(c.expenseType || '').trim().toLowerCase() === targetKey
+      );
+      const totalClaimed = matched.reduce((s, c) => s + (Number(c.claimedAmount ?? c.amount) || 0), 0);
       const totalApproved = matched.reduce((s, c) => s + (Number(c.approvedAmount) || 0), 0);
       const totalPaid = matched.reduce((s, c) => s + (Number(c.paidAmount) || 0), 0);
       return {
@@ -23,10 +40,10 @@ export default function ReimbursementReports({ claims, expenseTypes, onExport })
   }, [claims, expenseTypes]);
 
   const departmentReport = useMemo(() => {
-    const depts = Array.from(new Set(claims.map(c => c.department).filter(Boolean)));
+    const depts = Array.from(new Set((claims || []).map(c => c.department).filter(Boolean)));
     return depts.map(dept => {
-      const matched = claims.filter(c => c.department === dept);
-      const totalClaimed = matched.reduce((s, c) => s + (Number(c.amount) || 0), 0);
+      const matched = (claims || []).filter(c => c.department === dept);
+      const totalClaimed = matched.reduce((s, c) => s + (Number(c.claimedAmount ?? c.amount) || 0), 0);
       const totalApproved = matched.reduce((s, c) => s + (Number(c.approvedAmount) || 0), 0);
       const totalPaid = matched.reduce((s, c) => s + (Number(c.paidAmount) || 0), 0);
       return {
@@ -40,11 +57,11 @@ export default function ReimbursementReports({ claims, expenseTypes, onExport })
   }, [claims]);
 
   const siteReport = useMemo(() => {
-    const sites = Array.from(new Set(claims.map(c => c.site).filter(Boolean)));
+    const sites = Array.from(new Set((claims || []).map(c => c.site).filter(Boolean)));
     return sites.map(site => {
-      const matched = claims.filter(c => c.site === site);
-      const client = matched[0]?.client || 'ABC Security';
-      const totalClaimed = matched.reduce((s, c) => s + (Number(c.amount) || 0), 0);
+      const matched = (claims || []).filter(c => c.site === site);
+      const client = matched[0]?.clientName || matched[0]?.client || '—';
+      const totalClaimed = matched.reduce((s, c) => s + (Number(c.claimedAmount ?? c.amount) || 0), 0);
       const totalApproved = matched.reduce((s, c) => s + (Number(c.approvedAmount) || 0), 0);
       const totalPaid = matched.reduce((s, c) => s + (Number(c.paidAmount) || 0), 0);
       return {
@@ -59,12 +76,12 @@ export default function ReimbursementReports({ claims, expenseTypes, onExport })
   }, [claims]);
 
   const employeeReport = useMemo(() => {
-    const empIds = Array.from(new Set(claims.map(c => c.employeeCode).filter(Boolean)));
+    const empIds = Array.from(new Set((claims || []).map(c => c.employeeCode || c.employeeId).filter(Boolean)));
     return empIds.map(code => {
-      const matched = claims.filter(c => c.employeeCode === code);
+      const matched = (claims || []).filter(c => (c.employeeCode || c.employeeId) === code);
       const name = matched[0]?.employeeName || code;
       const dept = matched[0]?.department || '';
-      const totalClaimed = matched.reduce((s, c) => s + (Number(c.amount) || 0), 0);
+      const totalClaimed = matched.reduce((s, c) => s + (Number(c.claimedAmount ?? c.amount) || 0), 0);
       const totalApproved = matched.reduce((s, c) => s + (Number(c.approvedAmount) || 0), 0);
       const totalPaid = matched.reduce((s, c) => s + (Number(c.paidAmount) || 0), 0);
       return {
@@ -117,14 +134,20 @@ export default function ReimbursementReports({ claims, expenseTypes, onExport })
               </tr>
             </thead>
             <tbody>
-              {expenseTypeReport.map(r => (
-                <tr key={r.name}>
+              {expenseTypeReport.length === 0 ? (
+                <tr>
+                  <td colSpan={6} style={{ textAlign: 'center', padding: '32px', color: '#64748b' }}>
+                    No expense category data available for this company.
+                  </td>
+                </tr>
+              ) : expenseTypeReport.map(r => (
+                <tr key={`${r.code}-${r.name}`}>
                   <td><strong>{r.name}</strong></td>
                   <td><code>{r.code}</code></td>
                   <td>{r.count} claims</td>
-                  <td>₹{r.totalClaimed.toLocaleString()}</td>
-                  <td style={{ color: '#16a34a', fontWeight: 600 }}>₹{r.totalApproved.toLocaleString()}</td>
-                  <td style={{ color: '#15803d', fontWeight: 700 }}>₹{r.totalPaid.toLocaleString()}</td>
+                  <td>₹{r.totalClaimed.toLocaleString('en-IN')}</td>
+                  <td style={{ color: '#16a34a', fontWeight: 600 }}>₹{r.totalApproved.toLocaleString('en-IN')}</td>
+                  <td style={{ color: '#15803d', fontWeight: 700 }}>₹{r.totalPaid.toLocaleString('en-IN')}</td>
                 </tr>
               ))}
             </tbody>

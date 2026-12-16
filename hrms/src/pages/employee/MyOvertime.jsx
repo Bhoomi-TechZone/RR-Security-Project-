@@ -19,7 +19,7 @@ import Dropdown from '../../components/common/Dropdown';
 import Toast from '../../components/common/Toast';
 import RequestBackButton from '../../components/common/RequestBackButton';
 import authService from '../../services/authService';
-import { addHubRequest } from '../../data/requestHubData';
+import hrRequestService from '../../services/hrRequestService';
 import styles from './EmployeeModulePage.module.css';
 
 const INITIAL_OVERTIME_REQUESTS = [
@@ -174,29 +174,18 @@ export default function MyOvertime() {
 
     persist([newItem, ...records]);
 
-    addHubRequest({
-      id: newId,
+    hrRequestService.createRequest(currentUser?.companyId || 'RRS8392014SEC', {
       categoryId: 'overtime',
       categoryLabel: 'Overtime',
       employeeId,
       employeeName,
       designation: currentUser?.designation || 'Staff Member',
       site: form.site,
-      submittedDate: today,
-      summary: `${hrs} hrs overtime on ${form.shift} (${formatDate(form.date)})`,
-      amountOrMetric: `${hrs} hrs`,
-      priority: hrs >= 4 ? 'High' : 'Normal',
-      stage: 'Pending Manager Approval',
-      status: 'Pending',
-      reason: form.reason.trim(),
-      remarks: '',
-      details: {
-        Date: formatDate(form.date),
-        Shift: form.shift,
-        Site: form.site,
-        'OT Hours': `${hrs} hrs (Est. ${formatINR(amount)})`
-      }
-    });
+      date: form.date,
+      shift: form.shift,
+      hours: hrs,
+      reason: form.reason.trim()
+    }).catch(() => {});
 
     setIsModalOpen(false);
     setForm({

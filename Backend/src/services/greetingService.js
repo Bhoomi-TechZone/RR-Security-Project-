@@ -55,6 +55,54 @@ HR Department
   }
 };
 
+export const DEFAULT_GREETINGS_SCHEDULE = {
+  autoSendEnabled: true,
+  sendTime: '09:00',
+  timezone: 'Asia/Kolkata'
+};
+
+export const resolveIanaTimezone = (rawTz) => {
+  const candidate = String(rawTz || 'Asia/Kolkata').split('(')[0].trim() || 'Asia/Kolkata';
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: candidate }).format(new Date());
+    return candidate;
+  } catch {
+    return 'Asia/Kolkata';
+  }
+};
+
+export const getZonedNowParts = (rawTz = 'Asia/Kolkata', dateObj = new Date()) => {
+  const timeZone = resolveIanaTimezone(rawTz);
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false
+  }).formatToParts(dateObj);
+
+  const map = {};
+  for (const p of parts) {
+    if (p.type !== 'literal') map[p.type] = p.value;
+  }
+  const year = parseInt(map.year, 10) || dateObj.getFullYear();
+  const month = parseInt(map.month, 10) || dateObj.getMonth() + 1;
+  const day = parseInt(map.day, 10) || dateObj.getDate();
+  const rawHour = map.hour === '24' ? '00' : String(map.hour || '00').padStart(2, '0');
+  const rawMin = String(map.minute || '00').padStart(2, '0');
+
+  return {
+    timeZone,
+    year,
+    month,
+    day,
+    isoDate: `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
+    hhmm: `${rawHour}:${rawMin}`
+  };
+};
+
 /**
  * Universal Date Parser for standard date strings (YYYY-MM-DD, DD-MM-YYYY, MM/DD/YYYY, ISO, etc.)
  * Intelligently resolves day and month regardless of US or Indian date formatting.
@@ -431,11 +479,15 @@ export const dispatchGreetingsForCompany = async (company, options = {}) => {
     ? [...company.preferences.greetingsHistory]
     : [];
 
-  const now = new Date();
-  const currentYear = now.getFullYear();
-  const todayMonth = now.getMonth() + 1;
-  const todayDay = now.getDate();
-  const todayIsoDate = `${currentYear}-${String(todayMonth).padStart(2, '0')}-${String(todayDay).padStart(2, '0')}`;
+  const nowParts =
+    options.nowParts ||
+    getZonedNowParts(
+      savedConfig.schedule?.timezone || company.timeZone || DEFAULT_GREETINGS_SCHEDULE.timezone
+    );
+  const currentYear = nowParts.year;
+  const todayMonth = nowParts.month;
+  const todayDay = nowParts.day;
+  const todayIsoDate = nowParts.isoDate;
 
   // Query employees matching any format of active company association
   const employees = await Employee.find({
@@ -1168,5 +1220,86 @@ export const dispatchAllCompaniesGreetings = async (options = {}) => {
   } catch (error) {
     console.error('[GreetingService] Critical failure in dispatchAllCompaniesGreetings:', error);
     return { success: false, error: error.message };
+  }
+};
+
+const activeScheduledDispatches = new Set();
+
+/**
+ * Per-Company Scheduled Auto-Dispatch Engine
+ * Checks each active company's configured sendTime & timezone and dispatches automatically without manual action.
+ */
+export const runScheduledGreetingsCheck = async () => {
+  try {
+    const companies = await Company.find({ status: 'Active' });
+
+    for (const comp of companies) {
+      const compKey = String(comp._id);
+      if (activeScheduledDispatches.has(compKey)) continue;
+
+      try {
+        const schedule = comp.preferences?.greetingsConfig?.schedule || {};
+        const autoSendEnabled =
+          schedule.autoSendEnabled !== undefined
+            ? Boolean(schedule.autoSendEnabled)
+            : DEFAULT_GREETINGS_SCHEDULE.autoSendEnabled;
+
+        if (!autoSendEnabled) continue;
+
+        const sendTime = /^\d{2}:\d{2}$/.test(String(schedule.sendTime || ''))
+          ? String(schedule.sendTime)
+          : DEFAULT_GREETINGS_SCHEDULE.sendTime;
+
+        const tz = resolveIanaTimezone(
+          schedule.timezone || comp.timeZone || DEFAULT_GREETINGS_SCHEDULE.timezone
+        );
+        const nowParts = getZonedNowParts(tz);
+        const lastAutoDate = comp.preferences?.greetingsLastAutoSentDate || '';
+
+        if (lastAutoDate === nowParts.isoDate) continue;
+        if (nowParts.hhmm < sendTime) continue;
+
+        activeScheduledDispatches.add(compKey);
+
+        // Atomically claim today's scheduled run so overlapping ticks/workers never double-dispatch
+        const claim = await Company.updateOne(
+          {
+            _id: comp._id,
+            'preferences.greetingsLastAutoSentDate': { $ne: nowParts.isoDate }
+          },
+          {
+            $set: {
+              'preferences.greetingsLastAutoSentDate': nowParts.isoDate,
+              'preferences.greetingsLastAutoSentAt': new Date()
+            }
+          }
+        );
+
+        if (claim.modifiedCount > 0) {
+          console.log(
+            `[GreetingScheduler] Auto-dispatching greetings for ${comp.name || comp.companyId} (scheduled ${sendTime} ${tz}, current ${nowParts.hhmm})`
+          );
+          try {
+            await dispatchGreetingsForCompany(comp, { force: false, nowParts });
+          } catch (dispatchErr) {
+            // Roll back today's claim if dispatch threw before completion so next tick retries
+            await Company.updateOne(
+              { _id: comp._id, 'preferences.greetingsLastAutoSentDate': nowParts.isoDate },
+              { $set: { 'preferences.greetingsLastAutoSentDate': lastAutoDate } }
+            ).catch(() => {});
+            throw dispatchErr;
+          }
+        }
+      } catch (err) {
+        console.warn(
+          `[GreetingScheduler] Error checking company ${comp.name || comp.companyId}:`,
+          err.message
+        );
+      } finally {
+        activeScheduledDispatches.delete(compKey);
+      }
+    }
+  } catch (error) {
+    console.error('[GreetingScheduler] Critical error in runScheduledGreetingsCheck:', error);
   }
 };

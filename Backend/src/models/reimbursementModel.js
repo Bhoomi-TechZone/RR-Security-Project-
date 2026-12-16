@@ -21,7 +21,6 @@ const reimbursementClaimSchema = new mongoose.Schema({
   claimId: {
     type: String,
     required: true,
-    unique: true,
     index: true,
   },
   employeeId: {
@@ -51,7 +50,7 @@ const reimbursementClaimSchema = new mongoose.Schema({
   },
   clientName: {
     type: String,
-    default: 'RR Security',
+    default: '',
   },
   expenseType: {
     type: String,
@@ -103,13 +102,21 @@ const reimbursementClaimSchema = new mongoose.Schema({
     type: String,
     default: '',
   },
+  receiptName: {
+    type: String,
+    default: '',
+  },
   receiptsCount: {
     type: Number,
     default: 1,
   },
+  purpose: {
+    type: String,
+    default: '',
+  },
   approvalStatus: {
     type: String,
-    enum: ['Pending Approval', 'Approved', 'Rejected', 'Sent Back', 'Draft'],
+    enum: ['Pending Approval', 'Approved', 'Rejected', 'Sent Back', 'Draft', 'Withdrawn'],
     default: 'Pending Approval',
     index: true,
   },
@@ -141,6 +148,18 @@ const reimbursementClaimSchema = new mongoose.Schema({
     default: '',
   },
   includedInPayroll: {
+    type: Boolean,
+    default: false,
+  },
+  payrollIncluded: {
+    type: Boolean,
+    default: false,
+  },
+  reimbursementHead: {
+    type: String,
+    default: '',
+  },
+  taxable: {
     type: Boolean,
     default: false,
   },
@@ -212,8 +231,44 @@ const expenseTypeSchema = new mongoose.Schema({
   timestamps: true,
 });
 
+reimbursementClaimSchema.index({ companyId: 1, claimId: 1 }, { unique: true });
+expenseTypeSchema.index({ companyId: 1, code: 1 }, { unique: true });
+
 export const ReimbursementClaim = mongoose.model('ReimbursementClaim', reimbursementClaimSchema);
 export const ExpenseType = mongoose.model('ExpenseType', expenseTypeSchema);
+
+// Clean up legacy global claimId unique index and any duplicate (companyId, code) ExpenseTypes on DB open
+mongoose.connection.once('open', async () => {
+  try {
+    const claimIndexes = await ReimbursementClaim.collection.indexes();
+    const legacyClaimIdx = claimIndexes.find((idx) => idx.name === 'claimId_1' && idx.unique);
+    if (legacyClaimIdx) {
+      await ReimbursementClaim.collection.dropIndex('claimId_1');
+    }
+  } catch {
+    // Ignore if collection not created yet
+  }
+
+  try {
+    const allTypes = await ExpenseType.find({}).sort({ updatedAt: -1, createdAt: -1 }).lean();
+    const seen = new Set();
+    const duplicateIds = [];
+    for (const doc of allTypes) {
+      const key = `${doc.companyId}::${String(doc.code || doc.name || '').trim().toUpperCase()}`;
+      if (seen.has(key)) {
+        duplicateIds.push(doc._id);
+      } else {
+        seen.add(key);
+      }
+    }
+    if (duplicateIds.length > 0) {
+      await ExpenseType.deleteMany({ _id: { $in: duplicateIds } });
+    }
+    await ExpenseType.syncIndexes();
+  } catch {
+    // Ignore startup cleanup errors
+  }
+});
 
 export default {
   ReimbursementClaim,
