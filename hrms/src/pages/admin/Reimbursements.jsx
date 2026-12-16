@@ -3,6 +3,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Receipt, Plus, Download, Tag, BarChart3, Check, X, AlertCircle, Loader2, RefreshCw
 } from 'lucide-react';
+import * as XLSX from 'xlsx';
 import styles from './Reimbursements.module.css';
 
 import AdminLayout from '../../components/layout/AdminLayout';
@@ -134,6 +135,19 @@ export default function Reimbursements() {
   }, [compId]);
 
   useEffect(() => {
+    setClaimsList([]);
+    setExpenseTypes([]);
+    setEmployees([]);
+    setSelectedClaimForDrawer(null);
+    setEditingClaim(null);
+    setIsCreateModalOpen(false);
+    setSearchQuery('');
+    setSubStatusFilter('All');
+    setSelectedDepartment('All');
+    setSelectedLocation('All');
+    setSelectedExpenseType('All');
+    setSelectedPaymentStatus('All');
+    setSelectedMonth('');
     fetchReimbursementData();
   }, [fetchReimbursementData]);
 
@@ -154,28 +168,17 @@ export default function Reimbursements() {
     return ['All', ...Array.from(locs)];
   }, [employees, claimsList]);
 
-  // Summary Metrics calculated dynamically from real claims
-  const metrics = useMemo(() => {
-    const normalized = claimsList.map(c => ({
-      ...c,
-      id: c._id || c.id || c.claimId,
-      amount: Number(c.claimedAmount || c.amount || 0),
-      approvedAmount: Number(c.approvedAmount || 0),
-      paidAmount: Number(c.paidAmount || 0),
-      date: c.expenseDate || '',
-    }));
-    return calculateReimbursementMetrics(normalized);
-  }, [claimsList]);
-
-  // Filtered Claims
-  const filteredClaims = useMemo(() => {
+  const normalizedClaims = useMemo(() => {
     return claimsList.map(c => ({
       ...c,
       id: c._id || c.id || c.claimId,
-      amount: Number(c.claimedAmount || c.amount || 0),
+      amount: Number(c.claimedAmount ?? c.amount ?? 0),
+      claimedAmount: Number(c.claimedAmount ?? c.amount ?? 0),
       approvedAmount: Number(c.approvedAmount || 0),
       paidAmount: Number(c.paidAmount || 0),
-      submittedDate: c.createdAt ? new Date(c.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '',
+      clientName: c.clientName || c.client || '',
+      date: c.expenseDate || '',
+      submittedDate: c.createdAt ? new Date(c.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : (c.expenseDate || ''),
       approvalHistory: Array.isArray(c.auditTrail) && c.auditTrail.length > 0 ? c.auditTrail.map(a => ({
         action: a.action,
         person: a.by,
@@ -184,7 +187,17 @@ export default function Reimbursements() {
         time: '',
         comment: a.notes
       })) : []
-    })).filter(claim => {
+    }));
+  }, [claimsList]);
+
+  // Summary Metrics calculated dynamically from real claims
+  const metrics = useMemo(() => {
+    return calculateReimbursementMetrics(normalizedClaims);
+  }, [normalizedClaims]);
+
+  // Filtered Claims
+  const filteredClaims = useMemo(() => {
+    return normalizedClaims.filter(claim => {
       // Search
       const q = searchQuery.toLowerCase().trim();
       const matchesSearch = !q || 
@@ -341,8 +354,47 @@ export default function Reimbursements() {
     }
   };
 
+  const handleDeleteExpenseType = (type) => {
+    setConfirmModal({
+      isOpen: true,
+      title: 'Delete Expense Category',
+      message: `Are you sure you want to delete "${type.name}" (${type.code})?`,
+      onConfirm: async () => {
+        try {
+          await reimbursementService.deleteExpenseType(compId, type._id || type.id || type.code);
+          showToast(`Expense category "${type.name}" deleted.`);
+          fetchReimbursementData();
+        } catch (err) {
+          showToast(err.message || 'Failed to delete expense category', 'danger');
+        }
+      }
+    });
+  };
+
   const handleExport = (type) => {
-    showToast(`Exporting Reimbursements ${type.toUpperCase()} report...`, 'info');
+    if (type === 'pdf') {
+      window.print();
+      return;
+    }
+    const rows = filteredClaims.map((c) => ({
+      'Claim ID': c.claimId,
+      'Employee Code': c.employeeCode || c.employeeId,
+      'Employee Name': c.employeeName,
+      Department: c.department || '',
+      Site: c.site || '',
+      'Expense Date': c.expenseDate || '',
+      'Expense Type': c.expenseType || '',
+      'Claimed Amount': Number(c.claimedAmount || 0),
+      'Approved Amount': Number(c.approvedAmount || 0),
+      'Paid Amount': Number(c.paidAmount || 0),
+      'Approval Status': c.approvalStatus || '',
+      'Payment Status': c.paymentStatus || ''
+    }));
+    const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{ Message: 'No claims found' }]);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Reimbursements');
+    XLSX.writeFile(wb, `Reimbursements_${compId}_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    showToast('Reimbursement report exported to Excel.');
   };
 
   return (
@@ -534,6 +586,7 @@ export default function Reimbursements() {
             expenseTypes={expenseTypes}
             onSaveExpenseType={handleSaveExpenseType}
             onToggleStatus={handleToggleExpenseTypeStatus}
+            onDeleteExpenseType={handleDeleteExpenseType}
             addTrigger={addExpenseTypeTrigger}
           />
         )}
@@ -541,7 +594,7 @@ export default function Reimbursements() {
         {/* TAB 3: REPORTS & ANALYTICS */}
         {activeTab === 'reports' && (
           <ReimbursementReports
-            claims={claimsList}
+            claims={normalizedClaims}
             expenseTypes={expenseTypes}
             onExport={handleExport}
           />
@@ -572,6 +625,8 @@ export default function Reimbursements() {
             editingClaim={editingClaim}
             expenseTypes={expenseTypes}
             employees={employees}
+            companyId={compId}
+            companyName={activeCompany?.name || ''}
           />
         )}
 

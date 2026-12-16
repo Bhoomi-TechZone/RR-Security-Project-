@@ -4,18 +4,18 @@ import styles from '../../pages/admin/Reimbursements.module.css';
 import { REIMBURSEMENT_HEADS } from '../../data/reimbursementData';
 import storageService from '../../services/storageService';
 
-export default function ReimbursementForm({ isOpen, onClose, onSave, editingClaim, expenseTypes, employees }) {
+export default function ReimbursementForm({ isOpen, onClose, onSave, editingClaim, expenseTypes, employees, companyId, companyName = '' }) {
   if (!isOpen) return null;
 
-  const [selectedEmpId, setSelectedEmpId] = useState(editingClaim?.employeeId || employees[0]?.id || '');
+  const [selectedEmpId, setSelectedEmpId] = useState(editingClaim?.employeeId || employees[0]?.employeeId || employees[0]?.id || '');
   const [expenseDate, setExpenseDate] = useState(editingClaim?.expenseDate || new Date().toISOString().split('T')[0]);
   const [expenseType, setExpenseType] = useState(editingClaim?.expenseType || expenseTypes[0]?.name || '');
-  const [amount, setAmount] = useState(editingClaim?.amount || '');
-  const [purpose, setPurpose] = useState(editingClaim?.purpose || '');
+  const [amount, setAmount] = useState(editingClaim?.claimedAmount ?? editingClaim?.amount ?? '');
+  const [purpose, setPurpose] = useState(editingClaim?.description || editingClaim?.purpose || '');
   
   // Payroll Options
   const [payWithSalary, setPayWithSalary] = useState(editingClaim?.payrollIncluded ?? true);
-  const [payrollMonth, setPayrollMonth] = useState(editingClaim?.payrollMonth || '2026-03');
+  const [payrollMonth, setPayrollMonth] = useState(editingClaim?.payrollMonth || new Date().toISOString().slice(0, 7));
   const [reimbursementHead, setReimbursementHead] = useState(editingClaim?.reimbursementHead || REIMBURSEMENT_HEADS[0]);
   const [isTaxable, setIsTaxable] = useState(editingClaim?.taxable ?? false);
 
@@ -35,7 +35,7 @@ export default function ReimbursementForm({ isOpen, onClose, onSave, editingClai
     const file = e.dataTransfer ? e.dataTransfer.files[0] : e.target.files[0];
     if (file) {
       try {
-        const uploaded = await storageService.uploadFile(file, 'documents', 'RRS8392014SEC');
+        const uploaded = await storageService.uploadFile(file, 'documents', companyId || 'RRS8392014SEC');
         setReceiptFile({
           fileName: file.name,
           fileSize: `${Math.round(file.size / 1024)} KB`,
@@ -67,13 +67,13 @@ export default function ReimbursementForm({ isOpen, onClose, onSave, editingClai
 
     const payload = {
       ...(editingClaim || {}),
-      employeeId: activeEmployee._id || activeEmployee.id || activeEmployee.employeeId,
+      employeeId: activeEmployee.employeeId || activeEmployee.employeeCode || activeEmployee._id || activeEmployee.id,
       employeeCode: activeEmployee.employeeId || activeEmployee.employeeCode || '',
       employeeName: activeEmployee.name || activeEmployee.employeeName || 'Employee',
-      department: activeEmployee.department || 'Security',
+      department: activeEmployee.department || 'General',
       designation: activeEmployee.designation || 'Staff',
-      client: activeEmployee.clientName || activeEmployee.companyName || 'RR Security',
-      clientName: activeEmployee.clientName || activeEmployee.companyName || 'RR Security',
+      client: activeEmployee.clientName || activeEmployee.companyName || companyName || '',
+      clientName: activeEmployee.clientName || activeEmployee.companyName || companyName || '',
       site: activeEmployee.site || activeEmployee.siteLocation || activeEmployee.joiningLocation || 'Main Site',
       expenseDate,
       expenseType,
@@ -119,7 +119,7 @@ export default function ReimbursementForm({ isOpen, onClose, onSave, editingClai
                 required
               >
                 {employees.map(emp => {
-                  const empKey = emp._id || emp.id || emp.employeeId;
+                  const empKey = emp.employeeId || emp.employeeCode || emp._id || emp.id;
                   const empCode = emp.employeeId || emp.employeeCode || '';
                   const empName = emp.name || emp.employeeName || 'Employee';
                   return (
@@ -130,7 +130,7 @@ export default function ReimbursementForm({ isOpen, onClose, onSave, editingClai
                 })}
               </select>
               <span className={styles.helperText}>
-                Site: <strong>{activeEmployee?.site || activeEmployee?.siteLocation || 'Main Site'}</strong> | Client: <strong>{activeEmployee?.clientName || activeEmployee?.companyName || 'RR Security'}</strong>
+                Site: <strong>{activeEmployee?.site || activeEmployee?.siteLocation || 'Main Site'}</strong> | Client: <strong>{activeEmployee?.clientName || activeEmployee?.companyName || companyName || '—'}</strong>
               </span>
             </div>
 
@@ -159,9 +159,11 @@ export default function ReimbursementForm({ isOpen, onClose, onSave, editingClai
                   onChange={(e) => setExpenseType(e.target.value)}
                   required
                 >
-                  {expenseTypes.map(t => (
-                    <option key={t.id} value={t.name}>{t.name} (Cap: ₹{t.maxLimit})</option>
-                  ))}
+                  {expenseTypes
+                    .filter((t) => t.status !== 'Inactive' || t.name === expenseType)
+                    .map(t => (
+                      <option key={t._id || t.id || t.code || t.name} value={t.name}>{t.name} (Cap: ₹{t.maxLimit})</option>
+                    ))}
                 </select>
               </div>
 

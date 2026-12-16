@@ -83,8 +83,9 @@ export default function EmployeePayslipModal({ isOpen, employee, onClose }) {
     if (Number(slipData.earnings.bonus) > 0) list.push({ label: 'Statutory Bonus', amount: slipData.earnings.bonus });
     if (Number(slipData.earnings.overtime) > 0) list.push({ label: 'Overtime Pay', amount: slipData.earnings.overtime });
     if (Number(slipData.earnings.arrears) > 0) list.push({ label: 'Arrears', amount: slipData.earnings.arrears });
+    if (Number(slipData.earnings.loanDisbursement) > 0) list.push({ label: 'Loan Disbursement', amount: slipData.earnings.loanDisbursement });
 
-    const standardKeys = new Set(['basic', 'vda', 'hra', 'conveyance', 'specialAllowance', 'otherAllowance', 'bonus', 'overtime', 'arrears', 'totalGross']);
+    const standardKeys = new Set(['basic', 'vda', 'hra', 'conveyance', 'specialAllowance', 'otherAllowance', 'bonus', 'overtime', 'arrears', 'loanDisbursement', 'totalGross']);
     Object.entries(slipData.earnings).forEach(([k, v]) => {
       if (!standardKeys.has(k) && Number(v) > 0) {
         list.push({ label: k.replace(/([A-Z])/g, ' $1').trim(), amount: Number(v) });

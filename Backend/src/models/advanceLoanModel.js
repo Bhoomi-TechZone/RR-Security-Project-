@@ -8,11 +8,30 @@ const auditTrailSchema = new mongoose.Schema({
 }, { _id: false });
 
 const installmentSchema = new mongoose.Schema({
+  id: { type: String, default: '' },
+  date: { type: String, default: '' },
   month: { type: String, required: true }, // e.g. "2026-09"
+  principal: { type: Number, default: 0 },
+  interest: { type: Number, default: 0 },
   amount: { type: Number, required: true },
+  deductible: { type: Boolean, default: true },
+  isPrepayment: { type: Boolean, default: false },
   status: { type: String, enum: ['pending', 'deducted', 'skipped'], default: 'pending' },
   deductionDate: { type: String, default: null },
   payslipId: { type: String, default: null }
+}, { _id: false });
+
+const loanScheduleRowSchema = new mongoose.Schema({
+  id: { type: String, required: true },
+  isDisbursement: { type: Boolean, default: false },
+  isPrepayment: { type: Boolean, default: false },
+  date: { type: String, required: true },
+  opening: { type: Number, default: 0 },
+  principal: { type: Number, default: 0 },
+  interest: { type: Number, default: 0 },
+  installment: { type: Number, default: 0 },
+  balance: { type: Number, default: 0 },
+  deductible: { type: Boolean, default: true }
 }, { _id: false });
 
 const advanceLoanRequestSchema = new mongoose.Schema({
@@ -29,7 +48,6 @@ const advanceLoanRequestSchema = new mongoose.Schema({
   requestId: {
     type: String,
     required: true,
-    unique: true,
     index: true
   },
   employeeId: {
@@ -109,6 +127,26 @@ const advanceLoanRequestSchema = new mongoose.Schema({
     type: String,
     required: true,
     default: () => new Date().toISOString().slice(0, 10)
+  },
+  issueDate: {
+    type: String,
+    default: ''
+  },
+  deductionStart: {
+    type: String,
+    default: ''
+  },
+  addedInSalary: {
+    type: Boolean,
+    default: false
+  },
+  interestMethod: {
+    type: String,
+    default: 'Interest Free'
+  },
+  schedule: {
+    type: [loanScheduleRowSchema],
+    default: []
   },
   deductionMethod: {
     type: String,
@@ -305,6 +343,21 @@ const deductionHistorySchema = new mongoose.Schema({
   timestamps: true
 });
 
+advanceLoanRequestSchema.index({ companyId: 1, requestId: 1 }, { unique: true });
+
 export const AdvanceLoanRequest = mongoose.model('AdvanceLoanRequest', advanceLoanRequestSchema);
 export const DeductionSchedule = mongoose.model('DeductionSchedule', deductionScheduleSchema);
 export const DeductionHistory = mongoose.model('DeductionHistory', deductionHistorySchema);
+
+// Drop legacy global unique index on requestId if present so requestId is uniquely scoped per companyId
+mongoose.connection.once('open', async () => {
+  try {
+    const indexes = await AdvanceLoanRequest.collection.indexes();
+    const legacy = indexes.find((idx) => idx.name === 'requestId_1' && idx.unique);
+    if (legacy) {
+      await AdvanceLoanRequest.collection.dropIndex('requestId_1');
+    }
+  } catch {
+    // Ignore if collection does not exist yet
+  }
+});

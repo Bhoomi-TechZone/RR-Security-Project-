@@ -49,6 +49,7 @@ const payrollRecordSchema = new mongoose.Schema(
       gratuity: { type: Number, default: 0 },
       overtime: { type: Number, default: 0 },
       arrears: { type: Number, default: 0 },
+      loanDisbursement: { type: Number, default: 0 },
       totalGross: { type: Number, default: 0 },
     },
 

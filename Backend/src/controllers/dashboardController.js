@@ -14,6 +14,9 @@ import { AdvanceLoanRequest } from '../models/advanceLoanModel.js';
 import InventoryRequest from '../models/inventoryRequestModel.js';
 import Overtime from '../models/overtimeModel.js';
 import Separation from '../models/separationModel.js';
+import AttendanceCorrection from '../models/attendanceCorrectionModel.js';
+import Transfer from '../models/transferModel.js';
+import HRRequest from '../models/hrRequestModel.js';
 import { parseDateParts } from '../services/greetingService.js';
 import jwt from 'jsonwebtoken';
 
@@ -277,7 +280,10 @@ export const getAdminDashboardStats = async (req, res) => {
       pendingInvAll,
       companyNotifications,
       statutoryDoc,
-      pastWeekAttendance
+      pastWeekAttendance,
+      pendingAttendanceCorrCount,
+      pendingTransferCount,
+      pendingHrRequestsAgg
     ] = await Promise.all([
       resolvedCompanyIds.length > 0 ? Client.find(clientFilter).select('_id name code companyId').lean() : Promise.resolve([]),
       resolvedCompanyIds.length > 0 ? Attendance.find(attendanceFilter).select('employeeId employeeName department designation clientName companyName status attendanceId').lean() : Promise.resolve([]),
@@ -308,7 +314,13 @@ export const getAdminDashboardStats = async (req, res) => {
           ...(empIds.length > 0 ? [{ employeeId: { $in: empIds } }] : []),
           ...(isRRTarget ? [{ adminEmail: 'rrsecurity@gmail.com' }] : [])
         ]
-      }).select('status date').lean() : Promise.resolve([])
+      }).select('status date').lean() : Promise.resolve([]),
+      resolvedCompanyIds.length > 0 ? AttendanceCorrection.countDocuments({ ...claimsFilter, status: 'pendingCorrection' }) : Promise.resolve(0),
+      resolvedCompanyIds.length > 0 ? Transfer.countDocuments({ ...claimsFilter, status: 'Pending' }) : Promise.resolve(0),
+      resolvedCompanyIds.length > 0 ? HRRequest.aggregate([
+        { $match: { companyId: { $in: resolvedCompanyIds }, status: 'Pending' } },
+        { $group: { _id: '$categoryId', count: { $sum: 1 } } }
+      ]) : Promise.resolve([])
     ]);
 
     let presentToday = todayAttendance.filter(a =>
@@ -725,22 +737,31 @@ export const getAdminDashboardStats = async (req, res) => {
     // Sort all dynamic activities chronologically descending
     recentActivities.sort((a, b) => b.timestamp - a.timestamp);
 
+    const hrReqMap = {};
+    (pendingHrRequestsAgg || []).forEach(r => {
+      if (r._id) hrReqMap[r._id] = r.count || 0;
+    });
+
     // 10b. Open Requests Feed & Per-Category Counts (Strictly Pending / Actionable Requests)
     const openRequests = [];
     const openRequestCounts = {
-      'attendance-correction': 0,
+      'attendance-correction': pendingAttendanceCorrCount || 0,
+      'time-relaxation': hrReqMap['time-relaxation'] || 0,
       leaves: pendingLeaveCount,
-      'leave-encashment': 0,
+      'leave-encashment': hrReqMap['leave-encashment'] || 0,
+      'comp-off': hrReqMap['comp-off'] || 0,
       overtime: pendingOvertimeCount,
-      'shift-change': 0,
+      'shift-change': hrReqMap['shift-change'] || 0,
+      'week-off-change': hrReqMap['week-off-change'] || 0,
       loans: pendingLoansCountExact,
       reimbursement: pendingReimbursementsCount,
-      'it-declaration': 0,
+      'it-declaration': hrReqMap['it-declaration'] || 0,
+      'bank-change': hrReqMap['bank-change'] || 0,
       'asset-requisition': 0,
       uniform: 0,
-      'letter-request': 0,
-      'transfer-request': 0,
-      resignation: pendingExitsCount
+      'letter-request': hrReqMap['letter-request'] || 0,
+      'transfer-request': (pendingTransferCount || 0) + (hrReqMap['transfer-request'] || 0),
+      resignation: (pendingExitsCount || 0) + (hrReqMap.resignation || 0)
     };
 
     if (resolvedCompanyIds.length > 0) {

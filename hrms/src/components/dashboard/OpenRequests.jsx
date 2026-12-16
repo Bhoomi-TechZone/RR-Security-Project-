@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   RotateCcw,
@@ -19,7 +19,7 @@ import {
   CreditCard,
   Clock4
 } from 'lucide-react';
-import { REQUEST_CATEGORIES, getStoredHubRequests } from '../../data/requestHubData';
+import { REQUEST_CATEGORIES } from '../../data/requestHubData';
 import styles from './OpenRequests.module.css';
 
 const CATEGORY_META = {
@@ -56,39 +56,20 @@ function OpenRequests({
     ? '/user/hr-management/requests'
     : '/admin/hr-management/requests';
 
-  const [hubRequests, setHubRequests] = useState(() => getStoredHubRequests());
+  const [hubRequests] = useMemo(() => [[]], []);
 
-  useEffect(() => {
-    const syncHub = () => setHubRequests(getStoredHubRequests());
-    window.addEventListener('storage', syncHub);
-    window.addEventListener('novaspark:hub-requests-updated', syncHub);
-    return () => {
-      window.removeEventListener('storage', syncHub);
-      window.removeEventListener('novaspark:hub-requests-updated', syncHub);
-    };
-  }, []);
-
-  // Compute live per-category pending counts (merges backend counts with Request Hub pending counts)
+  // Compute live per-category pending counts strictly from backend counts & openRequests
   const resolvedCounts = useMemo(() => {
-    const hubCounts = {};
-    hubRequests.forEach((req) => {
-      if (req.status === 'Pending') {
-        hubCounts[req.categoryId] = (hubCounts[req.categoryId] || 0) + 1;
-      }
-    });
-
     if (counts && typeof counts === 'object') {
-      const merged = { ...hubCounts };
+      const merged = {};
       Object.entries(counts).forEach(([key, val]) => {
-        const num = Number(val) || 0;
-        merged[key] = num > 0 ? num : (hubCounts[key] || 0);
+        merged[key] = Number(val) || 0;
       });
       return merged;
     }
 
     const derived = {
-      ...hubCounts,
-      leaves: Math.max(Number(quickInsights?.leaveRequests) || 0, hubCounts.leaves || 0),
+      leaves: Number(quickInsights?.leaveRequests) || 0,
     };
 
     const sourceList = Array.isArray(openRequests) && openRequests.length > 0
@@ -101,16 +82,16 @@ function OpenRequests({
       if (item.type === 'employee' || ['approved', 'rejected', 'new joiner', 'assigned'].includes(tag)) {
         return;
       }
-      if (item.type === 'reimbursement') derived.reimbursement += 1;
-      else if (item.type === 'loan') derived.loans += 1;
-      else if (item.type === 'asset') derived['asset-requisition'] += 1;
-      else if (item.type === 'uniform') derived.uniform += 1;
+      if (item.type === 'reimbursement') derived.reimbursement = (derived.reimbursement || 0) + 1;
+      else if (item.type === 'loan') derived.loans = (derived.loans || 0) + 1;
+      else if (item.type === 'asset') derived['asset-requisition'] = (derived['asset-requisition'] || 0) + 1;
+      else if (item.type === 'uniform') derived.uniform = (derived.uniform || 0) + 1;
       else if (item.type === 'inventory') {
         const msg = String(item.message || '').toLowerCase();
         if (msg.includes('shirt') || msg.includes('pant') || msg.includes('uniform') || msg.includes('shoe') || msg.includes('cap')) {
-          derived.uniform += 1;
+          derived.uniform = (derived.uniform || 0) + 1;
         } else {
-          derived['asset-requisition'] += 1;
+          derived['asset-requisition'] = (derived['asset-requisition'] || 0) + 1;
         }
       }
     });

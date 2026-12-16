@@ -1,7 +1,39 @@
+import mongoose from 'mongoose';
 import { ReimbursementClaim, ExpenseType } from '../models/reimbursementModel.js';
 import Employee from '../models/employeeModel.js';
 import { createSystemNotification } from './notificationController.js';
 import { rejectIfPeriodClosed } from '../services/periodLockService.js';
+
+const isMasterRRUser = (user) => {
+  if (!user || !user.email) return false;
+  const email = String(user.email).toLowerCase();
+  return (
+    email === 'rrsecurity@gmail.com' ||
+    email === 'admin@rrsecurity.com' ||
+    email.includes('rrsecurity')
+  );
+};
+
+/**
+ * Strictly resolve tenant companyId for all reimbursement operations.
+ * Non-master company accounts are always pinned to their own user.companyId.
+ */
+const resolveScopedCompanyId = (req, candidate = null) => {
+  const user = req.user;
+  const requested = req.headers['x-company-id'] || candidate || '';
+  if (isMasterRRUser(user)) {
+    return requested || user?.companyId || 'RRS8392014SEC';
+  }
+  return user?.companyId || requested || 'RRS8392014SEC';
+};
+
+const buildIdOrClaimFilter = (companyId, id) => {
+  const or = [{ claimId: id }];
+  if (mongoose.isValidObjectId(id)) {
+    or.unshift({ _id: id });
+  }
+  return { companyId, $or: or };
+};
 
 const DEFAULT_EXPENSE_TYPES = [
   { name: 'Travel / Conveyance', code: 'TRV', category: 'Travel', maxLimit: 15000, requiresReceipt: true, taxExempt: true, status: 'Active', description: 'Fuel, cab, public transit, and travel expenses incurred during official duty.' },
@@ -15,15 +47,24 @@ const DEFAULT_EXPENSE_TYPES = [
 ];
 
 /**
- * Helper to generate sequential Claim ID: CLM-YYYY-XXX
+ * Helper to generate sequential Claim ID per company: CLM-YYYY-XXX
  */
 const generateClaimId = async (companyId) => {
   const currentYear = new Date().getFullYear();
-  const count = await ReimbursementClaim.countDocuments({
-    companyId,
-    claimId: new RegExp(`^CLM-${currentYear}-`, 'i'),
-  });
-  return `CLM-${currentYear}-${String(count + 1).padStart(3, '0')}`;
+  const regex = new RegExp(`^CLM-${currentYear}-(\\d+)$`, 'i');
+  const existing = await ReimbursementClaim.find({ companyId, claimId: regex })
+    .select('claimId')
+    .lean();
+
+  let maxNum = 0;
+  for (const doc of existing) {
+    const m = String(doc.claimId || '').match(regex);
+    if (m) {
+      const n = parseInt(m[1], 10);
+      if (!Number.isNaN(n) && n > maxNum) maxNum = n;
+    }
+  }
+  return `CLM-${currentYear}-${String(maxNum + 1).padStart(3, '0')}`;
 };
 
 /**
@@ -34,7 +75,7 @@ const generateClaimId = async (companyId) => {
 export const getReimbursementClaims = async (req, res) => {
   try {
     const user = req.user;
-    const companyId = req.headers['x-company-id'] || req.query.companyId || user.companyId || 'RRS8392014SEC';
+    const companyId = resolveScopedCompanyId(req, req.query.companyId);
     const { status, paymentStatus, department, site, expenseType, month, search, employeeId } = req.query;
 
     const query = { companyId };
@@ -112,25 +153,25 @@ export const getReimbursementClaims = async (req, res) => {
 export const createReimbursementClaim = async (req, res) => {
   try {
     const user = req.user;
-    const companyId = req.headers['x-company-id'] || req.body.companyId || user.companyId || 'RRS8392014SEC';
+    const companyId = resolveScopedCompanyId(req, req.body.companyId);
     const adminEmail = user?.email || 'admin@rrsecurity.com';
     const data = req.body;
 
-    // Resolve employee details
+    // Resolve employee details strictly scoped to this company
     let empCode = data.employeeCode || data.employeeId || '';
     let empName = data.employeeName || '';
-    let dept = data.department || 'Security';
+    let dept = data.department || 'General';
     let desig = data.designation || 'Staff';
     let site = data.site || 'Main Site';
-    let clientName = data.clientName || 'RR Security';
+    let clientName = data.clientName || '';
 
-    if (data.employeeId) {
-      const emp = await Employee.findOne({
-        $or: [
-          { employeeId: data.employeeId },
-          { _id: data.employeeId },
-        ],
-      });
+    const lookupEmpId = data.employeeId || data.employeeCode;
+    if (lookupEmpId) {
+      const empOr = [{ employeeId: lookupEmpId }, { employeeCode: lookupEmpId }];
+      if (mongoose.isValidObjectId(lookupEmpId)) {
+        empOr.push({ _id: lookupEmpId });
+      }
+      const emp = await Employee.findOne({ companyId, $or: empOr }).lean();
       if (emp) {
         empCode = emp.employeeId || emp.employeeCode || empCode;
         empName = emp.name || empName;
@@ -142,7 +183,7 @@ export const createReimbursementClaim = async (req, res) => {
     }
 
     const claimId = data.claimId || await generateClaimId(companyId);
-    const claimedAmt = Number(data.claimedAmount) || 0;
+    const claimedAmt = Number(data.claimedAmount ?? data.amount) || 0;
     const expenseDate = data.expenseDate || new Date().toISOString().slice(0, 10);
     const claimMonth = expenseDate ? expenseDate.slice(0, 7) : new Date().toISOString().slice(0, 7);
     const claimYear = Number(claimMonth.split('-')[0]) || new Date().getFullYear();
@@ -155,7 +196,7 @@ export const createReimbursementClaim = async (req, res) => {
       companyId,
       adminEmail,
       claimId,
-      employeeId: data.employeeId || empCode,
+      employeeId: empCode || data.employeeId,
       employeeCode: empCode,
       employeeName: empName,
       department: dept,
@@ -169,11 +210,18 @@ export const createReimbursementClaim = async (req, res) => {
       claimYear,
       claimedAmount: claimedAmt,
       approvedAmount: data.approvedAmount !== undefined ? Number(data.approvedAmount) : 0,
-      description: data.description || '',
+      description: data.description || data.purpose || '',
+      purpose: data.purpose || data.description || '',
       receiptNumber: data.receiptNumber || '',
       merchantName: data.merchantName || '',
-      billAttachmentUrl: data.billAttachmentUrl || '',
+      billAttachmentUrl: data.billAttachmentUrl || data.receipt?.url || data.receipt?.previewUrl || '',
+      receiptName: data.receiptName || data.receipt?.fileName || '',
       receiptsCount: data.receiptsCount || 1,
+      payrollMonth: data.payrollMonth || '',
+      payrollIncluded: Boolean(data.payrollIncluded),
+      includedInPayroll: Boolean(data.includedInPayroll || data.payrollIncluded),
+      reimbursementHead: data.reimbursementHead || '',
+      taxable: Boolean(data.taxable),
       approvalStatus: data.approvalStatus || 'Pending Approval',
       paymentStatus: 'Unpaid',
       paymentMethod: '—',
@@ -187,23 +235,27 @@ export const createReimbursementClaim = async (req, res) => {
       ],
     });
 
-    // Dynamically notify Company Admin
-    await createSystemNotification({
-      companyId,
-      adminEmail,
-      recipientRole: 'admin',
-      recipientId: 'admin',
-      type: 'reimbursement',
-      title: `New Reimbursement Claim: ${data.expenseType || 'Expense'}`,
-      message: `${empName} (${data.employeeId || empCode}) submitted a claim of ₹${claimedAmt.toLocaleString('en-IN')} for ${data.expenseType}.`,
-      employeeId: data.employeeId || empCode,
-      employeeName: empName,
-      clientName: clientName || '',
-      targetModule: 'reimbursements',
-      targetUrl: '/admin/reimbursements',
-      referenceId: claimId,
-      priority: claimedAmt > 10000 ? 'important' : 'normal'
-    });
+    // Dynamically notify Company Admin (non-blocking)
+    try {
+      await createSystemNotification({
+        companyId,
+        adminEmail,
+        recipientRole: 'admin',
+        recipientId: 'admin',
+        type: 'reimbursement',
+        title: `New Reimbursement Claim: ${data.expenseType || 'Expense'}`,
+        message: `${empName} (${empCode || data.employeeId}) submitted a claim of ₹${claimedAmt.toLocaleString('en-IN')} for ${data.expenseType}.`,
+        employeeId: empCode || data.employeeId,
+        employeeName: empName,
+        clientName: clientName || '',
+        targetModule: 'reimbursements',
+        targetUrl: '/admin/reimbursements',
+        referenceId: claimId,
+        priority: claimedAmt > 10000 ? 'important' : 'normal'
+      });
+    } catch (notifErr) {
+      console.warn('Non-fatal notification error in createReimbursementClaim:', notifErr.message);
+    }
 
     return res.status(201).json({
       success: true,
@@ -228,14 +280,11 @@ export const createReimbursementClaim = async (req, res) => {
 export const updateReimbursementClaim = async (req, res) => {
   try {
     const user = req.user;
-    const companyId = req.headers['x-company-id'] || req.body.companyId || user.companyId || 'RRS8392014SEC';
+    const companyId = resolveScopedCompanyId(req, req.body?.companyId);
     const { id } = req.params;
     const updateData = req.body;
 
-    const claim = await ReimbursementClaim.findOne({
-      companyId,
-      $or: [{ _id: id }, { claimId: id }],
-    });
+    const claim = await ReimbursementClaim.findOne(buildIdOrClaimFilter(companyId, id));
 
     if (!claim) {
       return res.status(404).json({
@@ -244,16 +293,48 @@ export const updateReimbursementClaim = async (req, res) => {
       });
     }
 
+    const isEmployeeUser = user?.role === 'employee';
+    if (isEmployeeUser) {
+      const empId = user.employeeId || user.id;
+      if (empId && claim.employeeId !== empId && claim.employeeCode !== empId) {
+        return res.status(403).json({
+          success: false,
+          message: 'Not authorized to modify this claim.',
+        });
+      }
+      if (claim.approvalStatus !== 'Pending Approval') {
+        return res.status(400).json({
+          success: false,
+          message: 'Only pending claims can be modified or withdrawn.',
+        });
+      }
+    }
+
     if (await rejectIfPeriodClosed({ companyId, date: updateData.expenseDate || claim.expenseDate, month: claim.claimMonth }, res, 'modify reimbursement claims')) {
       return;
     }
 
+    if (isEmployeeUser && updateData.approvalStatus === 'Withdrawn') {
+      claim.approvalStatus = 'Withdrawn';
+      claim.auditTrail = claim.auditTrail || [];
+      claim.auditTrail.push({
+        action: 'Claim Withdrawn',
+        by: user?.name || user?.email || 'Employee',
+        date: new Date().toISOString().slice(0, 10),
+        notes: 'Withdrawn by employee.',
+      });
+      await claim.save();
+      return res.status(200).json({
+        success: true,
+        message: `✓ Claim ${claim.claimId} withdrawn.`,
+        claim: claim.toJSON(),
+      });
+    }
+
     // Apply allowed updates
-    const fields = [
-      'expenseType', 'expenseCategory', 'expenseDate', 'claimedAmount',
-      'approvedAmount', 'description', 'receiptNumber', 'merchantName',
-      'billAttachmentUrl', 'receiptsCount', 'department', 'site', 'clientName',
-    ];
+    const fields = isEmployeeUser
+      ? ['expenseType', 'expenseCategory', 'expenseDate', 'claimedAmount', 'description', 'purpose', 'receiptNumber', 'merchantName', 'billAttachmentUrl', 'receiptName']
+      : ['expenseType', 'expenseCategory', 'expenseDate', 'claimedAmount', 'approvedAmount', 'description', 'purpose', 'receiptNumber', 'merchantName', 'billAttachmentUrl', 'receiptName', 'receiptsCount', 'department', 'site', 'clientName', 'payrollMonth', 'payrollIncluded', 'reimbursementHead', 'taxable'];
 
     fields.forEach((f) => {
       if (updateData[f] !== undefined) {
@@ -261,6 +342,7 @@ export const updateReimbursementClaim = async (req, res) => {
       }
     });
 
+    claim.auditTrail = claim.auditTrail || [];
     claim.auditTrail.push({
       action: 'Claim Updated',
       by: user?.name || user?.email || 'Admin',
@@ -293,13 +375,10 @@ export const updateReimbursementClaim = async (req, res) => {
 export const deleteReimbursementClaim = async (req, res) => {
   try {
     const user = req.user;
-    const companyId = req.headers['x-company-id'] || user.companyId || 'RRS8392014SEC';
+    const companyId = resolveScopedCompanyId(req, req.query?.companyId);
     const { id } = req.params;
 
-    const claim = await ReimbursementClaim.findOne({
-      companyId,
-      $or: [{ _id: id }, { claimId: id }],
-    });
+    const claim = await ReimbursementClaim.findOne(buildIdOrClaimFilter(companyId, id));
 
     if (!claim) {
       return res.status(404).json({
@@ -336,14 +415,11 @@ export const deleteReimbursementClaim = async (req, res) => {
 export const reviewReimbursementClaim = async (req, res) => {
   try {
     const user = req.user;
-    const companyId = req.headers['x-company-id'] || req.body.companyId || user.companyId || 'RRS8392014SEC';
+    const companyId = resolveScopedCompanyId(req, req.body?.companyId);
     const { id } = req.params;
     const { action, approvedAmount, remarks, rejectionReason, sendBackReason } = req.body;
 
-    const claim = await ReimbursementClaim.findOne({
-      companyId,
-      $or: [{ _id: id }, { claimId: id }],
-    });
+    const claim = await ReimbursementClaim.findOne(buildIdOrClaimFilter(companyId, id));
 
     if (!claim) {
       return res.status(404).json({
@@ -457,14 +533,11 @@ export const reviewReimbursementClaim = async (req, res) => {
 export const processReimbursementPayment = async (req, res) => {
   try {
     const user = req.user;
-    const companyId = req.headers['x-company-id'] || req.body.companyId || user.companyId || 'RRS8392014SEC';
+    const companyId = resolveScopedCompanyId(req, req.body?.companyId);
     const { id } = req.params;
     const { paymentMethod, paymentReference, paymentDate, paidAmount, payrollMonth, remarks } = req.body;
 
-    const claim = await ReimbursementClaim.findOne({
-      companyId,
-      $or: [{ _id: id }, { claimId: id }],
-    });
+    const claim = await ReimbursementClaim.findOne(buildIdOrClaimFilter(companyId, id));
 
     if (!claim) {
       return res.status(404).json({
@@ -518,15 +591,46 @@ export const processReimbursementPayment = async (req, res) => {
  */
 export const getExpenseTypes = async (req, res) => {
   try {
-    const user = req.user;
-    const companyId = req.headers['x-company-id'] || req.query.companyId || user.companyId || 'RRS8392014SEC';
+    const companyId = resolveScopedCompanyId(req, req.query.companyId);
 
-    let types = await ExpenseType.find({ companyId }).sort({ name: 1 });
+    let types = await ExpenseType.find({ companyId }).sort({ updatedAt: -1, createdAt: -1 });
 
     if (!types || types.length === 0) {
-      // Seed default expense categories in MongoDB Atlas
-      const toInsert = DEFAULT_EXPENSE_TYPES.map((t) => ({ ...t, companyId }));
-      types = await ExpenseType.insertMany(toInsert);
+      // Idempotently seed default expense categories per company without race-condition duplicates
+      await ExpenseType.bulkWrite(
+        DEFAULT_EXPENSE_TYPES.map((t) => ({
+          updateOne: {
+            filter: { companyId, code: t.code },
+            update: { $setOnInsert: { ...t, companyId } },
+            upsert: true,
+          },
+        }))
+      );
+      types = await ExpenseType.find({ companyId }).sort({ name: 1 });
+    } else {
+      // Clean up any historical duplicate expense categories within this company
+      const seenCodes = new Set();
+      const seenNames = new Set();
+      const duplicateIds = [];
+      const uniqueTypes = [];
+
+      for (const t of types) {
+        const normCode = String(t.code || '').trim().toUpperCase();
+        const normName = String(t.name || '').trim().toLowerCase();
+        if ((normCode && seenCodes.has(normCode)) || (normName && seenNames.has(normName))) {
+          duplicateIds.push(t._id);
+        } else {
+          if (normCode) seenCodes.add(normCode);
+          if (normName) seenNames.add(normName);
+          uniqueTypes.push(t);
+        }
+      }
+
+      if (duplicateIds.length > 0) {
+        await ExpenseType.deleteMany({ _id: { $in: duplicateIds }, companyId });
+      }
+
+      types = uniqueTypes.sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
     }
 
     return res.status(200).json({
@@ -551,21 +655,81 @@ export const getExpenseTypes = async (req, res) => {
  */
 export const saveExpenseType = async (req, res) => {
   try {
-    const user = req.user;
-    const companyId = req.headers['x-company-id'] || req.body.companyId || user.companyId || 'RRS8392014SEC';
-    const data = req.body;
+    const companyId = resolveScopedCompanyId(req, req.body?.companyId);
+    const data = req.body || {};
 
-    let type;
-    if (data._id || data.id) {
+    const cleanName = String(data.name || '').trim();
+    const cleanCode = String(data.code || '').trim().toUpperCase();
+
+    if (!cleanName || !cleanCode) {
+      return res.status(400).json({
+        success: false,
+        message: 'Expense type name and code are required.',
+      });
+    }
+
+    const updatePayload = {
+      name: cleanName,
+      code: cleanCode,
+      category: data.category || 'Operations',
+      maxLimit: Number(data.maxLimit) || 0,
+      requiresReceipt: data.requiresReceipt !== undefined ? Boolean(data.requiresReceipt) : true,
+      taxExempt: data.taxExempt !== undefined ? Boolean(data.taxExempt) : true,
+      status: data.status === 'Inactive' ? 'Inactive' : 'Active',
+      description: String(data.description || '').trim(),
+    };
+
+    const targetId = data._id || data.id;
+    let type = null;
+
+    if (targetId && mongoose.isValidObjectId(targetId)) {
+      const conflict = await ExpenseType.findOne({
+        companyId,
+        _id: { $ne: targetId },
+        $or: [
+          { code: cleanCode },
+          { name: new RegExp(`^${cleanName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
+        ],
+      }).lean();
+
+      if (conflict) {
+        return res.status(400).json({
+          success: false,
+          message: `Another expense category already uses code '${cleanCode}' or name '${cleanName}'.`,
+        });
+      }
+
       type = await ExpenseType.findOneAndUpdate(
-        { companyId, $or: [{ _id: data._id || data.id }, { code: data.code }] },
-        { $set: data },
+        { _id: targetId, companyId },
+        { $set: updatePayload },
         { new: true }
       );
     } else {
+      const existing = await ExpenseType.findOne({
+        companyId,
+        $or: [
+          { code: cleanCode },
+          { name: new RegExp(`^${cleanName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
+        ],
+      }).lean();
+
+      if (existing) {
+        return res.status(400).json({
+          success: false,
+          message: `Expense category '${cleanName}' (${cleanCode}) already exists for this company.`,
+        });
+      }
+
       type = await ExpenseType.create({
         companyId,
-        ...data,
+        ...updatePayload,
+      });
+    }
+
+    if (!type) {
+      return res.status(404).json({
+        success: false,
+        message: 'Expense category not found for this company.',
       });
     }
 
@@ -591,13 +755,17 @@ export const saveExpenseType = async (req, res) => {
  */
 export const deleteExpenseType = async (req, res) => {
   try {
-    const user = req.user;
-    const companyId = req.headers['x-company-id'] || user.companyId || 'RRS8392014SEC';
+    const companyId = resolveScopedCompanyId(req, req.query?.companyId);
     const { id } = req.params;
+
+    const orFilters = [{ code: String(id).toUpperCase() }];
+    if (mongoose.isValidObjectId(id)) {
+      orFilters.unshift({ _id: id });
+    }
 
     const type = await ExpenseType.findOneAndDelete({
       companyId,
-      $or: [{ _id: id }, { code: id }],
+      $or: orFilters,
     });
 
     if (!type) {

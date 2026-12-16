@@ -2,27 +2,46 @@ import mongoose from 'mongoose';
 import Company from '../models/companyModel.js';
 import {
   DEFAULT_GREETINGS_CONFIG,
+  DEFAULT_GREETINGS_SCHEDULE,
+  resolveIanaTimezone,
+  getZonedNowParts,
   getUpcomingCelebrations,
   dispatchGreetingsForCompany
 } from '../services/greetingService.js';
 import { getDynamicEmailConfig } from '../services/emailService.js';
 
+const isMasterRRUser = (user) => {
+  if (!user || !user.email) return false;
+  const email = String(user.email).toLowerCase();
+  return (
+    email === 'rrsecurity@gmail.com' ||
+    email === 'admin@rrsecurity.com' ||
+    email.includes('rrsecurity')
+  );
+};
+
 /**
- * Resolve target company by companyId or fallback to user company
+ * Resolve target company strictly scoped for tenant isolation
  */
-const resolveCompany = async (companyIdHeader, adminEmail) => {
-  if (companyIdHeader) {
-    const isObjectId = mongoose.isValidObjectId(companyIdHeader);
+const resolveCompany = async (req, candidateCompanyId = null) => {
+  const user = req.user;
+  const requestedId = req.headers['x-company-id'] || candidateCompanyId || '';
+  const targetCompanyId = isMasterRRUser(user)
+    ? (requestedId || user?.companyId || '')
+    : (user?.companyId || requestedId || '');
+
+  if (targetCompanyId) {
+    const isObjectId = mongoose.isValidObjectId(targetCompanyId);
     const found = await Company.findOne({
       $or: [
-        { companyId: companyIdHeader },
-        ...(isObjectId ? [{ _id: companyIdHeader }] : [])
+        { companyId: targetCompanyId },
+        ...(isObjectId ? [{ _id: targetCompanyId }] : [])
       ]
     });
     if (found) return found;
   }
 
-  // Fallback to admin default active company
+  const adminEmail = user?.email || '';
   if (adminEmail) {
     const adminComp = await Company.findOne({
       adminEmail: adminEmail.toLowerCase(),
@@ -31,7 +50,27 @@ const resolveCompany = async (companyIdHeader, adminEmail) => {
     if (adminComp) return adminComp;
   }
 
-  return await Company.findOne({ status: 'Active' }).sort({ isDefault: -1, createdAt: 1 });
+  if (isMasterRRUser(user)) {
+    return await Company.findOne({ status: 'Active' }).sort({ isDefault: -1, createdAt: 1 });
+  }
+  return null;
+};
+
+const sanitizeSchedule = (input, company) => {
+  const obj = input || {};
+  const rawTime = String(obj.sendTime || '').trim();
+  const sendTime = /^\d{2}:\d{2}$/.test(rawTime) ? rawTime : DEFAULT_GREETINGS_SCHEDULE.sendTime;
+  const timezone = resolveIanaTimezone(
+    obj.timezone || company?.timeZone || DEFAULT_GREETINGS_SCHEDULE.timezone
+  );
+  return {
+    autoSendEnabled:
+      obj.autoSendEnabled !== undefined
+        ? Boolean(obj.autoSendEnabled)
+        : DEFAULT_GREETINGS_SCHEDULE.autoSendEnabled,
+    sendTime,
+    timezone
+  };
 };
 
 /**
@@ -57,10 +96,7 @@ const sanitizeGreeting = (input, defKey) => {
  */
 export const getGreetingsConfig = async (req, res) => {
   try {
-    const companyId = req.headers['x-company-id'] || req.query.companyId;
-    const adminEmail = req.user?.email || '';
-
-    const company = await resolveCompany(companyId, adminEmail);
+    const company = await resolveCompany(req, req.query.companyId);
     if (!company) {
       return res.status(404).json({
         success: false,
@@ -73,7 +109,8 @@ export const getGreetingsConfig = async (req, res) => {
       birthday: sanitizeGreeting(savedConfig.birthday, 'birthday'),
       workAnniversary: sanitizeGreeting(savedConfig.workAnniversary, 'workAnniversary'),
       weddingAnniversary: sanitizeGreeting(savedConfig.weddingAnniversary, 'weddingAnniversary'),
-      newJoining: sanitizeGreeting(savedConfig.newJoining, 'newJoining')
+      newJoining: sanitizeGreeting(savedConfig.newJoining, 'newJoining'),
+      schedule: sanitizeSchedule(savedConfig.schedule, company)
     };
 
     // Calculate upcoming celebrations for this company
@@ -86,10 +123,12 @@ export const getGreetingsConfig = async (req, res) => {
     return res.status(200).json({
       success: true,
       companyId: activeCompanyId,
-      companyName: company.name || company.companyName || 'RR Security & Facilities',
+      companyName: company.name || company.companyName || 'Company',
       emailConfigured: emailConfig.isConfigured,
       senderEmail: emailConfig.fromEmail || emailConfig.user || '',
       config: mergedConfig,
+      lastAutoSentDate: company.preferences?.greetingsLastAutoSentDate || '',
+      lastAutoSentAt: company.preferences?.greetingsLastAutoSentAt || null,
       upcomingEvents
     });
   } catch (error) {
@@ -108,10 +147,7 @@ export const getGreetingsConfig = async (req, res) => {
  */
 export const updateGreetingsConfig = async (req, res) => {
   try {
-    const companyId = req.headers['x-company-id'] || req.body.companyId;
-    const adminEmail = req.user?.email || '';
-
-    const company = await resolveCompany(companyId, adminEmail);
+    const company = await resolveCompany(req, req.body.companyId);
     if (!company) {
       return res.status(404).json({
         success: false,
@@ -119,18 +155,42 @@ export const updateGreetingsConfig = async (req, res) => {
       });
     }
 
-    const { birthday, workAnniversary, weddingAnniversary, newJoining } = req.body;
+    const { birthday, workAnniversary, weddingAnniversary, newJoining, schedule } = req.body;
+    const prevSchedule = company.preferences?.greetingsConfig?.schedule || {};
+    const mergedSchedule = sanitizeSchedule(
+      schedule || prevSchedule,
+      company
+    );
 
     const newGreetingsConfig = {
       birthday: sanitizeGreeting(birthday, 'birthday'),
       workAnniversary: sanitizeGreeting(workAnniversary, 'workAnniversary'),
       weddingAnniversary: sanitizeGreeting(weddingAnniversary, 'weddingAnniversary'),
-      newJoining: sanitizeGreeting(newJoining, 'newJoining')
+      newJoining: sanitizeGreeting(newJoining, 'newJoining'),
+      schedule: mergedSchedule
     };
+
+    const updateSet = {
+      'preferences.greetingsConfig': newGreetingsConfig
+    };
+
+    // If admin updates sendTime to a future time today (or re-enables auto-send for a future time today),
+    // allow the scheduler to run at that new configured time today.
+    if (schedule && mergedSchedule.autoSendEnabled) {
+      const nowParts = getZonedNowParts(mergedSchedule.timezone);
+      const lastSentDate = company.preferences?.greetingsLastAutoSentDate || '';
+      if (
+        lastSentDate === nowParts.isoDate &&
+        mergedSchedule.sendTime > nowParts.hhmm &&
+        (mergedSchedule.sendTime !== prevSchedule.sendTime || prevSchedule.autoSendEnabled === false)
+      ) {
+        updateSet['preferences.greetingsLastAutoSentDate'] = '';
+      }
+    }
 
     await Company.updateOne(
       { _id: company._id },
-      { $set: { 'preferences.greetingsConfig': newGreetingsConfig } }
+      { $set: updateSet }
     );
 
     return res.status(200).json({
@@ -154,11 +214,9 @@ export const updateGreetingsConfig = async (req, res) => {
  */
 export const triggerGreetingsDispatch = async (req, res) => {
   try {
-    const companyId = req.headers['x-company-id'] || req.body.companyId;
-    const adminEmail = req.user?.email || '';
     const force = Boolean(req.body.force);
 
-    const company = await resolveCompany(companyId, adminEmail);
+    const company = await resolveCompany(req, req.body.companyId);
     if (!company) {
       return res.status(404).json({
         success: false,

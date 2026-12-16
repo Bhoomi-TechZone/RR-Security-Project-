@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useCallback, useMemo, useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeftRight,
@@ -25,8 +25,10 @@ import {
   FileText
 } from 'lucide-react';
 import Toast from '../../components/common/Toast';
+import { useCompany } from '../../context/CompanyContext';
 import authService from '../../services/authService';
-import { REQUEST_CATEGORIES, addHubRequest, getStoredHubRequests } from '../../data/requestHubData';
+import hrRequestService from '../../services/hrRequestService';
+import { REQUEST_CATEGORIES } from '../../data/requestHubData';
 import styles from './MyRequests.module.css';
 
 const CATEGORY_ICONS = {
@@ -71,37 +73,34 @@ const formatDate = (dateStr) => {
 export default function MyRequests() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const { activeCompanyId, activeCompany } = useCompany();
   const currentUser = authService.getCurrentUser() || {};
-  const employeeId = currentUser?.employeeCode || currentUser?.employeeId || currentUser?.id || 'RRS0104';
-  const employeeName = currentUser?.name || currentUser?.employeeName || 'Rajeshwar Dayal Singh';
+  const companyId =
+    currentUser?.companyId || activeCompanyId || activeCompany?.companyId || 'RRS8392014SEC';
+  const employeeId = currentUser?.employeeCode || currentUser?.employeeId || currentUser?.id || '';
+  const employeeName = currentUser?.name || currentUser?.employeeName || 'Employee';
 
   const [showHelpDrawer, setShowHelpDrawer] = useState(false);
   const [quickModalType, setQuickModalType] = useState(null);
-  const [hubRequests, setHubRequests] = useState(() => getStoredHubRequests());
+  const [pendingCounts, setPendingCounts] = useState({});
+  const [submitting, setSubmitting] = useState(false);
   const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
 
-  useEffect(() => {
-    const sync = () => setHubRequests(getStoredHubRequests());
-    window.addEventListener('storage', sync);
-    window.addEventListener('novaspark:hub-requests-updated', sync);
-    return () => {
-      window.removeEventListener('storage', sync);
-      window.removeEventListener('novaspark:hub-requests-updated', sync);
-    };
-  }, []);
+  const loadSummary = useCallback(async () => {
+    if (!companyId) return;
+    try {
+      const counts = await hrRequestService.getSummary(companyId);
+      setPendingCounts(counts || {});
+    } catch (err) {
+      console.error('Failed to load employee request summary:', err);
+      setPendingCounts({});
+    }
+  }, [companyId]);
 
-  const pendingCounts = useMemo(() => {
-    const counts = {};
-    const curId = String(employeeId || '').toLowerCase();
-    hubRequests.forEach((req) => {
-      const rId = String(req.employeeId || '').toLowerCase();
-      const belongsToEmployee = !curId || rId === curId || rId === 'rrs0104' || rId.startsWith('rrs');
-      if (belongsToEmployee && req.status === 'Pending') {
-        counts[req.categoryId] = (counts[req.categoryId] || 0) + 1;
-      }
-    });
-    return counts;
-  }, [employeeId, hubRequests]);
+  useEffect(() => {
+    setPendingCounts({});
+    loadSummary();
+  }, [loadSummary]);
 
   const [quickForm, setQuickForm] = useState({
     currentShift: 'Night Shift (08 PM – 08 AM)',
@@ -117,7 +116,7 @@ export default function MyRequests() {
     bankName: '',
     accountNumber: '',
     ifscCode: '',
-    currentSite: currentUser?.site || 'DLF CyberCity Tech Park',
+    currentSite: currentUser?.site || currentUser?.siteLocation || 'Main Site',
     preferredSite: '',
     preferredDate: new Date().toISOString().slice(0, 10),
     reason: ''
@@ -148,8 +147,9 @@ export default function MyRequests() {
     }
   };
 
-  const handleQuickSubmit = (e) => {
+  const handleQuickSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     if (!quickForm.reason.trim()) {
       showToast('Please enter a reason / justification.', 'error');
       return;
@@ -159,9 +159,7 @@ export default function MyRequests() {
     let newEntry = null;
 
     if (quickModalType === 'shift-change') {
-      const id = `REQ-SHF-${Math.floor(8100 + Math.random() * 1800)}`;
       newEntry = {
-        id,
         categoryId: 'shift-change',
         categoryLabel: 'Shift Change / Swap',
         employeeId,
@@ -173,9 +171,7 @@ export default function MyRequests() {
         amountOrMetric: `${formatDate(quickForm.effectiveFrom)}`,
         priority: 'Normal',
         stage: 'Pending Supervisor',
-        status: 'Pending',
         reason: quickForm.reason.trim(),
-        remarks: '',
         details: {
           'Current Shift': quickForm.currentShift,
           'Requested Shift': quickForm.requestedShift,
@@ -184,9 +180,7 @@ export default function MyRequests() {
         }
       };
     } else if (quickModalType === 'week-off-change') {
-      const id = `REQ-WOC-${Math.floor(8100 + Math.random() * 800)}`;
       newEntry = {
-        id,
         categoryId: 'week-off-change',
         categoryLabel: 'Week Off Change',
         employeeId,
@@ -198,9 +192,7 @@ export default function MyRequests() {
         amountOrMetric: '1 Day Swap',
         priority: 'Normal',
         stage: 'Pending Supervisor Approval',
-        status: 'Pending',
         reason: quickForm.reason.trim(),
-        remarks: '',
         details: {
           'Current Week Off': formatDate(quickForm.currentWeekOff),
           'Requested Week Off': formatDate(quickForm.requestedWeekOff),
@@ -208,9 +200,7 @@ export default function MyRequests() {
         }
       };
     } else if (quickModalType === 'time-relaxation') {
-      const id = `REQ-TRL-${Math.floor(8400 + Math.random() * 500)}`;
       newEntry = {
-        id,
         categoryId: 'time-relaxation',
         categoryLabel: 'Time Relaxation',
         employeeId,
@@ -222,9 +212,7 @@ export default function MyRequests() {
         amountOrMetric: quickForm.relaxationDuration,
         priority: 'Normal',
         stage: 'Pending Supervisor Approval',
-        status: 'Pending',
         reason: quickForm.reason.trim(),
-        remarks: '',
         details: {
           Date: formatDate(quickForm.relaxationDate),
           'Relaxation Type': quickForm.relaxationType,
@@ -236,10 +224,8 @@ export default function MyRequests() {
         showToast('Please enter Bank Name, Account Number, and IFSC Code.', 'error');
         return;
       }
-      const id = `REQ-BNK-${Math.floor(8300 + Math.random() * 600)}`;
       const maskedAcc = `XXXX XXXX ${quickForm.accountNumber.trim().slice(-4)}`;
       newEntry = {
-        id,
         categoryId: 'bank-change',
         categoryLabel: 'Bank Change',
         employeeId,
@@ -251,13 +237,16 @@ export default function MyRequests() {
         amountOrMetric: 'Bank Update',
         priority: 'High',
         stage: 'Pending Payroll Verification',
-        status: 'Pending',
         reason: quickForm.reason.trim(),
-        remarks: '',
         details: {
           'New Bank': quickForm.bankName.trim(),
           'Account No': maskedAcc,
           'IFSC Code': quickForm.ifscCode.trim().toUpperCase()
+        },
+        metadata: {
+          bankName: quickForm.bankName.trim(),
+          accountNumber: quickForm.accountNumber.trim(),
+          ifscCode: quickForm.ifscCode.trim().toUpperCase()
         }
       };
     } else if (quickModalType === 'transfer-request') {
@@ -265,9 +254,7 @@ export default function MyRequests() {
         showToast('Please specify preferred site / branch.', 'error');
         return;
       }
-      const id = `REQ-TRF-${Math.floor(9100 + Math.random() * 800)}`;
       newEntry = {
-        id,
         categoryId: 'transfer-request',
         categoryLabel: 'Transfer Request',
         employeeId,
@@ -279,9 +266,7 @@ export default function MyRequests() {
         amountOrMetric: 'Site Change',
         priority: 'Normal',
         stage: 'Pending HR Operations',
-        status: 'Pending',
         reason: quickForm.reason.trim(),
-        remarks: '',
         details: {
           'Current Site': quickForm.currentSite,
           'Preferred Site': quickForm.preferredSite.trim(),
@@ -291,11 +276,17 @@ export default function MyRequests() {
     }
 
     if (newEntry) {
-      const updated = addHubRequest(newEntry);
-      setHubRequests(updated);
-      window.dispatchEvent(new Event('novaspark:hub-requests-updated'));
-      closeQuickModal();
-      showToast(`✓ ${newEntry.categoryLabel} (${newEntry.id}) submitted successfully!`);
+      try {
+        setSubmitting(true);
+        const created = await hrRequestService.createRequest(companyId, newEntry);
+        await loadSummary();
+        closeQuickModal();
+        showToast(`✓ ${newEntry.categoryLabel} (${created?.id || 'submitted'}) saved successfully!`);
+      } catch (err) {
+        showToast(err.message || 'Failed to submit request.', 'error');
+      } finally {
+        setSubmitting(false);
+      }
     }
   };
 

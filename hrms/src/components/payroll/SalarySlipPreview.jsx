@@ -93,7 +93,8 @@ export default function SalarySlipPreview({
   const overtime = earnings.overtime || 0;
   const bonus = earnings.bonus || earnings.statutoryBonus || slip.bonus || 0;
   const arrears = earnings.arrears || slip.arrears || 0;
-  const grossSalary = earnings.totalGross || earnings.grossSalary || slip.grossSalary || (basic + hra + conveyance + vda + specialAllowance + otherAllowance + overtime + bonus + arrears);
+  const loanDisbursement = earnings.loanDisbursement || slip.loanDisbursement || 0;
+  const grossSalary = earnings.totalGross || earnings.grossSalary || slip.grossSalary || (basic + hra + conveyance + vda + specialAllowance + otherAllowance + overtime + bonus + arrears + loanDisbursement);
 
   // Normalize deductions
   const deductions = slip.deductions || slip.deductionsBreakdown || {};
@@ -380,6 +381,12 @@ export default function SalarySlipPreview({
                     <div className={styles.ledgerLine}>
                       <span>Arrears</span>
                       <span>{formatRupee(arrears)}</span>
+                    </div>
+                  )}
+                  {loanDisbursement > 0 && (
+                    <div className={styles.ledgerLine}>
+                      <span>Loan Disbursement</span>
+                      <span>{formatRupee(loanDisbursement)}</span>
                     </div>
                   )}
                   {otherAllowance > 0 && (

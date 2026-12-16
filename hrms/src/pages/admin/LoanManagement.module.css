@@ -356,7 +356,8 @@
 }
 
 .editCircleBtn,
-.deleteCircleBtn {
+.deleteCircleBtn,
+.minusCircleBtn {
   width: 28px;
   height: 28px;
   border-radius: 50%;
@@ -382,6 +383,14 @@
 
 .deleteCircleBtn:hover {
   background: #dc2f58;
+}
+
+.minusCircleBtn {
+  background: #64748b;
+}
+
+.minusCircleBtn:hover {
+  background: #475569;
 }
 
 /* Add New Loan View */

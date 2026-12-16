@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
@@ -15,17 +15,14 @@ import Toast from '../../components/common/Toast';
 import { useCompany } from '../../context/CompanyContext';
 import authService from '../../services/authService';
 import leaveService from '../../services/leaveService';
+import reimbursementService from '../../services/reimbursementService';
+import hrRequestService from '../../services/hrRequestService';
 import { leaveTypeOptions } from '../../data/leaveTypes';
 import { employeeLeaveBalances, currentEmployeeProfile } from '../../data/employeeLeaveData';
 import { SEPARATION_REASONS } from '../../data/fnfData';
 import { ApplyLeaveModal } from './MyLeave';
 import EmployeeAttendanceCorrectionModal from '../../components/employee/EmployeeAttendanceCorrectionModal';
-import {
-  REQUEST_CATEGORIES,
-  addHubRequest,
-  getStoredHubRequests,
-  updateHubRequestStatus
-} from '../../data/requestHubData';
+import { REQUEST_CATEGORIES } from '../../data/requestHubData';
 import styles from '../admin/HRRequestCategory.module.css';
 
 const STATUS_OPTIONS = ['All', 'Pending', 'Approved', 'Rejected'];
@@ -68,20 +65,23 @@ export default function EmployeeRequestCategory() {
   const navigate = useNavigate();
 
   const currentUser = authService.getCurrentUser() || {};
+  const { activeCompanyId, activeCompany } = useCompany();
+  const compId =
+    currentUser?.companyId || activeCompanyId || activeCompany?.companyId || 'RRS8392014SEC';
   const employeeId =
-    currentUser?.employeeCode || currentUser?.employeeId || currentUser?.id || 'RRS0104';
+    currentUser?.employeeCode || currentUser?.employeeId || currentUser?.id || '';
   const employeeName =
-    currentUser?.name || currentUser?.employeeName || 'Rajeshwar Dayal Singh';
-  const { activeCompany } = useCompany();
-  const compId = activeCompany?.id || activeCompany?._id || currentUser?.companyId || null;
+    currentUser?.name || currentUser?.employeeName || 'Employee';
 
   const category = useMemo(
     () => REQUEST_CATEGORIES.find((cat) => cat.id === categoryId) || null,
     [categoryId]
   );
 
-  const [allRequests, setAllRequests] = useState(() => getStoredHubRequests());
+  const [allRequests, setAllRequests] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [moduleLeaveTypes, setModuleLeaveTypes] = useState([]);
+  const [moduleExpenseTypes, setModuleExpenseTypes] = useState([]);
   const [typeFilter, setTypeFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('Pending');
   const [fromDate, setFromDate] = useState('');
@@ -106,48 +106,68 @@ export default function EmployeeRequestCategory() {
   });
   const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
 
-  useEffect(() => {
-    const syncFromStorage = () => {
-      setAllRequests(getStoredHubRequests());
-    };
-    window.addEventListener('storage', syncFromStorage);
-    window.addEventListener('novaspark:hub-requests-updated', syncFromStorage);
-    return () => {
-      window.removeEventListener('storage', syncFromStorage);
-      window.removeEventListener('novaspark:hub-requests-updated', syncFromStorage);
-    };
-  }, []);
+  const loadCategoryRequests = useCallback(async () => {
+    if (!compId || !categoryId) return;
+    setLoading(true);
+    try {
+      const list = await hrRequestService.getRequests(compId, { categoryId });
+      setAllRequests(Array.isArray(list) ? list : []);
+    } catch (err) {
+      console.error('Failed to load employee category requests:', err);
+      setAllRequests([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [compId, categoryId]);
 
   useEffect(() => {
-    if (!compId || categoryId !== 'leaves') return;
+    setAllRequests([]);
+    setSelectedRequest(null);
+    loadCategoryRequests();
+  }, [loadCategoryRequests]);
+
+  useEffect(() => {
+    if (!compId) return;
     let cancelled = false;
-    leaveService
-      .getLeaveTypes(compId)
-      .then((types) => {
-        if (!cancelled && Array.isArray(types)) {
-          setModuleLeaveTypes(types.map((t) => t.name || t.leaveType).filter(Boolean));
-        }
-      })
-      .catch(() => {});
+    if (categoryId === 'leaves' || categoryId === 'leave-encashment') {
+      leaveService
+        .getLeaveTypes(compId)
+        .then((types) => {
+          if (!cancelled && Array.isArray(types)) {
+            setModuleLeaveTypes(types.map((t) => t.name || t.leaveType).filter(Boolean));
+          }
+        })
+        .catch(() => {});
+    }
+    if (categoryId === 'reimbursement') {
+      reimbursementService
+        .getExpenseTypes(compId)
+        .then((types) => {
+          if (!cancelled && Array.isArray(types)) {
+            setModuleExpenseTypes(types.map((t) => t.name).filter(Boolean));
+          }
+        })
+        .catch(() => {});
+    }
     return () => {
       cancelled = true;
     };
   }, [compId, categoryId]);
 
   const categoryRequests = useMemo(() => {
-    const curId = String(employeeId || '').toLowerCase();
-    return allRequests.filter((req) => {
-      if (req.categoryId !== categoryId) return false;
-      const rId = String(req.employeeId || '').toLowerCase();
-      return !curId || rId === curId || rId === 'rrs0104' || rId.startsWith('rrs');
-    });
-  }, [allRequests, categoryId, employeeId]);
+    return allRequests.filter((req) => req.categoryId === categoryId);
+  }, [allRequests, categoryId]);
 
   const typeConfig = CATEGORY_TYPE_CONFIG[categoryId] || null;
 
   const typeOptions = useMemo(() => {
     if (!typeConfig) return [];
-    const fromModule = categoryId === 'leaves' ? moduleLeaveTypes : [];
+    const fromModule =
+      categoryId === 'leaves'
+        ? moduleLeaveTypes
+        : categoryId === 'reimbursement'
+          ? moduleExpenseTypes
+          : [];
     const fromRequests = categoryRequests
       .map(
         (r) =>
@@ -156,9 +176,13 @@ export default function EmployeeRequestCategory() {
           r.details?.['Letter Type']
       )
       .filter(Boolean);
-    const set = new Set([...fromModule, ...typeConfig.defaults, ...fromRequests]);
+    const set = new Set([
+      ...fromModule,
+      ...(fromModule.length === 0 ? typeConfig.defaults : []),
+      ...fromRequests
+    ]);
     return ['All', ...Array.from(set)];
-  }, [categoryId, typeConfig, moduleLeaveTypes, categoryRequests]);
+  }, [categoryId, typeConfig, moduleLeaveTypes, moduleExpenseTypes, categoryRequests]);
 
   const filteredRequests = useMemo(() => {
     const q = appliedSearch.trim().toLowerCase();
@@ -275,7 +299,7 @@ export default function EmployeeRequestCategory() {
     return `Serving ${diff} days notice (Shortfall of ${30 - diff} days)`;
   }, [categoryId, newForm.date, newForm.toDate]);
 
-  const handleSubmitNewRequest = (e) => {
+  const handleSubmitNewRequest = async (e) => {
     e.preventDefault();
     if (!category) return;
     if (categoryId === 'resignation') {
@@ -292,8 +316,6 @@ export default function EmployeeRequestCategory() {
       return;
     }
 
-    const rand = Math.floor(1000 + Math.random() * 8999);
-    const id = `REQ-${category.shortTitle.replace(/[^A-Z]/gi, '').slice(0, 3).toUpperCase()}-${rand}`;
     let summary = `${category.title} Request`;
     let amountOrMetric = newForm.amountOrValue.trim() || category.shortTitle;
     let priority = 'Normal';
@@ -339,7 +361,7 @@ export default function EmployeeRequestCategory() {
       details = {
         Date: formatDate(newForm.date),
         Shift: newForm.subType || 'Day Shift',
-        'Site / Post': newForm.extraField1 || currentEmployeeProfile.site,
+        'Site / Post': newForm.extraField1 || currentUser?.site || 'Main Site',
         'OT Hours': `${hrs} hrs (@ ₹150/hr = ₹${otPay})`
       };
     } else if (categoryId === 'shift-change') {
@@ -447,124 +469,115 @@ export default function EmployeeRequestCategory() {
       };
     }
 
-    const newEntry = {
-      id,
-      categoryId,
-      categoryLabel: category.title,
-      employeeId,
-      employeeName,
-      designation: currentUser?.designation || 'Staff Member',
-      site: currentUser?.site || 'DLF CyberCity Tech Park',
-      submittedDate: todayStr,
-      summary,
-      amountOrMetric,
-      priority,
-      stage: 'Pending HR / Supervisor Review',
-      status: 'Pending',
-      reason:
-        categoryId === 'resignation'
-          ? `${newForm.subType}${newForm.reason.trim() ? ` — ${newForm.reason.trim()}` : ''}`
-          : newForm.reason.trim(),
-      remarks: '',
-      details
-    };
+    try {
+      const created = await hrRequestService.createRequest(compId, {
+        categoryId,
+        categoryLabel: category.title,
+        employeeId,
+        employeeName,
+        designation: currentUser?.designation || 'Staff Member',
+        site: currentUser?.site || currentUser?.siteLocation || 'Main Site',
+        submittedDate: todayStr,
+        date: newForm.date,
+        toDate: newForm.toDate,
+        subType: newForm.subType,
+        amountOrValue: newForm.amountOrValue,
+        extraField1: newForm.extraField1,
+        extraField2: newForm.extraField2,
+        summary,
+        amountOrMetric,
+        priority,
+        stage: 'Pending HR / Supervisor Review',
+        reason:
+          categoryId === 'resignation'
+            ? `${newForm.subType}${newForm.reason.trim() ? ` — ${newForm.reason.trim()}` : ''}`
+            : newForm.reason.trim(),
+        details,
+        ...(categoryId === 'bank-change'
+          ? {
+              metadata: {
+                bankName: newForm.extraField2,
+                accountNumber: newForm.extraField1,
+                ifscCode: newForm.amountOrValue
+              }
+            }
+          : {})
+      });
 
-    const updated = addHubRequest(newEntry);
-    setAllRequests(updated);
-    window.dispatchEvent(new Event('novaspark:hub-requests-updated'));
-    setShowNewModal(false);
-    showToast(`${category.title} request (${id}) submitted!`);
-  };
-
-  const handleApplyLeaveSubmit = (newReq) => {
-    const id = `REQ-LVE-${Math.floor(2100 + Math.random() * 7800)}`;
-    const leaveLabel = `${newReq.type} (${newReq.leaveCode})`;
-    const durationText =
-      newReq.from === newReq.to
-        ? formatDate(newReq.from)
-        : `${formatDate(newReq.from)} – ${formatDate(newReq.to)}`;
-    const daysText = `${newReq.days} ${newReq.days === 1 ? 'Day' : 'Days'}${
-      newReq.category === 'Paid' ? ' (Paid)' : ' (Unpaid)'
-    }`;
-
-    const newEntry = {
-      id,
-      categoryId: 'leaves',
-      categoryLabel: 'Leaves',
-      employeeId,
-      employeeName,
-      designation: currentUser?.designation || currentEmployeeProfile.designation,
-      site: currentUser?.site || currentEmployeeProfile.site,
-      submittedDate: todayStr,
-      summary: `${leaveLabel} for ${newReq.days} ${newReq.days === 1 ? 'day' : 'days'} (${durationText})`,
-      amountOrMetric: `${newReq.days} ${newReq.days === 1 ? 'Day' : 'Days'}`,
-      priority: 'Normal',
-      stage: 'Pending Supervisor Approval',
-      status: 'Pending',
-      reason: newReq.reason,
-      remarks: newReq.remarks || '',
-      details: {
-        'Leave Type': leaveLabel,
-        'Duration Mode': newReq.durationType,
-        Duration: durationText,
-        'Total Days': daysText
-      }
-    };
-
-    const updated = addHubRequest(newEntry);
-    setAllRequests(updated);
-    window.dispatchEvent(new Event('novaspark:hub-requests-updated'));
-    setIsApplyLeaveOpen(false);
-    showToast(`Leave request (${id}) submitted!`);
-  };
-
-  const handleAttendanceCorrectionSubmit = (payload) => {
-    const id = `REQ-ATT-${Math.floor(1100 + Math.random() * 8800)}`;
-    const newEntry = {
-      id,
-      categoryId: 'attendance-correction',
-      categoryLabel: 'Attendance Correction',
-      employeeId,
-      employeeName,
-      designation: currentUser?.designation || currentEmployeeProfile.designation,
-      site: currentUser?.site || payload.site || currentEmployeeProfile.site,
-      submittedDate: todayStr,
-      summary: `${payload.category} on ${formatDate(payload.date)} (${payload.requestedCheckIn} → ${payload.requestedCheckOut})`,
-      amountOrMetric: payload.requestedStatus || 'Present',
-      priority: 'Normal',
-      stage: 'HR / Admin Review',
-      status: 'Pending',
-      reason: payload.reason,
-      remarks: '',
-      details: {
-        Date: formatDate(payload.date),
-        Category: payload.category,
-        'Original Punch': `${payload.originalCheckIn} → ${payload.originalCheckOut}`,
-        'Requested Punch': `${payload.requestedCheckIn} → ${payload.requestedCheckOut}`,
-        'Requested Status': payload.requestedStatus || 'Present'
-      }
-    };
-
-    const updated = addHubRequest(newEntry);
-    setAllRequests(updated);
-    window.dispatchEvent(new Event('novaspark:hub-requests-updated'));
-    setIsAttCorrectionOpen(false);
-    showToast(`Attendance correction (${id}) submitted!`);
-  };
-
-  const handleWithdrawRequest = (req) => {
-    const updated = updateHubRequestStatus(
-      req.id,
-      'Cancelled',
-      'Withdrawn by Employee',
-      employeeName
-    );
-    setAllRequests(updated);
-    window.dispatchEvent(new Event('novaspark:hub-requests-updated'));
-    if (selectedRequest?.id === req.id) {
-      setSelectedRequest(null);
+      setAllRequests((prev) => [created, ...prev]);
+      setShowNewModal(false);
+      showToast(`${category.title} request (${created.id}) submitted!`);
+    } catch (err) {
+      showToast(err.message || 'Failed to submit request.', 'error');
     }
-    showToast(`${req.id} withdrawn.`, 'warning');
+  };
+
+  const handleApplyLeaveSubmit = async (newReq) => {
+    try {
+      const created = await hrRequestService.createRequest(compId, {
+        categoryId: 'leaves',
+        categoryLabel: 'Leaves',
+        employeeId,
+        employeeName,
+        leaveType: newReq.type,
+        leaveCode: newReq.leaveCode,
+        category: newReq.category,
+        durationType: newReq.durationType,
+        fromDate: newReq.from,
+        toDate: newReq.to,
+        days: newReq.days,
+        reason: newReq.reason,
+        remarks: newReq.remarks || ''
+      });
+      setAllRequests((prev) => [created, ...prev]);
+      setIsApplyLeaveOpen(false);
+      showToast(`Leave request (${created.id}) submitted!`);
+    } catch (err) {
+      showToast(err.message || 'Failed to submit leave request.', 'error');
+    }
+  };
+
+  const handleAttendanceCorrectionSubmit = async (payload) => {
+    try {
+      const created = await hrRequestService.createRequest(compId, {
+        categoryId: 'attendance-correction',
+        categoryLabel: 'Attendance Correction',
+        employeeId,
+        employeeName,
+        site: currentUser?.site || payload.site || 'Main Site',
+        date: payload.date,
+        subType: payload.category,
+        originalCheckIn: payload.originalCheckIn,
+        originalCheckOut: payload.originalCheckOut,
+        requestedCheckIn: payload.requestedCheckIn,
+        requestedCheckOut: payload.requestedCheckOut,
+        requestedStatus: payload.requestedStatus || 'Present',
+        reason: payload.reason
+      });
+      setAllRequests((prev) => [created, ...prev]);
+      setIsAttCorrectionOpen(false);
+      showToast(`Attendance correction (${created.id}) submitted!`);
+    } catch (err) {
+      showToast(err.message || 'Failed to submit attendance correction.', 'error');
+    }
+  };
+
+  const handleWithdrawRequest = async (req) => {
+    try {
+      const updated = await hrRequestService.actionRequest(compId, req._id || req.id, {
+        action: 'Cancelled',
+        remarks: 'Withdrawn by Employee',
+        sourceModel: req.sourceModel,
+        categoryId
+      });
+      setAllRequests((prev) => prev.map((item) => (item.id === req.id ? updated : item)));
+      if (selectedRequest?.id === req.id) {
+        setSelectedRequest(null);
+      }
+      showToast(`${req.id} withdrawn.`, 'warning');
+    } catch (err) {
+      showToast(err.message || 'Failed to withdraw request.', 'error');
+    }
   };
 
   const getStatusClass = (status) => {
@@ -723,7 +736,13 @@ export default function EmployeeRequestCategory() {
 
         {/* Request Cards List */}
         <div className={styles.cardsList}>
-          {visibleRequests.length === 0 ? (
+          {loading ? (
+            <div className={styles.emptyState}>
+              <Filter size={32} className={styles.emptyIcon} />
+              <h3>Loading requests...</h3>
+              <p>Fetching your requests from database.</p>
+            </div>
+          ) : visibleRequests.length === 0 ? (
             <div className={styles.emptyState}>
               <Filter size={32} className={styles.emptyIcon} />
               <h3>No requests found</h3>

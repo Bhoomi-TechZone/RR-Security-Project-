@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -22,13 +22,10 @@ import { useCompany } from '../../context/CompanyContext';
 import authService from '../../services/authService';
 import { workLocationService } from '../../services/workLocationService';
 import leaveService from '../../services/leaveService';
+import reimbursementService from '../../services/reimbursementService';
+import hrRequestService from '../../services/hrRequestService';
 import { leaveTypeOptions } from '../../data/leaveTypes';
-import {
-  REQUEST_CATEGORIES,
-  deleteHubRequest,
-  getStoredHubRequests,
-  updateHubRequestStatus
-} from '../../data/requestHubData';
+import { REQUEST_CATEGORIES } from '../../data/requestHubData';
 import styles from './HRRequestCategory.module.css';
 
 const STATUS_OPTIONS = ['All', 'Pending', 'Approved', 'Rejected'];
@@ -73,18 +70,20 @@ export default function HRRequestCategory() {
     : '/admin/hr-management/requests';
 
   const currentUser = authService.getCurrentUser() || {};
-  const adminName = currentUser?.name || currentUser?.employeeName || 'RR Security Administrator';
-  const { activeCompany } = useCompany();
-  const compId = activeCompany?.id || activeCompany?._id || currentUser?.companyId || null;
+  const adminName = currentUser?.name || currentUser?.employeeName || 'Administrator';
+  const { activeCompanyId, activeCompany } = useCompany();
+  const compId = activeCompanyId || activeCompany?.companyId || activeCompany?.id || currentUser?.companyId || 'RRS8392014SEC';
 
   const category = useMemo(
     () => REQUEST_CATEGORIES.find((cat) => cat.id === categoryId) || null,
     [categoryId]
   );
 
-  const [allRequests, setAllRequests] = useState(() => getStoredHubRequests());
+  const [allRequests, setAllRequests] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [companyLocations, setCompanyLocations] = useState([]);
   const [moduleLeaveTypes, setModuleLeaveTypes] = useState([]);
+  const [moduleExpenseTypes, setModuleExpenseTypes] = useState([]);
   const [locationFilter, setLocationFilter] = useState('All');
   const [typeFilter, setTypeFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('Pending');
@@ -96,19 +95,28 @@ export default function HRRequestCategory() {
 
   const [selectedRequest, setSelectedRequest] = useState(null);
   const [modalRemarks, setModalRemarks] = useState('');
+  const [actionLoading, setActionLoading] = useState(false);
   const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
 
+  const loadCategoryRequests = useCallback(async () => {
+    if (!compId || !categoryId) return;
+    setLoading(true);
+    try {
+      const list = await hrRequestService.getRequests(compId, { categoryId });
+      setAllRequests(Array.isArray(list) ? list : []);
+    } catch (err) {
+      console.error('Failed to load category requests:', err);
+      setAllRequests([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [compId, categoryId]);
+
   useEffect(() => {
-    const syncFromStorage = () => {
-      setAllRequests(getStoredHubRequests());
-    };
-    window.addEventListener('storage', syncFromStorage);
-    window.addEventListener('novaspark:hub-requests-updated', syncFromStorage);
-    return () => {
-      window.removeEventListener('storage', syncFromStorage);
-      window.removeEventListener('novaspark:hub-requests-updated', syncFromStorage);
-    };
-  }, []);
+    setAllRequests([]);
+    setSelectedRequest(null);
+    loadCategoryRequests();
+  }, [loadCategoryRequests]);
 
   useEffect(() => {
     if (!compId) return;
@@ -132,6 +140,18 @@ export default function HRRequestCategory() {
         })
         .catch(() => {});
     }
+
+    if (categoryId === 'reimbursement') {
+      reimbursementService
+        .getExpenseTypes(compId)
+        .then((types) => {
+          if (!cancelled && Array.isArray(types)) {
+            setModuleExpenseTypes(types.map((t) => t.name).filter(Boolean));
+          }
+        })
+        .catch(() => {});
+    }
+
     return () => {
       cancelled = true;
     };
@@ -154,7 +174,12 @@ export default function HRRequestCategory() {
 
   const typeOptions = useMemo(() => {
     if (!typeConfig) return [];
-    const fromModule = categoryId === 'leaves' ? moduleLeaveTypes : [];
+    const fromModule =
+      categoryId === 'leaves'
+        ? moduleLeaveTypes
+        : categoryId === 'reimbursement'
+          ? moduleExpenseTypes
+          : [];
     const fromRequests = categoryRequests
       .map(
         (r) =>
@@ -163,9 +188,13 @@ export default function HRRequestCategory() {
           r.details?.['Letter Type']
       )
       .filter(Boolean);
-    const set = new Set([...fromModule, ...typeConfig.defaults, ...fromRequests]);
+    const set = new Set([
+      ...fromModule,
+      ...(fromModule.length === 0 ? typeConfig.defaults : []),
+      ...fromRequests
+    ]);
     return ['All', ...Array.from(set)];
-  }, [categoryId, typeConfig, moduleLeaveTypes, categoryRequests]);
+  }, [categoryId, typeConfig, moduleLeaveTypes, moduleExpenseTypes, categoryRequests]);
 
   const filteredRequests = useMemo(() => {
     const q = appliedSearch.trim().toLowerCase();
@@ -289,14 +318,20 @@ export default function HRRequestCategory() {
     showToast(`${req.id} report downloaded.`);
   };
 
-  const handleDeleteRequest = (req) => {
-    const updated = deleteHubRequest(req.id);
-    setAllRequests(updated);
-    window.dispatchEvent(new Event('novaspark:hub-requests-updated'));
-    if (selectedRequest?.id === req.id) {
-      setSelectedRequest(null);
+  const handleDeleteRequest = async (req) => {
+    try {
+      await hrRequestService.deleteRequest(compId, req._id || req.id, {
+        sourceModel: req.sourceModel,
+        categoryId: req.categoryId || categoryId
+      });
+      setAllRequests((prev) => prev.filter((item) => item.id !== req.id));
+      if (selectedRequest?.id === req.id) {
+        setSelectedRequest(null);
+      }
+      showToast(`${req.id} deleted from database.`, 'warning');
+    } catch (err) {
+      showToast(err.message || 'Failed to delete request.', 'error');
     }
-    showToast(`${req.id} deleted.`, 'warning');
   };
 
   const openDetailModal = (req) => {
@@ -304,30 +339,42 @@ export default function HRRequestCategory() {
     setModalRemarks(req.remarks || '');
   };
 
-  const handleModalAction = (action) => {
-    if (!selectedRequest) return;
+  const handleModalAction = async (action) => {
+    if (!selectedRequest || actionLoading) return;
     if (action === 'Rejected' && !modalRemarks.trim()) {
       showToast('Please enter comments or remarks before rejecting.', 'error');
       return;
     }
 
-    const updatedList = updateHubRequestStatus(
-      selectedRequest.id,
-      action,
-      modalRemarks.trim() || (action === 'Approved' ? 'Approved by HR / Admin' : ''),
-      adminName
-    );
-    setAllRequests(updatedList);
-    window.dispatchEvent(new Event('novaspark:hub-requests-updated'));
+    try {
+      setActionLoading(true);
+      const updated = await hrRequestService.actionRequest(
+        compId,
+        selectedRequest._id || selectedRequest.id,
+        {
+          action,
+          remarks: modalRemarks.trim() || (action === 'Approved' ? `Approved by ${adminName}` : ''),
+          sourceModel: selectedRequest.sourceModel,
+          categoryId: selectedRequest.categoryId || categoryId
+        }
+      );
 
-    setSelectedRequest(null);
-    setModalRemarks('');
-    showToast(
-      action === 'Approved'
-        ? `${selectedRequest.id} approved successfully.`
-        : `${selectedRequest.id} rejected.`,
-      action === 'Approved' ? 'success' : 'warning'
-    );
+      setAllRequests((prev) =>
+        prev.map((item) => (item.id === selectedRequest.id ? updated : item))
+      );
+      setSelectedRequest(null);
+      setModalRemarks('');
+      showToast(
+        action === 'Approved'
+          ? `${selectedRequest.id} approved successfully.`
+          : `${selectedRequest.id} rejected.`,
+        action === 'Approved' ? 'success' : 'warning'
+      );
+    } catch (err) {
+      showToast(err.message || 'Failed to update request status.', 'error');
+    } finally {
+      setActionLoading(false);
+    }
   };
 
   const getStatusClass = (status) => {
@@ -503,7 +550,13 @@ export default function HRRequestCategory() {
 
         {/* Request Cards List */}
         <div className={styles.cardsList}>
-          {visibleRequests.length === 0 ? (
+          {loading ? (
+            <div className={styles.emptyState}>
+              <Filter size={32} className={styles.emptyIcon} />
+              <h3>Loading requests...</h3>
+              <p>Fetching live records from database for this company.</p>
+            </div>
+          ) : visibleRequests.length === 0 ? (
             <div className={styles.emptyState}>
               <Filter size={32} className={styles.emptyIcon} />
               <h3>No requests found</h3>

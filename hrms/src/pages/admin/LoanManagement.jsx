@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -6,6 +6,7 @@ import {
   Eye,
   FileSpreadsheet,
   HandCoins,
+  Minus,
   Pencil,
   PlusCircle,
   Save,
@@ -20,8 +21,6 @@ import { useCompany } from '../../context/CompanyContext';
 import { advanceLoanService } from '../../services/advanceLoanService';
 import { employeeService } from '../../services/employeeService';
 import styles from './LoanManagement.module.css';
-
-const LOANS_UI_STORAGE_KEY = 'novaspark_loans_redesign_ui_v1';
 
 function InfoTooltip({ text }) {
   return (
@@ -38,74 +37,6 @@ const INTEREST_METHODS = [
   'Interest Free',
   'Fixed Rate',
   'Monthly Reducing'
-];
-
-const DEFAULT_SAMPLE_LOANS = [
-  {
-    id: 'LN-1001',
-    employeeId: 'RRS001',
-    employeeName: 'Bandna Rana',
-    designation: 'HR Manager',
-    department: 'Human Resources',
-    loanAmount: 5000,
-    issueDate: '2026-11-26',
-    deductionStart: '2026-12-26',
-    installmentsCount: 5,
-    interestMethod: 'Interest Free',
-    addedInSalary: false
-  },
-  {
-    id: 'LN-1002',
-    employeeId: 'RRS001',
-    employeeName: 'Bandna Rana',
-    designation: 'HR Manager',
-    department: 'Human Resources',
-    loanAmount: 5000,
-    issueDate: '2026-11-25',
-    deductionStart: '2026-12-25',
-    installmentsCount: 5,
-    interestMethod: 'Interest Free',
-    addedInSalary: true
-  },
-  {
-    id: 'LN-1003',
-    employeeId: 'RRS001',
-    employeeName: 'Bandna Rana',
-    designation: 'HR Manager',
-    department: 'Human Resources',
-    loanAmount: 6000,
-    issueDate: '2026-11-25',
-    deductionStart: '2026-12-25',
-    installmentsCount: 6,
-    interestMethod: 'Interest Free',
-    addedInSalary: false
-  },
-  {
-    id: 'LN-1004',
-    employeeId: 'RRS002',
-    employeeName: 'Shikha',
-    designation: 'Manager',
-    department: 'Marketing',
-    loanAmount: 5000,
-    issueDate: '2026-11-16',
-    deductionStart: '2026-12-16',
-    installmentsCount: 5,
-    interestMethod: 'Interest Free',
-    addedInSalary: false
-  },
-  {
-    id: 'LN-1005',
-    employeeId: 'RRS001',
-    employeeName: 'Bandna Rana',
-    designation: 'HR Manager',
-    department: 'Human Resources',
-    loanAmount: 10000,
-    issueDate: '2026-11-16',
-    deductionStart: '2026-12-16',
-    installmentsCount: 5,
-    interestMethod: 'Fixed Rate 5%',
-    addedInSalary: true
-  }
 ];
 
 const formatUpperDate = (dateStr) => {
@@ -233,90 +164,127 @@ function generateScheduleRows({
   return rows;
 }
 
-const getInitialLoans = (apiRequests = []) => {
-  try {
-    const raw = localStorage.getItem(LOANS_UI_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
-      }
-    }
-  } catch {
-    // ignore storage errors
-  }
+function recalculateScheduleBalances(rows = [], loanAmount = 0) {
+  const disbursementRow = rows.find((r) => r.isDisbursement);
+  const nonDisb = rows
+    .filter((r) => !r.isDisbursement)
+    .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
 
-  const mappedApi = (apiRequests || [])
-    .filter((r) => r.type === 'loan')
-    .map((r, idx) => {
-      const issueDate = r.requestDate || new Date().toISOString().slice(0, 10);
-      const deductionStart = addMonthsToIso(issueDate, 1);
-      const interestMethod =
-        Number(r.interestRate) > 0 ? `Fixed Rate ${r.interestRate}%` : 'Interest Free';
-      const base = {
-        id: r.requestId || r._id || `LN-API-${idx + 1}`,
-        employeeId: r.employeeId || 'EMP001',
-        employeeName: r.employeeName || 'Employee',
-        designation: r.designation || 'Staff',
-        department: r.department || r.clientName || 'Operations',
-        loanAmount: Number(r.amount) || 5000,
-        issueDate,
-        deductionStart,
-        installmentsCount: Math.max(1, Number(r.numberOfMonths) || 5),
-        interestMethod,
-        addedInSalary: false
-      };
-      return {
-        ...base,
-        schedule: generateScheduleRows(base)
-      };
-    });
+  let runningBalance = Number(loanAmount) || 0;
+  const revised = nonDisb.map((r) => {
+    const opening = Math.max(0, Number(runningBalance.toFixed(2)));
+    const p = Math.min(opening, Number(r.principal) || 0);
+    const intr = Number(r.interest) || 0;
+    const balance = Math.max(0, Number((opening - p).toFixed(2)));
+    runningBalance = balance;
+    return {
+      ...r,
+      opening,
+      principal: p,
+      interest: intr,
+      installment: Number((p + intr).toFixed(2)),
+      balance
+    };
+  });
 
-  const seeded = (mappedApi.length ? mappedApi : DEFAULT_SAMPLE_LOANS).map((item) => ({
-    ...item,
-    schedule: item.schedule || generateScheduleRows(item)
-  }));
-  return seeded;
+  return disbursementRow ? [disbursementRow, ...revised] : revised;
+}
+
+const mapRequestToLoan = (r, idx = 0) => {
+  const issueDate = r.issueDate || r.requestDate || new Date().toISOString().slice(0, 10);
+  const deductionStart =
+    r.deductionStart ||
+    (r.firstDeductionMonth && r.firstDeductionMonth.length === 7
+      ? `${r.firstDeductionMonth}-01`
+      : r.adjustmentMonth && r.adjustmentMonth.length === 7
+        ? `${r.adjustmentMonth}-01`
+        : addMonthsToIso(issueDate, 1));
+  const interestMethod =
+    r.interestMethod ||
+    (Number(r.interestRate) > 0 ? `Fixed Rate ${r.interestRate}%` : 'Interest Free');
+  const instCountFromSchedule = Array.isArray(r.schedule)
+    ? r.schedule.filter((row) => !row.isDisbursement).length
+    : 0;
+  const base = {
+    _id: r._id,
+    id: r.requestId || r._id || `LN-${idx + 1}`,
+    requestId: r.requestId || r._id || `LN-${idx + 1}`,
+    companyId: r.companyId || '',
+    employeeId: r.employeeId || '',
+    employeeName: r.employeeName || 'Employee',
+    designation: r.designation || 'Staff',
+    department: r.department || 'Operations',
+    loanAmount: Number(r.amount) || 0,
+    issueDate,
+    deductionStart,
+    installmentsCount: instCountFromSchedule || Math.max(1, Number(r.numberOfMonths) || 1),
+    interestMethod,
+    interestRate: Number(r.interestRate) || 0,
+    addedInSalary: Boolean(r.addedInSalary),
+    status: (r.status || 'approved').toLowerCase()
+  };
+
+  return {
+    ...base,
+    schedule:
+      Array.isArray(r.schedule) && r.schedule.length > 0
+        ? r.schedule.map((row, rowIdx) => ({
+            id: row.id || (row.isDisbursement ? 'disbursement-0' : `inst-${rowIdx}`),
+            isDisbursement: Boolean(row.isDisbursement),
+            isPrepayment: Boolean(row.isPrepayment),
+            date: row.date || issueDate,
+            opening: Number(row.opening) || 0,
+            principal: Number(row.principal) || 0,
+            interest: Number(row.interest) || 0,
+            installment: Number(row.installment) || 0,
+            balance: Number(row.balance) || 0,
+            deductible: row.isDisbursement ? false : row.deductible !== false
+          }))
+        : generateScheduleRows(base)
+  };
 };
 
 export default function LoanManagement() {
-  const { company } = useCompany();
-  const companyId = company?.companyId || company?.id || 'RRS8392014SEC';
-  const [requests, setRequests] = useState([]);
+  const { activeCompanyId, activeCompany } = useCompany();
+  const companyId = activeCompanyId || activeCompany?.companyId || activeCompany?.id || 'RRS8392014SEC';
   const [employees, setEmployees] = useState([]);
   const [viewMode, setViewMode] = useState('list'); // 'list' | 'add' | 'edit'
-  const [loans, setLoans] = useState(() => getInitialLoans([]));
+  const [loans, setLoans] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [selectedLoanId, setSelectedLoanId] = useState(null);
 
-  useEffect(() => {
-    let active = true;
-    const loadLoanData = async () => {
-      try {
-        const [reqList, empList] = await Promise.all([
-          advanceLoanService.getRequests(companyId, { type: 'loan' }),
-          employeeService.getEmployees(companyId)
-        ]);
-        if (!active) return;
-        const loanReqs = (reqList || []).filter((item) => item.type === 'loan');
-        setRequests(loanReqs);
-        setEmployees(empList || []);
-        try {
-          const saved = localStorage.getItem(LOANS_UI_STORAGE_KEY);
-          if (!saved && loanReqs.length) {
-            setLoans(getInitialLoans(loanReqs));
-          }
-        } catch {
-          // ignore storage errors
-        }
-      } catch (err) {
-        console.error('Error loading loan data:', err);
-      }
-    };
-    loadLoanData();
-    return () => {
-      active = false;
-    };
+  const loadLoanData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [reqList, empList] = await Promise.all([
+        advanceLoanService.getRequests(companyId, { type: 'loan' }),
+        employeeService.getEmployees(companyId)
+      ]);
+      const loanReqs = (reqList || [])
+        .filter((item) => item.type === 'loan' && (item.status || '').toLowerCase() !== 'rejected')
+        .map(mapRequestToLoan);
+      setLoans(loanReqs);
+      setEmployees(Array.isArray(empList) ? empList : []);
+    } catch (err) {
+      console.error('Error loading loan data:', err);
+      setLoans([]);
+    } finally {
+      setLoading(false);
+    }
   }, [companyId]);
+
+  useEffect(() => {
+    setViewMode('list');
+    setSelectedLoanId(null);
+    setFromDate('');
+    setToDate('');
+    setEmployeeFilter('');
+    setAppliedFilters({ fromDate: '', toDate: '', employee: '' });
+    setLoans([]);
+    setEmployees([]);
+    loadLoanData();
+  }, [loadLoanData]);
 
   // List filters
   const [fromDate, setFromDate] = useState('');
@@ -353,20 +321,59 @@ export default function LoanManagement() {
   });
   const [showEmpSuggestions, setShowEmpSuggestions] = useState(false);
   const [previewSchedule, setPreviewSchedule] = useState([]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(LOANS_UI_STORAGE_KEY, JSON.stringify(loans));
-    } catch {
-      // ignore storage quota errors
-    }
-  }, [loans]);
+  const [previewSignature, setPreviewSignature] = useState('');
 
   const showToast = (message, type = 'success') => {
     setToast({ show: true, message, type });
   };
 
-  // Combine employees from props + loans for search & filter
+  // Map company employees to check active vs inactive/separated status
+  const employeeStatusMap = useMemo(() => {
+    const map = new Map();
+    (employees || []).forEach((e) => {
+      const code = String(e.employeeId || e.employeeCode || e._id || '').trim();
+      const statusStr = String(e.employeeStatus || e.status || 'Active').trim().toLowerCase();
+      const isActive = statusStr === 'active' && !e.exitDate;
+      if (code) map.set(code.toLowerCase(), isActive);
+      if (e.employeeCode) map.set(String(e.employeeCode).trim().toLowerCase(), isActive);
+    });
+    return map;
+  }, [employees]);
+
+  const isEmployeeInactive = useCallback(
+    (empId) => {
+      if (loading || !empId) return false;
+      const key = String(empId).trim().toLowerCase();
+      if (!employeeStatusMap.has(key)) return true;
+      return employeeStatusMap.get(key) === false;
+    },
+    [employeeStatusMap, loading]
+  );
+
+  // Active company employees available for issuing new loans
+  const activeSystemEmployees = useMemo(() => {
+    const map = new Map();
+    (employees || []).forEach((e) => {
+      const statusStr = String(e.employeeStatus || e.status || 'Active').trim().toLowerCase();
+      if (statusStr !== 'active' || e.exitDate) return;
+      const code = e.employeeId || e.employeeCode || e._id || '';
+      const name =
+        e.name ||
+        `${e.personalInfo?.firstName || ''} ${e.personalInfo?.lastName || ''}`.trim() ||
+        code;
+      if (code || name) {
+        map.set(code || name, {
+          employeeId: code || 'EMP',
+          employeeName: name,
+          designation: e.designation || e.employmentInfo?.designation || 'Staff',
+          department: e.department || e.employmentInfo?.department || 'Operations'
+        });
+      }
+    });
+    return Array.from(map.values());
+  }, [employees]);
+
+  // Combine employees from company directory + loans for the top filter dropdown
   const allEmployees = useMemo(() => {
     const map = new Map();
     (employees || []).forEach((e) => {
@@ -399,15 +406,15 @@ export default function LoanManagement() {
 
   const employeeSuggestions = useMemo(() => {
     const q = addForm.employeeQuery.trim().toLowerCase();
-    if (!q) return allEmployees.slice(0, 8);
-    return allEmployees
+    if (!q) return activeSystemEmployees.slice(0, 8);
+    return activeSystemEmployees
       .filter(
         (e) =>
           e.employeeName.toLowerCase().includes(q) ||
           e.employeeId.toLowerCase().includes(q)
       )
       .slice(0, 8);
-  }, [allEmployees, addForm.employeeQuery]);
+  }, [activeSystemEmployees, addForm.employeeQuery]);
 
   const filteredLoans = useMemo(() => {
     return loans.filter((l) => {
@@ -454,6 +461,7 @@ export default function LoanManagement() {
       interestRate: '5'
     });
     setPreviewSchedule([]);
+    setPreviewSignature('');
     setViewMode('add');
   };
 
@@ -461,6 +469,17 @@ export default function LoanManagement() {
     setSelectedLoanId(loan.id);
     setViewMode('edit');
   };
+
+  const getCurrentPreviewSignature = () =>
+    JSON.stringify({
+      loanAmount: Number(addForm.loanAmount) || 0,
+      disbursementDate: addForm.disbursementDate || todayStr,
+      deductionStart: addForm.deductionStart || nextMonthStr,
+      installments: Math.max(1, Number(addForm.installments) || 3),
+      interestMethod: addForm.interestMethod,
+      interestRate:
+        addForm.interestMethod === 'Interest Free' ? 0 : Number(addForm.interestRate) || 0
+    });
 
   // Handlers for Add New Loan View
   const handlePreviewLoan = () => {
@@ -478,19 +497,25 @@ export default function LoanManagement() {
       interestRate: Number(addForm.interestRate) || 0
     });
     setPreviewSchedule(rows);
+    setPreviewSignature(getCurrentPreviewSignature());
   };
 
-  const handleSaveLoan = (e) => {
+  const handleSaveLoan = async (e) => {
     e.preventDefault();
-    const emp = addForm.selectedEmployee || {
-      employeeId: `RRS${Math.floor(100 + Math.random() * 899)}`,
-      employeeName: addForm.employeeQuery.trim() || 'Employee',
-      designation: 'Staff Member',
-      department: 'Operations'
-    };
+    if (saving) return;
 
-    if (!addForm.employeeQuery.trim() && !addForm.selectedEmployee) {
-      showToast('Please select or enter an employee.', 'error');
+    const queryTrimmed = addForm.employeeQuery.trim();
+    const matchedEmployee =
+      addForm.selectedEmployee ||
+      activeSystemEmployees.find(
+        (item) =>
+          `${item.employeeName} (${item.employeeId})`.toLowerCase() === queryTrimmed.toLowerCase() ||
+          item.employeeId.toLowerCase() === queryTrimmed.toLowerCase() ||
+          item.employeeName.toLowerCase() === queryTrimmed.toLowerCase()
+      );
+
+    if (!matchedEmployee) {
+      showToast('Please select an active employee available in this company.', 'error');
       return;
     }
     if (!addForm.loanAmount || Number(addForm.loanAmount) <= 0) {
@@ -499,42 +524,90 @@ export default function LoanManagement() {
     }
 
     const count = Math.max(1, Number(addForm.installments) || 3);
+    const interestRateVal =
+      addForm.interestMethod === 'Interest Free' ? 0 : Number(addForm.interestRate) || 0;
     const methodLabel =
       addForm.interestMethod === 'Interest Free'
         ? 'Interest Free'
-        : `${addForm.interestMethod} ${Number(addForm.interestRate) || 0}%`;
+        : `${addForm.interestMethod} ${interestRateVal}%`;
+    const issueDate = addForm.disbursementDate || todayStr;
+    const deductionStart = addForm.deductionStart || nextMonthStr;
+
     const base = {
-      id: `LN-${Math.floor(1000 + Math.random() * 8999)}`,
-      employeeId: emp.employeeId,
-      employeeName: emp.employeeName,
-      designation: emp.designation || 'Staff Member',
-      department: emp.department || 'Operations',
+      employeeId: matchedEmployee.employeeId,
+      employeeName: matchedEmployee.employeeName,
+      designation: matchedEmployee.designation || 'Staff',
+      department: matchedEmployee.department || 'Operations',
       loanAmount: Number(addForm.loanAmount),
-      issueDate: addForm.disbursementDate || todayStr,
-      deductionStart: addForm.deductionStart || nextMonthStr,
+      issueDate,
+      deductionStart,
       installmentsCount: count,
       interestMethod: methodLabel,
-      interestRate: Number(addForm.interestRate) || 0,
-      addedInSalary: addForm.addedInSalary
-    };
-    const newLoan = {
-      ...base,
-      schedule:
-        previewSchedule.length > 1 ? previewSchedule : generateScheduleRows(base)
+      interestRate: interestRateVal,
+      addedInSalary: Boolean(addForm.addedInSalary)
     };
 
-    setLoans((prev) => [newLoan, ...prev]);
-    setViewMode('list');
-    showToast(`Loan issued for ${newLoan.employeeName} (${newLoan.id}).`);
+    const schedule =
+      previewSchedule.length > 1 && previewSignature === getCurrentPreviewSignature()
+        ? previewSchedule
+        : generateScheduleRows(base);
+
+    try {
+      setSaving(true);
+      const savedDoc = await advanceLoanService.createRequest(companyId, {
+        employeeId: base.employeeId,
+        employeeName: base.employeeName,
+        designation: base.designation,
+        department: base.department,
+        type: 'loan',
+        amount: base.loanAmount,
+        reason: 'Employee Loan',
+        requestDate: issueDate,
+        issueDate,
+        deductionStart,
+        firstDeductionMonth: deductionStart.slice(0, 7),
+        adjustmentMonth: deductionStart.slice(0, 7),
+        deductionMethod: 'monthly-emi',
+        numberOfMonths: count,
+        interestMethod: methodLabel,
+        interestRate: interestRateVal,
+        addedInSalary: base.addedInSalary,
+        schedule,
+        autoApprove: true
+      });
+
+      const createdLoan = mapRequestToLoan(savedDoc);
+      setLoans((prev) => [createdLoan, ...prev]);
+      setViewMode('list');
+      showToast(`Loan issued for ${createdLoan.employeeName} (${createdLoan.id}).`);
+    } catch (err) {
+      console.error('Error saving loan to database:', err);
+      showToast(err.message || 'Failed to save loan to database.', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // Persist schedule & metadata updates to MongoDB
+  const persistLoanUpdate = async (loan, updates) => {
+    const targetId = loan.requestId || loan._id || loan.id;
+    const updatedDoc = await advanceLoanService.updateRequest(companyId, targetId, updates);
+    const mapped = mapRequestToLoan(updatedDoc);
+    setLoans((prev) => prev.map((item) => (item.id === loan.id ? mapped : item)));
+    return mapped;
   };
 
   // Handlers for View / Edit Loan View
-  const updateSelectedLoanSchedule = (updater) => {
+  const updateSelectedLoanSchedule = async (updater, successMsg = null) => {
+    if (!selectedLoan) return;
+    const nextSchedule = updater(selectedLoan.schedule || []);
+    const instRows = nextSchedule.filter((r) => !r.isDisbursement);
+    const previousLoans = loans;
+
+    // Optimistic UI update
     setLoans((prev) =>
       prev.map((loan) => {
         if (loan.id !== selectedLoanId) return loan;
-        const nextSchedule = updater(loan.schedule || []);
-        const instRows = nextSchedule.filter((r) => !r.isDisbursement);
         return {
           ...loan,
           installmentsCount: instRows.length,
@@ -542,22 +615,69 @@ export default function LoanManagement() {
         };
       })
     );
+
+    try {
+      await persistLoanUpdate(selectedLoan, {
+        schedule: nextSchedule,
+        numberOfMonths: Math.max(1, instRows.length)
+      });
+      if (successMsg) showToast(successMsg);
+    } catch (err) {
+      setLoans(previousLoans);
+      console.error('Error updating loan schedule:', err);
+      showToast(err.message || 'Failed to update schedule in database.', 'error');
+    }
   };
 
-  const handleToggleAddedInSalary = () => {
+  const handleToggleAddedInSalary = async () => {
+    if (!selectedLoan) return;
+    const nextVal = !selectedLoan.addedInSalary;
+    const previousLoans = loans;
+
     setLoans((prev) =>
       prev.map((loan) =>
-        loan.id === selectedLoanId
-          ? { ...loan, addedInSalary: !loan.addedInSalary }
-          : loan
+        loan.id === selectedLoanId ? { ...loan, addedInSalary: nextVal } : loan
       )
     );
-    showToast('Salary sync preference updated.');
+
+    try {
+      await persistLoanUpdate(selectedLoan, { addedInSalary: nextVal });
+      showToast('Salary sync preference saved.');
+    } catch (err) {
+      setLoans(previousLoans);
+      console.error('Error updating addedInSalary:', err);
+      showToast(err.message || 'Failed to update salary sync preference.', 'error');
+    }
+  };
+
+  const handleApprovePendingLoan = async () => {
+    if (!selectedLoan) return;
+    try {
+      setSaving(true);
+      const targetId = selectedLoan.requestId || selectedLoan._id || selectedLoan.id;
+      const updatedDoc = await advanceLoanService.approveRequest(companyId, targetId, {
+        remarks: 'Approved from Loans management'
+      });
+      const mapped = mapRequestToLoan(updatedDoc);
+      setLoans((prev) => prev.map((item) => (item.id === selectedLoan.id ? mapped : item)));
+      showToast(`Loan ${mapped.id} approved and scheduled.`);
+    } catch (err) {
+      console.error('Error approving loan:', err);
+      showToast(err.message || 'Failed to approve loan.', 'error');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleToggleDeductible = (rowId) => {
-    updateSelectedLoanSchedule((rows) =>
-      rows.map((r) => (r.id === rowId ? { ...r, deductible: !r.deductible } : r))
+    const targetRow = (selectedLoan?.schedule || []).find((r) => r.id === rowId);
+    const nextDeductible = targetRow ? !targetRow.deductible : true;
+    updateSelectedLoanSchedule(
+      (rows) =>
+        rows.map((r) => (r.id === rowId ? { ...r, deductible: !r.deductible } : r)),
+      nextDeductible
+        ? 'Installment marked deductible for payroll.'
+        : 'Installment marked non-deductible (skipped in payroll).'
     );
   };
 
@@ -570,16 +690,33 @@ export default function LoanManagement() {
     });
   };
 
-  const handleConfirmDelete = () => {
+  const handleConfirmDelete = async () => {
     if (!deleteConfirm) return;
     if (deleteConfirm.type === 'loan') {
       const loan = deleteConfirm.target;
-      setLoans((prev) => prev.filter((item) => item.id !== loan.id));
-      showToast(`Loan ${loan.id} deleted.`, 'warning');
+      const targetId = loan.requestId || loan._id || loan.id;
+      try {
+        await advanceLoanService.deleteRequest(companyId, targetId);
+        setLoans((prev) => prev.filter((item) => item.id !== loan.id));
+        if (selectedLoanId === loan.id) {
+          setSelectedLoanId(null);
+          setViewMode('list');
+        }
+        showToast(`Loan ${loan.id} deleted from database.`, 'warning');
+      } catch (err) {
+        console.error('Error deleting loan:', err);
+        showToast(err.message || 'Failed to delete loan.', 'error');
+      }
     } else if (deleteConfirm.type === 'installment') {
       const row = deleteConfirm.target;
-      updateSelectedLoanSchedule((rows) => rows.filter((r) => r.id !== row.id));
-      showToast('Installment removed.', 'warning');
+      await updateSelectedLoanSchedule(
+        (rows) =>
+          recalculateScheduleBalances(
+            rows.filter((r) => r.id !== row.id),
+            selectedLoan?.loanAmount
+          ),
+        'Installment removed.'
+      );
     }
     setDeleteConfirm(null);
   };
@@ -603,7 +740,7 @@ export default function LoanManagement() {
     });
   };
 
-  const handleApplyPrepayment = (e) => {
+  const handleApplyPrepayment = async (e) => {
     e.preventDefault();
     const amt = Number(prepaymentAmt);
     const pDate = prepaymentDate || todayStr;
@@ -611,12 +748,11 @@ export default function LoanManagement() {
       showToast('Enter a valid prepayment amount.', 'error');
       return;
     }
-    updateSelectedLoanSchedule((rows) => {
-      const disbursementRow = rows.find((r) => r.isDisbursement);
-      const otherRows = rows.filter((r) => !r.isDisbursement);
+    await updateSelectedLoanSchedule((rows) => {
       const prepayRow = {
         id: `prepay-${Date.now()}`,
         isDisbursement: false,
+        isPrepayment: true,
         date: pDate,
         opening: 0,
         principal: amt,
@@ -625,63 +761,44 @@ export default function LoanManagement() {
         balance: 0,
         deductible: Boolean(prepaymentDeductFromSalary)
       };
-
-      const merged = [...otherRows, prepayRow].sort((a, b) =>
-        String(a.date || '').localeCompare(String(b.date || ''))
-      );
-
-      let runningBalance = Number(selectedLoan?.loanAmount) || 0;
-      const revised = merged.map((r) => {
-        const opening = Math.max(0, Number(runningBalance.toFixed(2)));
-        const p = Math.min(opening, Number(r.principal) || 0);
-        const intr = Number(r.interest) || 0;
-        const balance = Math.max(0, Number((opening - p).toFixed(2)));
-        runningBalance = balance;
-        return {
-          ...r,
-          opening,
-          principal: p,
-          installment: Number((p + intr).toFixed(2)),
-          balance
-        };
-      });
-
-      return disbursementRow ? [disbursementRow, ...revised] : revised;
-    });
+      return recalculateScheduleBalances([...rows, prepayRow], selectedLoan?.loanAmount);
+    }, `Prepayment of ₹${formatInt(amt)} recorded and schedule revised.`);
     setPrepaymentAmt('');
     setPrepaymentDeductFromSalary(false);
     setPrepaymentModal(false);
-    showToast(`Prepayment of ₹${formatInt(amt)} recorded and schedule revised.`);
   };
 
-  const handleSaveEditedInstallment = (e) => {
+  const handleSaveEditedInstallment = async (e) => {
     e.preventDefault();
     if (!editInstModal) return;
     const principal = Number(editInstModal.principal) || 0;
     const interest = Number(editInstModal.interest) || 0;
     const installment = Number((principal + interest).toFixed(2));
     if (editInstModal.isNew) {
-      const opening = Number(editInstModal.opening) || 0;
       const newRow = {
         id: editInstModal.id,
         isDisbursement: false,
         date: editInstModal.date,
-        opening,
+        opening: 0,
         principal,
         interest,
         installment,
-        balance: Math.max(0, Number((opening - principal).toFixed(2))),
+        balance: 0,
         deductible: Boolean(editInstModal.deductible)
       };
-      updateSelectedLoanSchedule((rows) => [...rows, newRow]);
       setEditInstModal(null);
-      showToast('New installment added.');
+      await updateSelectedLoanSchedule(
+        (rows) => recalculateScheduleBalances([...rows, newRow], selectedLoan?.loanAmount),
+        'New installment added.'
+      );
       return;
     }
     if (!editInstModal.deductible) {
       const action = editInstModal.nonDeductibleAction || 'divide';
-      updateSelectedLoanSchedule((rows) => {
-        const currentIdx = rows.findIndex((r) => r.id === editInstModal.id);
+      const editingRow = { ...editInstModal };
+      setEditInstModal(null);
+      await updateSelectedLoanSchedule((rows) => {
+        const currentIdx = rows.findIndex((r) => r.id === editingRow.id);
         if (currentIdx === -1) return rows;
 
         const remainingIndices = [];
@@ -695,7 +812,7 @@ export default function LoanManagement() {
           idx === currentIdx
             ? {
                 ...r,
-                date: editInstModal.date,
+                date: editingRow.date,
                 principal: 0,
                 interest: 0,
                 installment: 0,
@@ -726,7 +843,7 @@ export default function LoanManagement() {
           });
         } else {
           const lastRow = updatedRows[updatedRows.length - 1];
-          const nextDate = addMonthsToIso(lastRow?.date || editInstModal.date, 1);
+          const nextDate = addMonthsToIso(lastRow?.date || editingRow.date, 1);
           updatedRows.push({
             id: `inst-${Date.now()}`,
             isDisbursement: false,
@@ -756,32 +873,33 @@ export default function LoanManagement() {
             balance
           };
         });
-      });
-      setEditInstModal(null);
-      showToast(
-        action === 'divide'
-          ? 'Installment skipped and divided equally among remaining installments.'
-          : 'Installment skipped and new installment added at the end.'
-      );
+      }, action === 'divide'
+        ? 'Installment skipped and divided equally among remaining installments.'
+        : 'Installment skipped and new installment added at the end.');
       return;
     }
 
-    updateSelectedLoanSchedule((rows) =>
-      rows.map((r) =>
-        r.id === editInstModal.id
-          ? {
-              ...r,
-              date: editInstModal.date,
-              principal,
-              interest,
-              installment,
-              deductible: Boolean(editInstModal.deductible)
-            }
-          : r
-      )
-    );
+    const editingRow = { ...editInstModal };
     setEditInstModal(null);
-    showToast('Installment updated.');
+    await updateSelectedLoanSchedule(
+      (rows) =>
+        recalculateScheduleBalances(
+          rows.map((r) =>
+            r.id === editingRow.id
+              ? {
+                  ...r,
+                  date: editingRow.date,
+                  principal,
+                  interest,
+                  installment,
+                  deductible: Boolean(editingRow.deductible)
+                }
+              : r
+          ),
+          selectedLoan?.loanAmount
+        ),
+      'Installment updated.'
+    );
   };
 
   const handleDownloadScheduleExcel = () => {
@@ -922,7 +1040,13 @@ export default function LoanManagement() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredLoans.length === 0 ? (
+                  {loading ? (
+                    <tr>
+                      <td colSpan={8} className={styles.emptyCell}>
+                        Loading company loans from database...
+                      </td>
+                    </tr>
+                  ) : filteredLoans.length === 0 ? (
                     <tr>
                       <td colSpan={8} className={styles.emptyCell}>
                         No loans found for the selected filters.
@@ -965,6 +1089,22 @@ export default function LoanManagement() {
                             >
                               <Trash2 size={13} />
                             </button>
+                            {isEmployeeInactive(loan.employeeId) && (
+                              <button
+                                type="button"
+                                className={styles.minusCircleBtn}
+                                onClick={() =>
+                                  showToast(
+                                    `${loan.employeeName} (${loan.employeeId}) is inactive or no longer active in the company.`,
+                                    'warning'
+                                  )
+                                }
+                                title="Employee is inactive / no longer active"
+                                aria-label="Employee is inactive"
+                              >
+                                <Minus size={13} />
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -1164,9 +1304,9 @@ export default function LoanManagement() {
                     <Eye size={14} />
                     <span>Preview</span>
                   </button>
-                  <button type="submit" className={styles.saveLoanBtn}>
+                  <button type="submit" className={styles.saveLoanBtn} disabled={saving}>
                     <Save size={14} />
-                    <span>Save Loan →</span>
+                    <span>{saving ? 'Saving...' : 'Save Loan →'}</span>
                   </button>
                 </div>
               </div>
@@ -1232,6 +1372,17 @@ export default function LoanManagement() {
             </div>
 
             <div className={styles.headerActions}>
+              {selectedLoan.status === 'pending' && (
+                <button
+                  type="button"
+                  className={styles.addNewBtn}
+                  onClick={handleApprovePendingLoan}
+                  disabled={saving}
+                >
+                  <CheckCircle2 size={13} />
+                  <span>{saving ? 'Approving...' : 'Approve Loan'}</span>
+                </button>
+              )}
               <button
                 type="button"
                 className={styles.prepayBtn}

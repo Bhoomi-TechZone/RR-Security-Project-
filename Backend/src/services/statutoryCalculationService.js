@@ -950,7 +950,9 @@ export const computeEmployeePayrollCalculations = ({
 
   const earnedArrears = hasAttendance ? (Number(overrides.arrears) || 0) : 0;
   const earnedGratuity = Number(overrides.gratuity) || 0;
-  const earnedGross = earnedBasic + earnedHra + earnedVda + earnedConv + earnedSpAll + earnedOther + customEarnedSum + earnedBonus + overtimePay + earnedArrears + earnedGratuity;
+  const earnedLoanDisbursement = Number(overrides.loanDisbursement) || 0;
+  const wageGross = earnedBasic + earnedHra + earnedVda + earnedConv + earnedSpAll + earnedOther + customEarnedSum + earnedBonus + overtimePay + earnedArrears + earnedGratuity;
+  const earnedGross = wageGross + earnedLoanDisbursement;
 
   const monthlyEarningsMap = {
     basic,
@@ -977,7 +979,8 @@ export const computeEmployeePayrollCalculations = ({
     gratuity: earnedGratuity,
     overtime: overtimePay,
     arrears: earnedArrears,
-    grossSalary: earnedGross,
+    loanDisbursement: earnedLoanDisbursement,
+    grossSalary: wageGross,
     ...customEarningsEarned,
     ...(emp.salaryStructure || {}),
     ...(emp.components || {})
@@ -998,7 +1001,7 @@ export const computeEmployeePayrollCalculations = ({
 
     // 2. ESI (only if module is active)
     if (statutoryConfig?.esi?.enabled !== false) {
-      esiRes = calculateESI(earnedGross, monthlyGross, totalPaidDays, emp, statutoryConfig?.esi, earnedEarningsMap, masterComponents);
+      esiRes = calculateESI(wageGross, monthlyGross, totalPaidDays, emp, statutoryConfig?.esi, earnedEarningsMap, masterComponents);
     }
 
     // 3. PT (only if module is active)
@@ -1008,7 +1011,7 @@ export const computeEmployeePayrollCalculations = ({
         emp,
         statutoryPt: statutoryConfig?.pt,
         monthlyGross,
-        earnedGross,
+        earnedGross: wageGross,
         monthlyEarnings: monthlyEarningsMap,
         earnedEarnings: earnedEarningsMap,
         salaryComponentsMaster: masterComponents,
@@ -1018,14 +1021,14 @@ export const computeEmployeePayrollCalculations = ({
 
     // 4. TDS (only if module is active)
     if (statutoryConfig?.tds?.enabled !== false && emp.doNotDeductTds !== true && emp.deductTds !== false && emp.tdsApplicable !== false && String(emp.tdsApplicable).toLowerCase() !== 'no') {
-      tds = calculateTDS(earnedGross, emp, statutoryConfig?.tds);
+      tds = calculateTDS(wageGross, emp, statutoryConfig?.tds);
     }
 
     // 5. LWF (only if module is active)
     if (statutoryConfig?.lwf?.enabled !== false && emp.doNotDeductLwf !== true && emp.deductLwf !== false && emp.lwfApplicable !== false && String(emp.lwfApplicable).toLowerCase() !== 'no') {
       const empState = emp.lwfTaxState || emp.taxState || emp.state || emp.workState || emp.siteState || emp.siteLocation || emp.site || emp.presentAddress || emp.address || '';
       const isLwfApplicable = emp.lwfApplicable !== false && String(emp.lwfApplicable).toLowerCase() !== 'no';
-      lwfRes = calculateLWF(earnedGross, empState, statutoryConfig?.lwfRules, month, isLwfApplicable, true, emp);
+      lwfRes = calculateLWF(wageGross, empState, statutoryConfig?.lwfRules, month, isLwfApplicable, true, emp);
     }
   }
 
@@ -1180,6 +1183,7 @@ export const computeEmployeePayrollCalculations = ({
       gratuity: earnedGratuity,
       overtime: overtimePay,
       arrears: earnedArrears,
+      loanDisbursement: earnedLoanDisbursement,
       totalGross: earnedGross,
       ...customEarningsEarned,
     },

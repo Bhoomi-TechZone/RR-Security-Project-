@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Receipt,
@@ -18,66 +18,12 @@ import StatusBadge from '../../components/common/StatusBadge';
 import Dropdown from '../../components/common/Dropdown';
 import Toast from '../../components/common/Toast';
 import RequestBackButton from '../../components/common/RequestBackButton';
+import { useCompany } from '../../context/CompanyContext';
 import authService from '../../services/authService';
-import { addHubRequest } from '../../data/requestHubData';
+import reimbursementService from '../../services/reimbursementService';
+import storageService from '../../services/storageService';
 import styles from './EmployeeModulePage.module.css';
 
-const EXPENSE_TYPES = [
-  'Travel & Conveyance',
-  'Fuel & Site Patrol',
-  'Food & Meal Allowance',
-  'Medical Expense',
-  'Mobile / Communication',
-  'Accommodation / Lodging',
-  'Stationery & Misc'
-];
-
-const INITIAL_CLAIMS = [
-  {
-    id: 'CLM-2026-412',
-    expenseType: 'Travel & Conveyance',
-    expenseDate: '2026-11-21',
-    merchant: 'IndianOil Fuel Station',
-    claimedAmount: 1450,
-    approvedAmount: 0,
-    receiptName: 'Fuel_Receipt_Nov21.pdf',
-    description: 'Visited 3 Gurugram client posts for surprise night audit.',
-    submittedOn: '2026-11-21',
-    status: 'Pending',
-    paymentStatus: 'Unpaid',
-    reviewerNotes: ''
-  },
-  {
-    id: 'CLM-2026-389',
-    expenseType: 'Food & Meal Allowance',
-    expenseDate: '2026-11-10',
-    merchant: 'Bikanervala CyberHub',
-    claimedAmount: 650,
-    approvedAmount: 650,
-    receiptName: 'Meal_Bill_Nov10.jpg',
-    description: 'Emergency night duty meal during client audit.',
-    submittedOn: '2026-11-11',
-    status: 'Approved',
-    paymentStatus: 'Paid',
-    reviewerNotes: 'Approved & settled via bank transfer.'
-  },
-  {
-    id: 'CLM-2026-341',
-    expenseType: 'Mobile / Communication',
-    expenseDate: '2026-10-28',
-    merchant: 'Airtel Postpaid',
-    claimedAmount: 599,
-    approvedAmount: 599,
-    receiptName: 'Airtel_Oct_Bill.pdf',
-    description: 'Monthly site control room coordination plan.',
-    submittedOn: '2026-10-29',
-    status: 'Approved',
-    paymentStatus: 'Paid',
-    reviewerNotes: 'Within monthly CUG cap.'
-  }
-];
-
-const STORAGE_KEY = 'novaspark_emp_reimbursements_ui_v1';
 const formatINR = (val) => `₹${Number(val || 0).toLocaleString('en-IN')}`;
 
 const formatDate = (dateStr) => {
@@ -91,22 +37,48 @@ const formatDate = (dateStr) => {
   }).format(d);
 };
 
+const normalizeApprovalStatus = (raw = '') => {
+  const s = String(raw || '').toLowerCase();
+  if (s.includes('approved')) return 'Approved';
+  if (s.includes('rejected')) return 'Rejected';
+  if (s.includes('sent back')) return 'Sent Back';
+  if (s.includes('withdrawn') || s.includes('cancelled')) return 'Withdrawn';
+  return 'Pending';
+};
+
+const mapDbClaim = (c) => ({
+  _id: c._id,
+  id: c.claimId || c._id,
+  claimId: c.claimId || c._id,
+  expenseType: c.expenseType || 'General Expense',
+  expenseDate: c.expenseDate || '',
+  merchant: c.merchantName || '—',
+  claimedAmount: Number(c.claimedAmount ?? c.amount ?? 0),
+  approvedAmount: Number(c.approvedAmount || 0),
+  paidAmount: Number(c.paidAmount || 0),
+  receiptName: c.receiptName || (c.billAttachmentUrl ? 'Attached Receipt' : 'No Receipt'),
+  billAttachmentUrl: c.billAttachmentUrl || '',
+  description: c.description || c.purpose || '',
+  submittedOn: c.createdAt ? String(c.createdAt).slice(0, 10) : (c.expenseDate || ''),
+  approvalStatus: c.approvalStatus || 'Pending Approval',
+  status: normalizeApprovalStatus(c.approvalStatus),
+  paymentStatus: c.paymentStatus || 'Unpaid',
+  reviewerNotes: c.approverRemarks || c.rejectionReason || c.sendBackReason || ''
+});
+
 export default function MyReimbursements() {
   const navigate = useNavigate();
+  const { activeCompanyId, activeCompany } = useCompany();
   const currentUser = authService.getCurrentUser() || {};
-  const employeeId = currentUser?.employeeCode || currentUser?.employeeId || currentUser?.id || 'RRS0104';
-  const employeeName = currentUser?.name || currentUser?.employeeName || 'Rajeshwar Dayal Singh';
+  const companyId =
+    currentUser?.companyId || activeCompanyId || activeCompany?.companyId || 'RRS8392014SEC';
+  const employeeId = currentUser?.employeeId || currentUser?.employeeCode || currentUser?.id || '';
+  const employeeName = currentUser?.name || currentUser?.employeeName || 'Employee';
 
-  const [claims, setClaims] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch {}
-    return INITIAL_CLAIMS;
-  });
+  const [claims, setClaims] = useState([]);
+  const [expenseTypes, setExpenseTypes] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
 
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('All');
@@ -116,22 +88,44 @@ export default function MyReimbursements() {
   const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
 
   const [form, setForm] = useState({
-    expenseType: EXPENSE_TYPES[0],
+    expenseType: '',
     expenseDate: new Date().toISOString().slice(0, 10),
     merchant: '',
     claimedAmount: '',
     receiptName: '',
+    billAttachmentUrl: '',
     description: ''
   });
 
   const showToast = (message, type = 'success') => setToast({ show: true, message, type });
 
-  const persist = (next) => {
-    setClaims(next);
+  const loadData = useCallback(async () => {
+    if (!companyId) return;
+    setLoading(true);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    } catch {}
-  };
+      const [claimDocs, typeDocs] = await Promise.all([
+        reimbursementService.getClaims(companyId, employeeId ? { employeeId } : {}),
+        reimbursementService.getExpenseTypes(companyId)
+      ]);
+      const mappedClaims = (claimDocs || []).map(mapDbClaim);
+      const activeTypes = (typeDocs || []).filter((t) => t.status !== 'Inactive');
+      setClaims(mappedClaims);
+      setExpenseTypes(activeTypes);
+      setForm((prev) => ({
+        ...prev,
+        expenseType: prev.expenseType || activeTypes[0]?.name || ''
+      }));
+    } catch (err) {
+      console.error('Error loading employee reimbursements:', err);
+      showToast(err.message || 'Failed to load reimbursements', 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [companyId, employeeId]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
   const summary = useMemo(() => {
     const totalClaimed = claims.reduce((s, c) => s + Number(c.claimedAmount || 0), 0);
@@ -141,7 +135,7 @@ export default function MyReimbursements() {
       .reduce((s, c) => s + Number(c.approvedAmount || c.claimedAmount || 0), 0);
     const paidTotal = claims
       .filter((c) => c.paymentStatus === 'Paid')
-      .reduce((s, c) => s + Number(c.approvedAmount || c.claimedAmount || 0), 0);
+      .reduce((s, c) => s + Number(c.paidAmount || c.approvedAmount || c.claimedAmount || 0), 0);
 
     return { totalClaimed, pendingCount, approvedTotal, paidTotal };
   }, [claims]);
@@ -158,77 +152,89 @@ export default function MyReimbursements() {
     });
   }, [claims, typeFilter, statusFilter, search]);
 
-  const handleSubmit = (e) => {
+  const handleReceiptChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setForm((prev) => ({ ...prev, receiptName: file.name }));
+    try {
+      const uploaded = await storageService.uploadFile(file, 'documents', companyId);
+      setForm((prev) => ({
+        ...prev,
+        receiptName: file.name,
+        billAttachmentUrl: uploaded?.url || ''
+      }));
+    } catch {
+      // Keep filename even if storage upload falls back
+    }
+  };
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     const amt = Number(form.claimedAmount);
     if (!amt || amt <= 0 || !form.merchant.trim() || !form.description.trim()) {
       showToast('Please enter merchant, valid claim amount, and expense description.', 'error');
       return;
     }
 
-    const newId = `CLM-2026-${Math.floor(420 + Math.random() * 550)}`;
-    const today = new Date().toISOString().slice(0, 10);
+    const selectedCategory = expenseTypes.find((t) => t.name === form.expenseType);
+    if (selectedCategory?.requiresReceipt && !form.receiptName) {
+      showToast(`Receipt upload is mandatory for ${selectedCategory.name}.`, 'error');
+      return;
+    }
 
-    const newClaim = {
-      id: newId,
-      expenseType: form.expenseType,
-      expenseDate: form.expenseDate,
-      merchant: form.merchant.trim(),
-      claimedAmount: amt,
-      approvedAmount: 0,
-      receiptName: form.receiptName || 'Receipt_Attached.pdf',
-      description: form.description.trim(),
-      submittedOn: today,
-      status: 'Pending',
-      paymentStatus: 'Unpaid',
-      reviewerNotes: ''
-    };
+    try {
+      setSubmitting(true);
+      const created = await reimbursementService.createClaim(companyId, {
+        employeeId,
+        employeeCode: employeeId,
+        employeeName,
+        department: currentUser?.department || 'Operations',
+        designation: currentUser?.designation || 'Staff',
+        site: currentUser?.site || currentUser?.siteLocation || 'Main Site',
+        expenseType: form.expenseType || expenseTypes[0]?.name || 'General Expense',
+        expenseCategory: selectedCategory?.category || 'Operations',
+        expenseDate: form.expenseDate,
+        merchantName: form.merchant.trim(),
+        claimedAmount: amt,
+        receiptName: form.receiptName || '',
+        billAttachmentUrl: form.billAttachmentUrl || '',
+        description: form.description.trim(),
+        purpose: form.description.trim()
+      });
 
-    persist([newClaim, ...claims]);
-
-    addHubRequest({
-      id: newId,
-      categoryId: 'reimbursement',
-      categoryLabel: 'Reimbursement',
-      employeeId,
-      employeeName,
-      designation: currentUser?.designation || 'Staff Member',
-      site: currentUser?.site || 'DLF CyberCity Tech Park',
-      submittedDate: today,
-      summary: `${form.expenseType} – ${form.merchant.trim()}`,
-      amountOrMetric: formatINR(amt),
-      priority: amt >= 5000 ? 'High' : 'Normal',
-      stage: 'Pending HR Approval',
-      status: 'Pending',
-      reason: form.description.trim(),
-      remarks: '',
-      details: {
-        'Expense Type': form.expenseType,
-        'Expense Date': formatDate(form.expenseDate),
-        Merchant: form.merchant.trim(),
-        'Claimed Amount': formatINR(amt),
-        'Bill / Receipt': newClaim.receiptName
-      }
-    });
-
-    setIsModalOpen(false);
-    setForm({
-      expenseType: EXPENSE_TYPES[0],
-      expenseDate: today,
-      merchant: '',
-      claimedAmount: '',
-      receiptName: '',
-      description: ''
-    });
-    showToast(`✓ Reimbursement claim ${newId} submitted for HR approval.`);
+      setClaims((prev) => [mapDbClaim(created), ...prev]);
+      setIsModalOpen(false);
+      setForm({
+        expenseType: expenseTypes[0]?.name || '',
+        expenseDate: new Date().toISOString().slice(0, 10),
+        merchant: '',
+        claimedAmount: '',
+        receiptName: '',
+        billAttachmentUrl: '',
+        description: ''
+      });
+      showToast(`✓ Reimbursement claim ${created?.claimId || ''} submitted for HR approval.`);
+    } catch (err) {
+      console.error('Failed to submit reimbursement claim:', err);
+      showToast(err.message || 'Failed to submit reimbursement claim.', 'error');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const handleWithdraw = (claim) => {
-    const next = claims.map((c) =>
-      c.id === claim.id ? { ...c, status: 'Cancelled', reviewerNotes: 'Withdrawn by employee.' } : c
-    );
-    persist(next);
-    showToast(`Claim ${claim.id} withdrawn.`, 'info');
+  const handleWithdraw = async (claim) => {
+    try {
+      const updated = await reimbursementService.updateClaim(companyId, claim._id || claim.id, {
+        approvalStatus: 'Withdrawn'
+      });
+      setClaims((prev) =>
+        prev.map((c) => (c.id === claim.id ? mapDbClaim(updated) : c))
+      );
+      showToast(`Claim ${claim.id} withdrawn.`, 'info');
+    } catch (err) {
+      showToast(err.message || 'Failed to withdraw claim.', 'error');
+    }
   };
 
   return (
@@ -349,8 +355,8 @@ export default function MyReimbursements() {
                 onChange={(e) => setTypeFilter(e.target.value)}
               >
                 <option value="All">All Categories</option>
-                {EXPENSE_TYPES.map((t) => (
-                  <option key={t} value={t}>{t}</option>
+                {expenseTypes.map((t) => (
+                  <option key={t._id || t.id || t.code || t.name} value={t.name}>{t.name}</option>
                 ))}
               </select>
             </div>
@@ -366,7 +372,8 @@ export default function MyReimbursements() {
                 <option value="Pending">Pending</option>
                 <option value="Approved">Approved</option>
                 <option value="Rejected">Rejected</option>
-                <option value="Cancelled">Cancelled</option>
+                <option value="Sent Back">Sent Back</option>
+                <option value="Withdrawn">Withdrawn</option>
               </select>
             </div>
 
@@ -401,7 +408,13 @@ export default function MyReimbursements() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.length === 0 ? (
+                {loading ? (
+                  <tr>
+                    <td colSpan="8" className={styles.emptyCell}>
+                      Loading reimbursement claims from database...
+                    </td>
+                  </tr>
+                ) : filtered.length === 0 ? (
                   <tr>
                     <td colSpan="8" className={styles.emptyCell}>
                       No reimbursement claims found.
@@ -499,9 +512,12 @@ export default function MyReimbursements() {
                     className={styles.select}
                     value={form.expenseType}
                     onChange={(e) => setForm({ ...form, expenseType: e.target.value })}
+                    required
                   >
-                    {EXPENSE_TYPES.map((t) => (
-                      <option key={t} value={t}>{t}</option>
+                    {expenseTypes.map((t) => (
+                      <option key={t._id || t.id || t.code || t.name} value={t.name}>
+                        {t.name} (Cap: ₹{Number(t.maxLimit || 0).toLocaleString('en-IN')})
+                      </option>
                     ))}
                   </select>
                 </div>
@@ -549,10 +565,7 @@ export default function MyReimbursements() {
                     type="file"
                     accept=".pdf,.jpg,.jpeg,.png"
                     style={{ display: 'none' }}
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) setForm({ ...form, receiptName: file.name });
-                    }}
+                    onChange={handleReceiptChange}
                   />
                 </label>
               </div>
@@ -573,8 +586,8 @@ export default function MyReimbursements() {
                 <button type="button" className={styles.secondaryBtn} onClick={() => setIsModalOpen(false)}>
                   Cancel
                 </button>
-                <button type="submit" className={styles.primaryBtn}>
-                  Submit Claim
+                <button type="submit" className={styles.primaryBtn} disabled={submitting}>
+                  {submitting ? 'Submitting...' : 'Submit Claim'}
                 </button>
               </div>
             </form>

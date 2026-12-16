@@ -11,7 +11,7 @@ export default function ReimbursementPaymentForm({ claim, onClose, onProcess }) 
   const [paymentMode, setPaymentMode] = useState('Bank Transfer');
   const [txnNumber, setTxnNumber] = useState('');
   const [payWithSalary, setPayWithSalary] = useState(claim.payrollIncluded ?? false);
-  const [payrollMonth, setPayrollMonth] = useState(claim.payrollMonth || '2026-03');
+  const [payrollMonth, setPayrollMonth] = useState(claim.payrollMonth || new Date().toISOString().slice(0, 7));
   const [reimbursementHead, setReimbursementHead] = useState(claim.reimbursementHead || REIMBURSEMENT_HEADS[0]);
 
   const handleSubmit = (e) => {
