@@ -30,7 +30,6 @@ import ClientNotifications from './pages/client/ClientNotifications'
 import ClientProfile from './pages/client/ClientProfile'
 import Companies from './pages/admin/Companies'
 import AllCompanies from './pages/admin/AllCompanies'
-import CompanyDetails from './pages/admin/CompanyDetails'
 import AddClient from './pages/admin/AddClient'
 import EditClient from './pages/admin/EditClient'
 import ClientBillingAdmin from './pages/admin/ClientBillingAdmin'
@@ -123,17 +122,17 @@ function App() {
       <Route path="/admin/onboarding" element={<AdminRoute><Onboarding /></AdminRoute>} />
       <Route path="/admin/onboarding/add" element={<AdminRoute><AddOnboarding /></AdminRoute>} />
       <Route path="/admin/onboarding/:id" element={<AdminRoute><OnboardingDetails /></AdminRoute>} />
-      <Route path="/admin/onboarding/:id/edit" element={<AdminRoute><EditOnboarding /></AdminRoute>} />
+      <Route path="/admin/onboarding/:id/edit" element={<AdminRoute><AddOnboarding /></AdminRoute>} />
 
       <Route path="/admin/clients" element={<AdminRoute><Companies /></AdminRoute>} />
       <Route path="/admin/clients/add" element={<AdminRoute><AddClient /></AdminRoute>} />
       <Route path="/admin/clients/billing" element={<AdminRoute><ClientBillingAdmin /></AdminRoute>} />
-      <Route path="/admin/clients/:id" element={<AdminRoute><CompanyDetails /></AdminRoute>} />
+      <Route path="/admin/clients/:id" element={<AdminRoute><EditClient /></AdminRoute>} />
       <Route path="/admin/clients/:id/edit" element={<AdminRoute><EditClient /></AdminRoute>} />
       <Route path="/admin/companies" element={<AdminRoute><Companies /></AdminRoute>} />
       <Route path="/admin/companies/add" element={<AdminRoute><AddClient /></AdminRoute>} />
       <Route path="/admin/companies/billing" element={<AdminRoute><ClientBillingAdmin /></AdminRoute>} />
-      <Route path="/admin/companies/:id" element={<AdminRoute><CompanyDetails /></AdminRoute>} />
+      <Route path="/admin/companies/:id" element={<AdminRoute><EditClient /></AdminRoute>} />
       <Route path="/admin/companies/:id/edit" element={<AdminRoute><EditClient /></AdminRoute>} />
 
       <Route path="/admin/employees" element={<AdminRoute><Employees /></AdminRoute>} />
@@ -202,19 +201,21 @@ function App() {
         <Route path="recruitment" element={<ModulePermissionRoute moduleKey="recruitment" moduleTitle="Recruitment"><Recruitment /></ModulePermissionRoute>} />
         <Route path="recruitment/add" element={<ModulePermissionRoute moduleKey="recruitment" moduleTitle="Add New Candidate"><AddCandidate /></ModulePermissionRoute>} />
         <Route path="recruitment/:id" element={<ModulePermissionRoute moduleKey="recruitment" moduleTitle="Candidate Details"><CandidateDetails /></ModulePermissionRoute>} />
+        <Route path="recruitment/:id/edit" element={<ModulePermissionRoute moduleKey="recruitment" moduleTitle="Edit Candidate"><AddCandidate /></ModulePermissionRoute>} />
         <Route path="onboarding" element={<ModulePermissionRoute moduleKey="onboarding" moduleTitle="Onboarding Pipeline"><Onboarding /></ModulePermissionRoute>} />
         <Route path="onboarding/add" element={<ModulePermissionRoute moduleKey="onboarding" moduleTitle="New Onboard"><AddOnboarding /></ModulePermissionRoute>} />
         <Route path="onboarding/:id" element={<ModulePermissionRoute moduleKey="onboarding" moduleTitle="Onboarding Details"><OnboardingDetails /></ModulePermissionRoute>} />
+        <Route path="onboarding/:id/edit" element={<ModulePermissionRoute moduleKey="onboarding" moduleTitle="Edit Onboarding"><AddOnboarding /></ModulePermissionRoute>} />
 
         <Route path="clients" element={<ModulePermissionRoute moduleKey="clients" moduleTitle="Clients"><Companies /></ModulePermissionRoute>} />
         <Route path="clients/add" element={<ModulePermissionRoute moduleKey="clients" moduleTitle="Add Client"><AddClient /></ModulePermissionRoute>} />
         <Route path="clients/billing" element={<ModulePermissionRoute moduleKey="clients" moduleTitle="Client Billing"><ClientBillingAdmin /></ModulePermissionRoute>} />
-        <Route path="clients/:id" element={<ModulePermissionRoute moduleKey="clients" moduleTitle="Clients"><CompanyDetails /></ModulePermissionRoute>} />
+        <Route path="clients/:id" element={<ModulePermissionRoute moduleKey="clients" moduleTitle="Edit Client"><EditClient /></ModulePermissionRoute>} />
         <Route path="clients/:id/edit" element={<ModulePermissionRoute moduleKey="clients" moduleTitle="Edit Client"><EditClient /></ModulePermissionRoute>} />
         <Route path="companies" element={<ModulePermissionRoute moduleKey="clients" moduleTitle="Clients"><Companies /></ModulePermissionRoute>} />
         <Route path="companies/add" element={<ModulePermissionRoute moduleKey="clients" moduleTitle="Add Client"><AddClient /></ModulePermissionRoute>} />
         <Route path="companies/billing" element={<ModulePermissionRoute moduleKey="clients" moduleTitle="Client Billing"><ClientBillingAdmin /></ModulePermissionRoute>} />
-        <Route path="companies/:id" element={<ModulePermissionRoute moduleKey="clients" moduleTitle="Clients"><CompanyDetails /></ModulePermissionRoute>} />
+        <Route path="companies/:id" element={<ModulePermissionRoute moduleKey="clients" moduleTitle="Edit Client"><EditClient /></ModulePermissionRoute>} />
         <Route path="companies/:id/edit" element={<ModulePermissionRoute moduleKey="clients" moduleTitle="Edit Client"><EditClient /></ModulePermissionRoute>} />
         <Route path="employees" element={<ModulePermissionRoute moduleKey="employees" moduleTitle="Employees"><Employees /></ModulePermissionRoute>} />
         <Route path="employees/add" element={<ModulePermissionRoute moduleKey="employees" moduleTitle="Add Employee"><AddEmployee /></ModulePermissionRoute>} />

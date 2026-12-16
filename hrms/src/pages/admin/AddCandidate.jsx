@@ -1,16 +1,20 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useLocation } from 'react-router-dom';
 import {
   ChevronLeft,
+  ChevronRight,
   Check,
   Loader2,
   FileText,
   ChevronDown,
   Search,
-  X
+  X,
+  Image,
+  Save
 } from 'lucide-react';
 import AdminLayout from '../../components/layout/AdminLayout';
 import Toast from '../../components/common/Toast';
+import NewCandidateForm from '../../components/recruitment/NewCandidateForm';
 import { useCompany } from '../../context/CompanyContext';
 import masterService from '../../services/masterService';
 import candidateService from '../../services/candidateService';
@@ -19,22 +23,20 @@ import {
   generateNextCandidateId,
   addCandidate,
   updateCandidate,
-  getStoredCandidates
+  getStoredCandidates,
+  fetchCompanyCandidates
 } from '../../data/recruitmentData';
 import styles from './AddCandidate.module.css';
+import companyStyles from '../../components/companies/CompanyForm.module.css';
 
-// Default Job Categories (with fallback to Masters setup)
-const DEFAULT_JOB_CATEGORIES = [
-  'Security Guard',
-  'Armed Guard / Gunman',
-  'Field Supervisor',
-  'CCTV / Control Room Operator',
-  'Housekeeping Executive',
-  'Bouncer / VIP Security',
-  'Driver / Chauffeur',
-  'Office Staff',
-  'Other'
-];
+const parseListField = (val) => {
+  if (!val) return [];
+  if (Array.isArray(val)) return val;
+  if (typeof val === 'string') {
+    return val.split(',').map((s) => s.trim()).filter(Boolean);
+  }
+  return [];
+};
 
 // Exact Sources from user's table
 const RECRUITMENT_SOURCES = [
@@ -80,23 +82,82 @@ const parseJobCategories = (val) => {
 
 export default function AddCandidate() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { id } = useParams();
   const isEdit = Boolean(id);
+  const isUserPanel = location.pathname.startsWith('/user');
+  const recruitmentBasePath = isUserPanel ? '/user/recruitment' : '/admin/recruitment';
+  const dashboardPath = isUserPanel ? '/user/dashboard' : '/admin/dashboard';
 
   const { activeCompany } = useCompany();
   const currentCompanyId = activeCompany?.companyId || activeCompany?.id || 'RRS8392014SEC';
   const autoCandidateId = useMemo(() => generateNextCandidateId(currentCompanyId), [currentCompanyId]);
 
-  const [availableCategories, setAvailableCategories] = useState(DEFAULT_JOB_CATEGORIES);
+  const [isDetailedMode, setIsDetailedMode] = useState(isEdit);
+  const [activeSection, setActiveSection] = useState('section-basic');
+  const [availableDepartments, setAvailableDepartments] = useState([]);
+  const [availableDesignations, setAvailableDesignations] = useState([]);
 
-  // Multi-select dropdown state for Job Category
-  const categoryDropdownRef = useRef(null);
-  const [isCategoryDropdownOpen, setIsCategoryDropdownOpen] = useState(false);
-  const [categorySearchTerm, setCategorySearchTerm] = useState('');
+  // Multi-select dropdown state for Departments & searchable dropdown for Designation
+  const deptDropdownRef = useRef(null);
+  const [isDeptDropdownOpen, setIsDeptDropdownOpen] = useState(false);
+  const [deptSearchTerm, setDeptSearchTerm] = useState('');
+
+  const desigDropdownRef = useRef(null);
+  const [isDesigDropdownOpen, setIsDesigDropdownOpen] = useState(false);
+  const [desigSearchTerm, setDesigSearchTerm] = useState('');
 
   const [toast, setToast] = useState({ message: '', type: 'success' });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errors, setErrors] = useState({});
+  const [candidateList, setCandidateList] = useState([]);
+  const [activeNavBtn, setActiveNavBtn] = useState(null);
+
+  useEffect(() => {
+    if (!isEdit || !currentCompanyId) return;
+    let isMounted = true;
+    const sortList = (list) =>
+      [...list].sort((a, b) => {
+        const codeA = String(a?.id || a?._id || '').trim();
+        const codeB = String(b?.id || b?._id || '').trim();
+        return codeA.localeCompare(codeB, undefined, { numeric: true, sensitivity: 'base' });
+      });
+
+    const cached = getStoredCandidates(currentCompanyId);
+    if (Array.isArray(cached) && cached.length > 0 && isMounted) {
+      setCandidateList(sortList(cached));
+    }
+
+    fetchCompanyCandidates(currentCompanyId)
+      .then((live) => {
+        if (isMounted && Array.isArray(live) && live.length > 0) {
+          setCandidateList(sortList(live));
+        }
+      })
+      .catch(() => {});
+
+    return () => { isMounted = false; };
+  }, [isEdit, currentCompanyId]);
+
+  const currentCandIdx = candidateList.findIndex(
+    (c) => String(c._id) === String(id) || String(c.id) === String(id)
+  );
+  const hasPrevCandidate = currentCandIdx > 0;
+  const hasNextCandidate = currentCandIdx >= 0 && currentCandIdx < candidateList.length - 1;
+
+  const handlePrevCandidate = () => {
+    if (!hasPrevCandidate) return;
+    const prev = candidateList[currentCandIdx - 1];
+    const targetId = prev._id || prev.id;
+    if (targetId) navigate(`${recruitmentBasePath}/${targetId}/edit`);
+  };
+
+  const handleNextCandidate = () => {
+    if (!hasNextCandidate) return;
+    const next = candidateList[currentCandIdx + 1];
+    const targetId = next._id || next.id;
+    if (targetId) navigate(`${recruitmentBasePath}/${targetId}/edit`);
+  };
 
   const showToast = (message, type = 'success') => setToast({ message, type });
 
@@ -123,11 +184,11 @@ export default function AddCandidate() {
     city: 'Noida',
     state: 'Uttar Pradesh',
 
-    // 7. Job Category (Multi-Select Array)
-    jobCategory: ['Security Guard'],
+    // 7. Departments (Mapped from Company Setup -> Departments)
+    departments: [],
 
-    // 8. Applied For (Job Designation)
-    appliedFor: 'Security Guard',
+    // 8. Applied For (Job Designation mapped from Company Setup -> Designations - multi-select)
+    appliedFor: [],
 
     // 9. Experience (Fresher / Experienced)
     experience: 'Experienced',
@@ -179,70 +240,59 @@ export default function AddCandidate() {
     remarks: ''
   });
 
-  // Dynamically load job categories from Masters setup
+  // Dynamically load Departments & Designations from Company Setup (Masters)
   useEffect(() => {
     let isMounted = true;
-    const loadCategories = async () => {
+    const loadCompanySetupMasters = async () => {
+      if (!currentCompanyId) return;
       try {
-        if (currentCompanyId) {
-          const masters = await masterService.getMasters('job-categories', currentCompanyId, true);
-          if (isMounted && Array.isArray(masters) && masters.length > 0) {
-            const names = masters
-              .filter((m) => !m.status || m.status.toLowerCase() === 'active')
-              .map((m) => m.name || m);
-            if (names.length > 0) {
-              setAvailableCategories(names);
-              return;
-            }
-          }
-        }
-      } catch (e) {
-        console.error('Failed to load job categories:', e);
-      }
+        const [deptsRes, desigRes] = await Promise.all([
+          masterService.getMasters('departments', currentCompanyId, true).catch(() => []),
+          masterService.getMasters('designations', currentCompanyId, true).catch(() => [])
+        ]);
 
-      if (isMounted) {
-        try {
-          const cached = localStorage.getItem(`novaspark_job_categories_${currentCompanyId}`);
-          if (cached) {
-            const parsed = JSON.parse(cached);
-            if (Array.isArray(parsed) && parsed.length > 0) {
-              const names = parsed
-                .filter((m) => !m.status || m.status.toLowerCase() === 'active')
-                .map((m) => m.name || m);
-              if (names.length > 0) {
-                setAvailableCategories(names);
-                return;
-              }
-            }
-          }
-        } catch (e) { }
-        setAvailableCategories(DEFAULT_JOB_CATEGORIES);
+        if (!isMounted) return;
+
+        const deptNames = (Array.isArray(deptsRes) ? deptsRes : [])
+          .filter((d) => !d.status || d.status.toLowerCase() === 'active')
+          .map((d) => d.name || d.departmentName || d)
+          .filter(Boolean);
+        setAvailableDepartments(deptNames);
+
+        const desigNames = (Array.isArray(desigRes) ? desigRes : [])
+          .filter((ds) => !ds.status || ds.status.toLowerCase() === 'active')
+          .map((ds) => ds.name || ds.designationName || ds)
+          .filter(Boolean);
+        setAvailableDesignations(desigNames);
+      } catch (e) {
+        console.error('Failed to load departments/designations from Company Setup:', e);
       }
     };
 
-    loadCategories();
+    loadCompanySetupMasters();
 
-    const handleUpdate = () => loadCategories();
+    const handleUpdate = () => loadCompanySetupMasters();
     window.addEventListener('masters-updated', handleUpdate);
-    window.addEventListener('job-categories-updated', handleUpdate);
     return () => {
       isMounted = false;
       window.removeEventListener('masters-updated', handleUpdate);
-      window.removeEventListener('job-categories-updated', handleUpdate);
     };
   }, [currentCompanyId]);
 
-  // Click outside to close job category dropdown
+  // Click outside to close departments / designation dropdowns
   useEffect(() => {
-    if (!isCategoryDropdownOpen) return;
+    if (!isDeptDropdownOpen && !isDesigDropdownOpen) return;
     const handleClickOutside = (e) => {
-      if (categoryDropdownRef.current && !categoryDropdownRef.current.contains(e.target)) {
-        setIsCategoryDropdownOpen(false);
+      if (deptDropdownRef.current && !deptDropdownRef.current.contains(e.target)) {
+        setIsDeptDropdownOpen(false);
+      }
+      if (desigDropdownRef.current && !desigDropdownRef.current.contains(e.target)) {
+        setIsDesigDropdownOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [isCategoryDropdownOpen]);
+  }, [isDeptDropdownOpen, isDesigDropdownOpen]);
 
   useEffect(() => {
     let isMounted = true;
@@ -278,8 +328,8 @@ export default function AddCandidate() {
           address: data.address || '',
           city: data.city || 'Noida',
           state: data.state || 'Uttar Pradesh',
-          jobCategory: parseJobCategories(data.jobCategory || data.jobCategories),
-          appliedFor: data.appliedFor || 'Security Guard',
+          departments: parseListField(data.departments || data.department || data.jobCategory || data.jobCategories),
+          appliedFor: parseListField(data.appliedFor),
           experience: data.experience || 'Experienced',
           totalExperienceYears: data.totalExperienceYears !== undefined ? data.totalExperienceYears : 2,
           lastCompany: data.lastCompany || '',
@@ -335,41 +385,52 @@ export default function AddCandidate() {
     }
   };
 
-  const handleCategoryToggle = (catName) => {
+  const handleDepartmentToggle = (deptName) => {
     setFormData((prev) => {
-      const current = Array.isArray(prev.jobCategory)
-        ? prev.jobCategory
-        : (prev.jobCategory ? [prev.jobCategory] : []);
-      const exists = current.includes(catName);
+      const current = Array.isArray(prev.departments)
+        ? prev.departments
+        : (prev.departments ? [prev.departments] : []);
+      const exists = current.includes(deptName);
       const next = exists
-        ? current.filter((c) => c !== catName)
-        : [...current, catName];
-      return { ...prev, jobCategory: next };
+        ? current.filter((d) => d !== deptName)
+        : [...current, deptName];
+      return { ...prev, departments: next };
     });
-    if (errors.jobCategory) {
-      setErrors((prev) => ({ ...prev, jobCategory: '' }));
+    if (errors.departments) {
+      setErrors((prev) => ({ ...prev, departments: '' }));
     }
   };
 
-  const handleSelectAllCategories = () => {
-    setFormData((prev) => ({ ...prev, jobCategory: [...availableCategories] }));
-    if (errors.jobCategory) {
-      setErrors((prev) => ({ ...prev, jobCategory: '' }));
+  const handleSelectAllDepartments = () => {
+    setFormData((prev) => ({ ...prev, departments: [...availableDepartments] }));
+  };
+
+  const handleClearAllDepartments = () => {
+    setFormData((prev) => ({ ...prev, departments: [] }));
+  };
+
+  const handleRemoveSingleDepartment = (e, deptName) => {
+    e.stopPropagation();
+    handleDepartmentToggle(deptName);
+  };
+
+  const handleDeptTriggerClear = (e) => {
+    e.stopPropagation();
+    handleClearAllDepartments();
+  };
+
+  const handleDesignationToggle = (desName) => {
+    setFormData((prev) => {
+      const current = parseListField(prev.appliedFor);
+      const exists = current.includes(desName);
+      const next = exists
+        ? current.filter((d) => d !== desName)
+        : [...current, desName];
+      return { ...prev, appliedFor: next };
+    });
+    if (errors.appliedFor) {
+      setErrors((prev) => ({ ...prev, appliedFor: '' }));
     }
-  };
-
-  const handleClearAllCategories = () => {
-    setFormData((prev) => ({ ...prev, jobCategory: [] }));
-  };
-
-  const handleRemoveSingleCategory = (e, catName) => {
-    e.stopPropagation();
-    handleCategoryToggle(catName);
-  };
-
-  const handleCategoryTriggerClear = (e) => {
-    e.stopPropagation();
-    handleClearAllCategories();
   };
 
   const handleToggleSkill = (skill) => {
@@ -465,7 +526,8 @@ export default function AddCandidate() {
     if (!formData.mobile.trim()) {
       newErrors.mobile = 'Primary Mobile is required';
     }
-    if (!formData.appliedFor.trim()) {
+    const appliedForArr = parseListField(formData.appliedFor);
+    if (appliedForArr.length === 0) {
       newErrors.appliedFor = 'Applied Designation is required';
     }
     if (!formData.expectedSalary) {
@@ -484,10 +546,10 @@ export default function AddCandidate() {
 
     setIsSubmitting(true);
 
-    const categoryArray = Array.isArray(formData.jobCategory)
-      ? formData.jobCategory
-      : (formData.jobCategory ? [formData.jobCategory] : []);
-    const categoryStr = categoryArray.join(', ');
+    const deptArray = Array.isArray(formData.departments)
+      ? formData.departments
+      : (formData.departments ? [formData.departments] : []);
+    const deptStr = deptArray.join(', ');
 
     const payload = {
       id: formData.id,
@@ -503,9 +565,11 @@ export default function AddCandidate() {
       city: formData.city.trim(),
       state: formData.state,
 
-      jobCategory: categoryStr || (categoryArray[0] || ''),
-      jobCategories: categoryArray,
-      appliedFor: formData.appliedFor.trim(),
+      departments: deptArray,
+      department: deptStr || (deptArray[0] || ''),
+      jobCategory: deptStr || (deptArray[0] || ''),
+      jobCategories: deptArray,
+      appliedFor: parseListField(formData.appliedFor).join(', '),
       preferredLocation: formData.preferredLocation.trim(),
 
       experience: formData.experience,
@@ -551,13 +615,26 @@ export default function AddCandidate() {
     }
   };
 
-  const selectedCategories = Array.isArray(formData.jobCategory)
-    ? formData.jobCategory
-    : (formData.jobCategory ? [formData.jobCategory] : []);
+  const selectedDepartments = Array.isArray(formData.departments)
+    ? formData.departments
+    : (formData.departments ? [formData.departments] : []);
 
-  const filteredCategories = availableCategories.filter((cat) =>
-    (cat || '').toLowerCase().includes((categorySearchTerm || '').toLowerCase().trim())
+  const filteredDepartments = availableDepartments.filter((dept) =>
+    (dept || '').toLowerCase().includes((deptSearchTerm || '').toLowerCase().trim())
   );
+
+  const selectedDesignations = parseListField(formData.appliedFor);
+  const designationOptions = Array.from(new Set([...availableDesignations, ...selectedDesignations]));
+
+  const filteredDesignations = designationOptions.filter((des) =>
+    (des || '').toLowerCase().includes((desigSearchTerm || '').toLowerCase().trim())
+  );
+
+  const CANDIDATE_NAV_SECTIONS = [
+    { id: 'section-basic', number: '01', label: 'Basic Info' },
+    { id: 'section-experience', number: '02', label: 'Experience & Salary' },
+    { id: 'section-skills', number: '03', label: 'Skills & Remarks' }
+  ];
 
   return (
     <AdminLayout>
@@ -573,702 +650,972 @@ export default function AddCandidate() {
 
         {/* Breadcrumb Navigation */}
         <nav className={styles.breadcrumb} aria-label="Breadcrumb">
-          <Link to="/admin/dashboard" className={styles.crumbLink}>
+          <Link to={dashboardPath} className={styles.crumbLink}>
             Dashboard
           </Link>
           <span className={styles.separator}>/</span>
-          <span className={styles.crumbLink}>Talent & Recruitment</span>
+          <span className={styles.crumbLink}>Talent &amp; Recruitment</span>
           <span className={styles.separator}>/</span>
-          <Link to="/admin/recruitment" className={styles.crumbLink}>
+          <Link to={recruitmentBasePath} className={styles.crumbLink}>
             Recruitment
           </Link>
           <span className={styles.separator}>/</span>
           <span className={styles.crumbActive}>{isEdit ? 'Edit Candidate' : 'Add Candidate'}</span>
         </nav>
 
-        {/* Full-Page Mode Card */}
-        <div className={styles.pageContainer}>
-          <div className={styles.pageCard}>
-            {/* Page Header */}
-            <div className={styles.pageHeader}>
-              <div>
-                <h1 className={styles.pageTitle}>{isEdit ? 'Edit Candidate Profile' : 'Add New Candidate'}</h1>
-              </div>
-              <div className={styles.pageHeaderActions}>
-                <button
-                  type="button"
-                  className={styles.pageBackBtn}
-                  onClick={() => navigate('/admin/recruitment')}
-                  disabled={isSubmitting}
-                >
-                  <ChevronLeft size={16} />
-                  <span>Back</span>
-                </button>
-              </div>
+        {!isDetailedMode ? (
+          <NewCandidateForm
+            formData={formData}
+            setFormData={setFormData}
+            errors={errors}
+            availableDepartments={availableDepartments}
+            availableDesignations={availableDesignations}
+            recruitmentSources={RECRUITMENT_SOURCES}
+            indianStates={INDIAN_STATES}
+            onChange={handleChange}
+            onCopyMobileToWhatsApp={handleCopyMobileToWhatsApp}
+            onDepartmentToggle={handleDepartmentToggle}
+            onPhotoUpload={handlePhotoUpload}
+            onResumeUpload={handleResumeUpload}
+            onSubmit={handleSubmit}
+            onCancel={() => navigate(recruitmentBasePath)}
+            onSwitchToDetailed={() => setIsDetailedMode(true)}
+            isSubmitting={isSubmitting}
+            isEdit={isEdit}
+          />
+        ) : (
+          <div className={companyStyles.stackedPageWrap}>
+            {/* Top Action Buttons (Matching Clients) */}
+            <div className={companyStyles.stackedTopActionBar} style={{ gap: '10px' }}>
+              <button
+                type="button"
+                onClick={() => setIsDetailedMode(false)}
+                disabled={isSubmitting}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '5px',
+                  height: '28px',
+                  padding: '0 11px',
+                  background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                  color: '#ffffff',
+                  border: 'none',
+                  borderRadius: '5px',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  boxShadow: '0 2px 6px rgba(16, 185, 129, 0.28)',
+                  whiteSpace: 'nowrap'
+                }}
+              >
+                <ChevronLeft size={14} />
+                <span>Candidate Form</span>
+              </button>
+
+              <button
+                type="button"
+                className={companyStyles.colorfulBackBtn}
+                onClick={() => navigate(recruitmentBasePath)}
+                disabled={isSubmitting}
+              >
+                <ChevronLeft size={14} />
+                <span>Back to Recruitment</span>
+              </button>
             </div>
 
-            {/* Form Wrapped in AllSectionsWrapper (3 Grouped Cards) */}
-            <form onSubmit={handleSubmit} style={{ width: '100%' }}>
-              <div className={styles.allSectionsWrapper}>
+            <form onSubmit={handleSubmit} className={companyStyles.stackedLayout}>
+              {/* Left Quick Navigation Sidebar */}
+              <aside className={companyStyles.quickNavWrapper} aria-label="Quick Navigation">
+                {isEdit ? (
+                  <div className={companyStyles.sidebarRecordHeader}>
+                    <div className={companyStyles.navRoundButtonsRow}>
+                      <button
+                        type="button"
+                        className={`${companyStyles.roundNavBtn} ${activeNavBtn === 'prev' ? companyStyles.roundNavBtnActive : ''}`}
+                        onClick={() => {
+                          setActiveNavBtn('prev');
+                          handlePrevCandidate();
+                          setTimeout(() => setActiveNavBtn(null), 350);
+                        }}
+                        disabled={!hasPrevCandidate}
+                        title={hasPrevCandidate ? 'Previous Candidate' : 'No previous candidate'}
+                        aria-label="Previous Candidate"
+                      >
+                        <ChevronLeft size={15} strokeWidth={2.5} />
+                      </button>
+                      <button
+                        type="button"
+                        className={`${companyStyles.roundNavBtn} ${activeNavBtn === 'next' ? companyStyles.roundNavBtnActive : ''}`}
+                        onClick={() => {
+                          setActiveNavBtn('next');
+                          handleNextCandidate();
+                          setTimeout(() => setActiveNavBtn(null), 350);
+                        }}
+                        disabled={!hasNextCandidate}
+                        title={hasNextCandidate ? 'Next Candidate' : 'No next candidate'}
+                        aria-label="Next Candidate"
+                      >
+                        <ChevronRight size={15} strokeWidth={2.5} />
+                      </button>
+                    </div>
 
-                {/* ========================================================
-                    CARD 1: Basic Info (Combines Step 1 & Step 2)
-                    ======================================================== */}
-                <div className={styles.sectionCard}>
-                  <div className={styles.sectionHeader}>
-                    <h3 className={styles.sectionTitle}>Basic Info</h3>
+                    <div className={companyStyles.sidebarDivider} />
+
+                    <div className={companyStyles.sidebarRecordInfo}>
+                      <h3 className={companyStyles.sidebarRecordName}>
+                        {formData.name || 'Candidate Details'}
+                      </h3>
+                      <div className={companyStyles.sidebarRecordCode}>
+                        {formData.id || id || '—'}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className={companyStyles.quickNavHeader}>
+                    <div className={companyStyles.quickNavTitle}>Quick Navigation</div>
+                  </div>
+                )}
+                <div className={companyStyles.quickNavList}>
+                  {CANDIDATE_NAV_SECTIONS.map((sec) => {
+                    const isActive = activeSection === sec.id;
+                    return (
+                      <button
+                        key={sec.id}
+                        type="button"
+                        className={`${companyStyles.quickNavItem} ${isActive ? companyStyles.quickNavItemActive : ''}`}
+                        onClick={() => setActiveSection(sec.id)}
+                      >
+                        <span
+                          className={`${companyStyles.quickNavNumber} ${isActive ? companyStyles.quickNavNumberActive : ''}`}
+                        >
+                          {sec.number}
+                        </span>
+                        <span className={companyStyles.quickNavLabel}>{sec.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </aside>
+
+              {/* Right Sectioned Cards */}
+              <div className={companyStyles.allSectionsWrapper}>
+                {/* 01. Basic Info */}
+                <section
+                  id="section-basic"
+                  className={companyStyles.empSectionCard}
+                  style={{ display: activeSection === 'section-basic' ? 'block' : 'none' }}
+                >
+                  <div className={companyStyles.empSectionHeader}>
+                    <div className={companyStyles.empSectionHeaderLeft}>
+                      <div>
+                        <h2 className={companyStyles.empSectionTitle}>
+                          {isEdit ? 'Edit Candidate — Basic Info' : 'Basic Info'}
+                        </h2>
+                        <p className={companyStyles.empSectionSubtitle}>
+                          Candidate identity, contact details, job category, location, and uploads.
+                        </p>
+                      </div>
+                    </div>
                   </div>
 
-                  <div className={styles.grid}>
-                    {/* Field: Candidate ID (Auto-Generated) */}
-                    <div className={styles.formGroup}>
-                      <label htmlFor="id" className={styles.label}>
-                        Candidate ID
-                      </label>
-                      <input
-                        id="id"
-                        name="id"
-                        type="text"
-                        className={styles.input}
-                        style={{
-                          backgroundColor: 'var(--surface-alt, #f8fafc)',
-                          fontWeight: 600,
-                          fontFamily: 'monospace',
-                          letterSpacing: '0.5px'
-                        }}
-                        value={formData.id}
-                        readOnly
-                      />
-                      <span className={styles.fieldHint}>
-                        Auto-generated unique candidate ID.
-                      </span>
-                    </div>
-
-                    {/* Field: Candidate Name (Full Name) */}
-                    <div className={styles.formGroup}>
-                      <label htmlFor="name" className={styles.label}>
-                        Candidate Name (Full Name)
-                        <span className={styles.required}>*</span>
-                      </label>
-                      <input
-                        id="name"
-                        name="name"
-                        type="text"
-                        className={`${styles.input} ${errors.name ? styles.inputError : ''}`}
-                        placeholder="Enter full name (e.g. Ramesh Kumar Sharma)"
-                        value={formData.name}
-                        onChange={handleChange}
-                        required
-                      />
-                      {errors.name && <span className={styles.errorText}>{errors.name}</span>}
-                    </div>
-
-                    {/* Field: Registration Date (Auto Date - Non-editable) */}
-                    <div className={styles.formGroup}>
-                      <label htmlFor="registrationDate" className={styles.label}>
-                        Registration Date
-                      </label>
-                      <input
-                        id="registrationDate"
-                        name="registrationDate"
-                        type="text"
-                        className={`${styles.input} ${styles.readOnlyInput}`}
-                        style={{
-                          backgroundColor: 'var(--surface-alt, #f8fafc)',
-                          cursor: 'not-allowed',
-                          color: 'var(--text-secondary, #64748b)',
-                          fontWeight: 500
-                        }}
-                        value={formData.registrationDate}
-                        readOnly
-                        disabled
-                        tabIndex={-1}
-                      />
-                      <span className={styles.fieldHint}>
-                        Auto-generated registration date.
-                      </span>
-                    </div>
-
-                    {/* Field: Job Category (Multi-Select Dropdown) */}
-                    <div className={styles.formGroup} ref={categoryDropdownRef}>
-                      <label htmlFor="jobCategoryTrigger" className={styles.label}>
-                        <span>Job Category</span>
-                        {selectedCategories.length > 0 && (
-                          <span style={{ fontSize: '11px', color: 'var(--primary, #2563eb)', fontWeight: 600 }}>
-                            ({selectedCategories.length} selected)
-                          </span>
-                        )}
-                      </label>
-
-                      <div className={styles.multiSelectContainer}>
-                        <div
-                          id="jobCategoryTrigger"
-                          tabIndex={0}
-                          role="combobox"
-                          aria-expanded={isCategoryDropdownOpen}
-                          aria-haspopup="listbox"
-                          className={`${styles.multiSelectTrigger} ${isCategoryDropdownOpen ? styles.multiSelectTriggerOpen : ''}`}
-                          onClick={() => setIsCategoryDropdownOpen((prev) => !prev)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              setIsCategoryDropdownOpen((prev) => !prev);
-                            }
-                          }}
-                        >
-                          <div className={styles.multiSelectValuesWrap}>
-                            {selectedCategories.length === 0 ? (
-                              <span className={styles.multiSelectPlaceholder}>Select job categories...</span>
-                            ) : (
-                              <>
-                                {selectedCategories.slice(0, 2).map((cat) => (
-                                  <span key={cat} className={styles.multiSelectTag} title={cat}>
-                                    <span>{cat}</span>
-                                    <button
-                                      type="button"
-                                      className={styles.multiSelectTagRemove}
-                                      onClick={(e) => handleRemoveSingleCategory(e, cat)}
-                                      aria-label={`Remove ${cat}`}
-                                    >
-                                      <X size={10} />
-                                    </button>
-                                  </span>
-                                ))}
-                                {selectedCategories.length > 2 && (
-                                  <span className={styles.multiSelectMoreBadge}>
-                                    +{selectedCategories.length - 2} more
-                                  </span>
-                                )}
-                              </>
-                            )}
-                          </div>
-
-                          <div className={styles.multiSelectActionsRight}>
-                            {selectedCategories.length > 0 && (
-                              <button
-                                type="button"
-                                className={styles.multiSelectClearBtn}
-                                onClick={handleCategoryTriggerClear}
-                                title="Clear all selected"
-                                aria-label="Clear all categories"
-                              >
-                                <X size={13} />
-                              </button>
-                            )}
-                            <ChevronDown
-                              size={16}
-                              className={isCategoryDropdownOpen ? styles.chevronRotated : styles.chevron}
-                            />
-                          </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 160px', gap: '24px', alignItems: 'start' }}>
+                    {/* Left Side: 2-Column Fields */}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '18px', minWidth: 0 }}>
+                      {/* Row 1: Candidate ID, Candidate Name */}
+                      <div className={companyStyles.empTwoColRow}>
+                        <div className={companyStyles.formGroup}>
+                          <label htmlFor="id" className={companyStyles.label}>Candidate ID</label>
+                          <input
+                            id="id"
+                            name="id"
+                            type="text"
+                            className={companyStyles.input}
+                            style={{ backgroundColor: '#f1f5f9', fontWeight: 600, fontFamily: 'monospace' }}
+                            value={formData.id}
+                            readOnly
+                          />
                         </div>
 
-                        {/* Dropdown Menu Popover */}
-                        {isCategoryDropdownOpen && (
-                          <div className={styles.multiSelectDropdownMenu}>
-                            {/* Filter Search Input */}
-                            <div className={styles.dropdownSearchWrap}>
-                              <Search size={14} color="#94a3b8" />
-                              <input
-                                type="text"
-                                className={styles.dropdownSearchInput}
-                                placeholder="Filter job categories..."
-                                value={categorySearchTerm}
-                                onChange={(e) => setCategorySearchTerm(e.target.value)}
-                                autoFocus
-                                onClick={(e) => e.stopPropagation()}
-                              />
-                              {categorySearchTerm && (
-                                <button
-                                  type="button"
-                                  className={styles.clearSearchBtn}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setCategorySearchTerm('');
-                                  }}
-                                  title="Clear filter"
-                                >
-                                  <X size={12} />
-                                </button>
-                              )}
-                            </div>
+                        <div className={companyStyles.formGroup}>
+                          <label htmlFor="name" className={companyStyles.label}>
+                            Candidate Name (Full Name) <span className={companyStyles.required}>*</span>
+                          </label>
+                          <input
+                            id="name"
+                            name="name"
+                            type="text"
+                            className={`${companyStyles.input} ${errors.name ? companyStyles.inputError : ''}`}
+                            placeholder="Enter full name (e.g. Ramesh Kumar)"
+                            value={formData.name}
+                            onChange={handleChange}
+                            required
+                          />
+                          {errors.name && <span className={companyStyles.errorText}>{errors.name}</span>}
+                        </div>
+                      </div>
 
-                            {/* Control Bar: Count + Select/Clear All */}
-                            <div className={styles.dropdownControlBar}>
-                              <span className={styles.dropdownSelectedCount}>
-                                {selectedCategories.length} of {availableCategories.length} selected
+                      {/* Row 2: Mobile Number, WhatsApp Number */}
+                      <div className={companyStyles.empTwoColRow}>
+                        <div className={companyStyles.formGroup}>
+                          <label htmlFor="mobile" className={companyStyles.label}>
+                            Mobile Number (Primary) <span className={companyStyles.required}>*</span>
+                          </label>
+                          <input
+                            id="mobile"
+                            name="mobile"
+                            type="tel"
+                            maxLength={10}
+                            className={`${companyStyles.input} ${errors.mobile ? companyStyles.inputError : ''}`}
+                            placeholder="10-digit primary mobile"
+                            value={formData.mobile}
+                            onChange={handleChange}
+                            required
+                          />
+                          {errors.mobile && <span className={companyStyles.errorText}>{errors.mobile}</span>}
+                        </div>
+
+                        <div className={companyStyles.formGroup}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <label htmlFor="whatsapp" className={companyStyles.label}>WhatsApp Number</label>
+                            <button
+                              type="button"
+                              onClick={handleCopyMobileToWhatsApp}
+                              style={{
+                                background: 'none',
+                                border: 'none',
+                                padding: 0,
+                                color: '#2563eb',
+                                fontSize: '11px',
+                                cursor: 'pointer',
+                                fontWeight: 600
+                              }}
+                            >
+                              Same as Mobile
+                            </button>
+                          </div>
+                          <input
+                            id="whatsapp"
+                            name="whatsapp"
+                            type="tel"
+                            maxLength={10}
+                            className={companyStyles.input}
+                            placeholder="WhatsApp contact"
+                            value={formData.whatsapp}
+                            onChange={handleChange}
+                          />
+                        </div>
+                      </div>
+
+                      {/* Row 3: Alternate Mobile, Email ID */}
+                      <div className={companyStyles.empTwoColRow}>
+                        <div className={companyStyles.formGroup}>
+                          <label htmlFor="altMobile" className={companyStyles.label}>Alternate Mobile Number</label>
+                          <input
+                            id="altMobile"
+                            name="altMobile"
+                            type="tel"
+                            maxLength={10}
+                            className={companyStyles.input}
+                            placeholder="Optional alternate mobile"
+                            value={formData.altMobile}
+                            onChange={handleChange}
+                          />
+                        </div>
+
+                        <div className={companyStyles.formGroup}>
+                          <label htmlFor="email" className={companyStyles.label}>Email ID</label>
+                          <input
+                            id="email"
+                            name="email"
+                            type="email"
+                            className={companyStyles.input}
+                            placeholder="name@example.com"
+                            value={formData.email}
+                            onChange={handleChange}
+                          />
+                        </div>
+                      </div>
+
+                      {/* Row 4: Departments, Applied For (Job Designation) */}
+                      <div className={companyStyles.empTwoColRow}>
+                        <div className={companyStyles.formGroup} ref={deptDropdownRef}>
+                          <label htmlFor="departmentsTrigger" className={companyStyles.label}>
+                            Departments
+                            {selectedDepartments.length > 0 && (
+                              <span style={{ fontSize: '11px', color: '#2563eb', marginLeft: '6px', fontWeight: 600 }}>
+                                ({selectedDepartments.length} selected)
                               </span>
-                              <div className={styles.dropdownControlActions}>
-                                <button
-                                  type="button"
-                                  className={styles.dropdownQuickBtn}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleSelectAllCategories();
-                                  }}
-                                >
-                                  Select All
-                                </button>
-                                <span style={{ color: '#cbd5e1' }}>•</span>
-                                <button
-                                  type="button"
-                                  className={styles.dropdownQuickBtn}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleClearAllCategories();
-                                  }}
-                                >
-                                  Clear All
-                                </button>
+                            )}
+                          </label>
+
+                          <div className={companyStyles.multiSelectContainer}>
+                            <div
+                              id="departmentsTrigger"
+                              tabIndex={0}
+                              role="combobox"
+                              aria-expanded={isDeptDropdownOpen}
+                              aria-haspopup="listbox"
+                              className={`${companyStyles.multiSelectTrigger} ${isDeptDropdownOpen ? companyStyles.multiSelectTriggerOpen : ''}`}
+                              onClick={() => setIsDeptDropdownOpen((prev) => !prev)}
+                            >
+                              <div className={companyStyles.multiSelectValuesWrap}>
+                                {selectedDepartments.length === 0 ? (
+                                  <span className={companyStyles.multiSelectPlaceholder}>Select departments...</span>
+                                ) : (
+                                  <>
+                                    {selectedDepartments.slice(0, 1).map((dept) => (
+                                      <span key={dept} className={companyStyles.multiSelectTag} title={dept}>
+                                        <span>{dept}</span>
+                                        <button
+                                          type="button"
+                                          className={companyStyles.multiSelectTagRemove}
+                                          onClick={(e) => handleRemoveSingleDepartment(e, dept)}
+                                        >
+                                          <X size={10} />
+                                        </button>
+                                      </span>
+                                    ))}
+                                    {selectedDepartments.length > 1 && (
+                                      <span className={companyStyles.multiSelectMoreBadge}>
+                                        +{selectedDepartments.length - 1} more
+                                      </span>
+                                    )}
+                                  </>
+                                )}
+                              </div>
+                              <div className={companyStyles.multiSelectActionsRight}>
+                                {selectedDepartments.length > 0 && (
+                                  <button
+                                    type="button"
+                                    className={companyStyles.multiSelectClearBtn}
+                                    onClick={handleDeptTriggerClear}
+                                  >
+                                    <X size={13} />
+                                  </button>
+                                )}
+                                <ChevronDown size={16} />
                               </div>
                             </div>
 
-                            {/* Scrollable Checkbox List */}
-                            <div className={styles.dropdownList}>
-                              {filteredCategories.length === 0 ? (
-                                <div className={styles.noItemsFound}>
-                                  No job categories matching "{categorySearchTerm}"
+                            {isDeptDropdownOpen && (
+                              <div className={companyStyles.multiSelectDropdownMenu}>
+                                <div className={companyStyles.dropdownSearchWrap}>
+                                  <Search size={14} color="#94a3b8" />
+                                  <input
+                                    type="text"
+                                    className={companyStyles.dropdownSearchInput}
+                                    placeholder="Filter departments..."
+                                    value={deptSearchTerm}
+                                    onChange={(e) => setDeptSearchTerm(e.target.value)}
+                                    onClick={(e) => e.stopPropagation()}
+                                  />
                                 </div>
-                              ) : (
-                                filteredCategories.map((cat) => {
-                                  const isChecked = selectedCategories.includes(cat);
-                                  return (
-                                    <div
-                                      key={cat}
-                                      className={`${styles.dropdownOption} ${isChecked ? styles.dropdownOptionSelected : ''}`}
+                                <div className={companyStyles.dropdownControlBar}>
+                                  <span className={companyStyles.dropdownSelectedCount}>
+                                    {selectedDepartments.length} of {availableDepartments.length} selected
+                                  </span>
+                                  <div className={companyStyles.dropdownControlActions}>
+                                    <button
+                                      type="button"
+                                      className={companyStyles.dropdownQuickBtn}
                                       onClick={(e) => {
                                         e.stopPropagation();
-                                        handleCategoryToggle(cat);
+                                        handleSelectAllDepartments();
                                       }}
                                     >
-                                      <input
-                                        type="checkbox"
-                                        className={styles.dropdownCheckbox}
-                                        checked={isChecked}
-                                        onChange={() => { }}
-                                        onClick={(e) => e.stopPropagation()}
-                                        onChangeCapture={() => handleCategoryToggle(cat)}
-                                      />
-                                      <span className={styles.dropdownOptionText}>{cat}</span>
-                                      {isChecked && (
-                                        <Check size={14} color="#2563eb" style={{ marginLeft: 'auto', flexShrink: 0 }} />
-                                      )}
+                                      Select All
+                                    </button>
+                                    <span style={{ color: '#cbd5e1' }}>•</span>
+                                    <button
+                                      type="button"
+                                      className={companyStyles.dropdownQuickBtn}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleClearAllDepartments();
+                                      }}
+                                    >
+                                      Clear All
+                                    </button>
+                                  </div>
+                                </div>
+                                <div className={companyStyles.dropdownList}>
+                                  {filteredDepartments.length === 0 ? (
+                                    <div className={companyStyles.noServicesFound}>
+                                      No departments found
                                     </div>
-                                  );
-                                })
-                              )}
+                                  ) : (
+                                    filteredDepartments.map((dept) => {
+                                      const isChecked = selectedDepartments.includes(dept);
+                                      return (
+                                        <div
+                                          key={dept}
+                                          className={`${companyStyles.dropdownOption} ${isChecked ? companyStyles.dropdownOptionSelected : ''}`}
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            handleDepartmentToggle(dept);
+                                          }}
+                                        >
+                                          <input
+                                            type="checkbox"
+                                            className={companyStyles.dropdownCheckbox}
+                                            checked={isChecked}
+                                            readOnly
+                                          />
+                                          <span className={companyStyles.dropdownOptionText}>{dept}</span>
+                                          {isChecked && <Check size={14} color="#2563eb" style={{ marginLeft: 'auto' }} />}
+                                        </div>
+                                      );
+                                    })
+                                  )}
+                                </div>
+                                <div className={companyStyles.dropdownFooter}>
+                                  <button
+                                    type="button"
+                                    className={companyStyles.dropdownDoneBtn}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setIsDeptDropdownOpen(false);
+                                    }}
+                                  >
+                                    Done
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className={companyStyles.formGroup} ref={desigDropdownRef}>
+                          <label htmlFor="appliedForTrigger" className={companyStyles.label}>
+                            Applied For (Job Designation) <span className={companyStyles.required}>*</span>
+                            {selectedDesignations.length > 0 && (
+                              <span style={{ fontSize: '11px', color: '#2563eb', marginLeft: '6px', fontWeight: 600 }}>
+                                ({selectedDesignations.length} selected)
+                              </span>
+                            )}
+                          </label>
+                          <div className={companyStyles.multiSelectContainer}>
+                            <div
+                              id="appliedForTrigger"
+                              tabIndex={0}
+                              role="combobox"
+                              aria-expanded={isDesigDropdownOpen}
+                              className={`${companyStyles.multiSelectTrigger} ${isDesigDropdownOpen ? companyStyles.multiSelectTriggerOpen : ''}`}
+                              onClick={() => setIsDesigDropdownOpen((prev) => !prev)}
+                            >
+                              <div className={companyStyles.multiSelectValuesWrap}>
+                                {selectedDesignations.length === 0 ? (
+                                  <span className={companyStyles.multiSelectPlaceholder}>Select designations...</span>
+                                ) : (
+                                  <>
+                                    {selectedDesignations.slice(0, 1).map((des) => (
+                                      <span key={des} className={companyStyles.multiSelectTag} title={des}>
+                                        <span>{des}</span>
+                                        <button
+                                          type="button"
+                                          className={companyStyles.multiSelectTagRemove}
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            handleDesignationToggle(des);
+                                          }}
+                                        >
+                                          <X size={10} />
+                                        </button>
+                                      </span>
+                                    ))}
+                                    {selectedDesignations.length > 1 && (
+                                      <span className={companyStyles.multiSelectMoreBadge}>
+                                        +{selectedDesignations.length - 1} more
+                                      </span>
+                                    )}
+                                  </>
+                                )}
+                              </div>
+                              <div className={companyStyles.multiSelectActionsRight}>
+                                {selectedDesignations.length > 0 && (
+                                  <button
+                                    type="button"
+                                    className={companyStyles.multiSelectClearBtn}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setFormData((prev) => ({ ...prev, appliedFor: [] }));
+                                    }}
+                                  >
+                                    <X size={13} />
+                                  </button>
+                                )}
+                                <ChevronDown size={16} />
+                              </div>
                             </div>
 
-                            {/* Dropdown Footer with Done button */}
-                            <div className={styles.dropdownFooter}>
-                              <button
-                                type="button"
-                                className={styles.dropdownDoneBtn}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setIsCategoryDropdownOpen(false);
-                                }}
+                            {isDesigDropdownOpen && (
+                              <div className={companyStyles.multiSelectDropdownMenu}>
+                                <div className={companyStyles.dropdownSearchWrap}>
+                                  <Search size={14} color="#94a3b8" />
+                                  <input
+                                    type="text"
+                                    className={companyStyles.dropdownSearchInput}
+                                    placeholder="Filter designations..."
+                                    value={desigSearchTerm}
+                                    onChange={(e) => setDesigSearchTerm(e.target.value)}
+                                    onClick={(e) => e.stopPropagation()}
+                                  />
+                                </div>
+                                <div className={companyStyles.dropdownControlBar}>
+                                  <span className={companyStyles.dropdownSelectedCount}>
+                                    {selectedDesignations.length} of {designationOptions.length} selected
+                                  </span>
+                                  <div className={companyStyles.dropdownControlActions}>
+                                    <button
+                                      type="button"
+                                      className={companyStyles.dropdownQuickBtn}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setFormData((prev) => ({ ...prev, appliedFor: [...designationOptions] }));
+                                      }}
+                                    >
+                                      Select All
+                                    </button>
+                                    <span style={{ color: '#cbd5e1' }}>•</span>
+                                    <button
+                                      type="button"
+                                      className={companyStyles.dropdownQuickBtn}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setFormData((prev) => ({ ...prev, appliedFor: [] }));
+                                      }}
+                                    >
+                                      Clear All
+                                    </button>
+                                  </div>
+                                </div>
+                                <div className={companyStyles.dropdownList}>
+                                  {filteredDesignations.length === 0 ? (
+                                    <div className={companyStyles.noServicesFound}>
+                                      No designations found
+                                    </div>
+                                  ) : (
+                                    filteredDesignations.map((des) => {
+                                      const isSelected = selectedDesignations.includes(des);
+                                      return (
+                                        <div
+                                          key={des}
+                                          className={`${companyStyles.dropdownOption} ${isSelected ? companyStyles.dropdownOptionSelected : ''}`}
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            handleDesignationToggle(des);
+                                          }}
+                                        >
+                                          <input
+                                            type="checkbox"
+                                            className={companyStyles.dropdownCheckbox}
+                                            checked={isSelected}
+                                            readOnly
+                                          />
+                                          <span className={companyStyles.dropdownOptionText}>{des}</span>
+                                          {isSelected && <Check size={14} color="#2563eb" style={{ marginLeft: 'auto' }} />}
+                                        </div>
+                                      );
+                                    })
+                                  )}
+                                </div>
+                                <div className={companyStyles.dropdownFooter}>
+                                  <button
+                                    type="button"
+                                    className={companyStyles.dropdownDoneBtn}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setIsDesigDropdownOpen(false);
+                                    }}
+                                  >
+                                    Done
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                          {errors.appliedFor && (
+                            <span className={companyStyles.errorText}>{errors.appliedFor}</span>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Row 5: Source, Candidate Status */}
+                      <div className={companyStyles.empTwoColRow}>
+                        <div className={companyStyles.formGroup}>
+                          <label htmlFor="source" className={companyStyles.label}>Source</label>
+                          <div className={companyStyles.selectWrapper}>
+                            <select
+                              id="source"
+                              name="source"
+                              className={companyStyles.select}
+                              value={formData.source}
+                              onChange={handleChange}
+                            >
+                              {RECRUITMENT_SOURCES.map((src) => (
+                                <option key={src} value={src}>{src}</option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+
+                        <div className={companyStyles.formGroup}>
+                          <label htmlFor="status" className={companyStyles.label}>Candidate Status</label>
+                          <div className={companyStyles.selectWrapper}>
+                            <select
+                              id="status"
+                              name="status"
+                              className={companyStyles.select}
+                              value={formData.status}
+                              onChange={handleChange}
+                            >
+                              <option value="applied">Applied</option>
+                              <option value="selected">Selected</option>
+                              <option value="on_hold">On Hold</option>
+                              <option value="rejected">Rejected</option>
+                            </select>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Row 6: Registration Date, Preferred Location */}
+                      <div className={companyStyles.empTwoColRow}>
+                        <div className={companyStyles.formGroup}>
+                          <label htmlFor="registrationDate" className={companyStyles.label}>Registration Date</label>
+                          <input
+                            id="registrationDate"
+                            name="registrationDate"
+                            type="text"
+                            className={companyStyles.input}
+                            style={{ backgroundColor: '#f1f5f9', color: '#64748b' }}
+                            value={formData.registrationDate}
+                            readOnly
+                          />
+                        </div>
+
+                        <div className={companyStyles.formGroup}>
+                          <label htmlFor="preferredLocation" className={companyStyles.label}>Preferred Location</label>
+                          <input
+                            id="preferredLocation"
+                            name="preferredLocation"
+                            type="text"
+                            className={companyStyles.input}
+                            placeholder="e.g. Noida Sector 62"
+                            value={formData.preferredLocation}
+                            onChange={handleChange}
+                          />
+                        </div>
+                      </div>
+
+                      {/* Row 7: Present Address, City, State */}
+                      <div className={companyStyles.empTwoColRow}>
+                        <div className={companyStyles.formGroup}>
+                          <label htmlFor="address" className={companyStyles.label}>Present Address (Street / Area)</label>
+                          <input
+                            id="address"
+                            name="address"
+                            type="text"
+                            className={companyStyles.input}
+                            placeholder="Enter house/street/area details"
+                            value={formData.address}
+                            onChange={handleChange}
+                          />
+                        </div>
+
+                        <div className={companyStyles.empTwoColRow}>
+                          <div className={companyStyles.formGroup}>
+                            <label htmlFor="city" className={companyStyles.label}>City</label>
+                            <input
+                              id="city"
+                              name="city"
+                              type="text"
+                              className={companyStyles.input}
+                              placeholder="City"
+                              value={formData.city}
+                              onChange={handleChange}
+                            />
+                          </div>
+
+                          <div className={companyStyles.formGroup}>
+                            <label htmlFor="state" className={companyStyles.label}>State</label>
+                            <div className={companyStyles.selectWrapper}>
+                              <select
+                                id="state"
+                                name="state"
+                                className={companyStyles.select}
+                                value={formData.state}
+                                onChange={handleChange}
                               >
-                                Done
-                              </button>
+                                {INDIAN_STATES.map((st) => (
+                                  <option key={st} value={st}>{st}</option>
+                                ))}
+                              </select>
                             </div>
                           </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Right Side: Candidate Photo & Upload Resume (Passport Size Boxes) */}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '18px', alignItems: 'center' }}>
+                      <div className={companyStyles.formGroup} style={{ alignItems: 'center' }}>
+                        <label className={companyStyles.label} style={{ textAlign: 'center', width: '100%' }}>
+                          Candidate Photo
+                        </label>
+                        {formData.photo ? (
+                          <div className={companyStyles.passportLogoPreview}>
+                            <img
+                              src={formData.photo}
+                              alt="Candidate"
+                              className={companyStyles.logoPreviewImage}
+                            />
+                            <button
+                              type="button"
+                              className={companyStyles.logoRemoveBtn}
+                              onClick={() => setFormData((p) => ({ ...p, photo: '', photoName: '' }))}
+                              title="Remove Photo"
+                            >
+                              <X size={12} />
+                            </button>
+                          </div>
+                        ) : (
+                          <label className={companyStyles.passportLogoPlaceholder}>
+                            <input
+                              type="file"
+                              accept="image/png, image/jpeg, image/jpg"
+                              className={companyStyles.hiddenFileInput}
+                              onChange={handlePhotoUpload}
+                            />
+                            <Image size={24} color="#2563eb" />
+                            <span>Choose Photo</span>
+                          </label>
+                        )}
+                        <span className={companyStyles.fileHint} style={{ textAlign: 'center' }}>
+                          PNG, JPG
+                        </span>
+                      </div>
+
+                      <div className={companyStyles.formGroup} style={{ alignItems: 'center' }}>
+                        <label className={companyStyles.label} style={{ textAlign: 'center', width: '100%' }}>
+                          Upload Resume
+                        </label>
+                        {formData.resumeName ? (
+                          <div
+                            className={companyStyles.passportLogoPreview}
+                            style={{ flexDirection: 'column', gap: '6px', padding: '10px', textAlign: 'center' }}
+                          >
+                            <FileText size={22} color="#2563eb" />
+                            <span
+                              style={{
+                                fontSize: '11px',
+                                color: '#1e293b',
+                                fontWeight: 600,
+                                wordBreak: 'break-word',
+                                maxHeight: '54px',
+                                overflow: 'hidden'
+                              }}
+                              title={formData.resumeName}
+                            >
+                              {formData.resumeName}
+                            </span>
+                            <button
+                              type="button"
+                              className={companyStyles.logoRemoveBtn}
+                              onClick={() =>
+                                setFormData((p) => ({ ...p, resumeUrl: '', resumeName: '', resumeSize: '' }))
+                              }
+                              title="Remove Resume"
+                            >
+                              <X size={12} />
+                            </button>
+                          </div>
+                        ) : (
+                          <label className={companyStyles.passportLogoPlaceholder}>
+                            <input
+                              type="file"
+                              accept=".pdf, .doc, .docx"
+                              className={companyStyles.hiddenFileInput}
+                              onChange={handleResumeUpload}
+                            />
+                            <FileText size={22} color="#2563eb" />
+                            <span>Choose File</span>
+                          </label>
+                        )}
+                        <span className={companyStyles.fileHint} style={{ textAlign: 'center' }}>
+                          PDF, DOC, DOCX
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+
+                {/* 02. Experience & Salary */}
+                <section
+                  id="section-experience"
+                  className={companyStyles.empSectionCard}
+                  style={{ display: activeSection === 'section-experience' ? 'block' : 'none' }}
+                >
+                  <div className={companyStyles.empSectionHeader}>
+                    <div className={companyStyles.empSectionHeaderLeft}>
+                      <div>
+                        <h2 className={companyStyles.empSectionTitle}>Experience &amp; Salary</h2>
+                        <p className={companyStyles.empSectionSubtitle}>
+                          Previous work history and salary expectations.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+                    <div className={companyStyles.empTwoColRow}>
+                      <div className={companyStyles.formGroup}>
+                        <label htmlFor="experience" className={companyStyles.label}>Experience Level</label>
+                        <div className={companyStyles.selectWrapper}>
+                          <select
+                            id="experience"
+                            name="experience"
+                            className={companyStyles.select}
+                            value={formData.experience}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              if (val === 'Fresher') {
+                                setFormData((p) => ({
+                                  ...p,
+                                  experience: 'Fresher',
+                                  totalExperienceYears: 0,
+                                  lastCompany: '',
+                                  lastSalary: ''
+                                }));
+                              } else {
+                                setFormData((p) => ({ ...p, experience: 'Experienced' }));
+                              }
+                            }}
+                          >
+                            <option value="Experienced">Experienced</option>
+                            <option value="Fresher">Fresher</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className={companyStyles.formGroup}>
+                        <label htmlFor="expectedSalary" className={companyStyles.label}>
+                          Expected Salary (₹ / Month) <span className={companyStyles.required}>*</span>
+                        </label>
+                        <input
+                          id="expectedSalary"
+                          name="expectedSalary"
+                          type="number"
+                          min="0"
+                          className={`${companyStyles.input} ${errors.expectedSalary ? companyStyles.inputError : ''}`}
+                          placeholder="e.g. 19000"
+                          value={formData.expectedSalary}
+                          onChange={handleChange}
+                          required
+                        />
+                        {errors.expectedSalary && (
+                          <span className={companyStyles.errorText}>{errors.expectedSalary}</span>
                         )}
                       </div>
-                      {errors.jobCategory && (
-                        <span className={styles.errorText}>{errors.jobCategory}</span>
-                      )}
                     </div>
 
-                    {/* Field: Applied For (Job Designation) */}
-                    <div className={styles.formGroup}>
-                      <label htmlFor="appliedFor" className={styles.label}>
-                        Applied For (Job Designation)
-                        <span className={styles.required}>*</span>
-                      </label>
-                      <input
-                        id="appliedFor"
-                        name="appliedFor"
-                        type="text"
-                        className={`${styles.input} ${errors.appliedFor ? styles.inputError : ''}`}
-                        placeholder="e.g. Security Guard / Supervisor"
-                        value={formData.appliedFor}
-                        onChange={handleChange}
-                        required
-                      />
-                      {errors.appliedFor && (
-                        <span className={styles.errorText}>{errors.appliedFor}</span>
-                      )}
-                    </div>
-
-                    {/* Field: Source */}
-                    <div className={styles.formGroup}>
-                      <label htmlFor="source" className={styles.label}>
-                        Source
-                      </label>
-                      <div className={styles.selectWrapper}>
-                        <select
-                          id="source"
-                          name="source"
-                          className={styles.select}
-                          value={formData.source}
-                          onChange={handleChange}
-                        >
-                          {RECRUITMENT_SOURCES.map((src) => (
-                            <option key={src} value={src}>{src}</option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-
-                    {/* Field: Mobile Number (Primary) */}
-                    <div className={styles.formGroup}>
-                      <label htmlFor="mobile" className={styles.label}>
-                        Mobile Number (Primary)
-                        <span className={styles.required}>*</span>
-                      </label>
-                      <input
-                        id="mobile"
-                        name="mobile"
-                        type="tel"
-                        maxLength={10}
-                        className={`${styles.input} ${errors.mobile ? styles.inputError : ''}`}
-                        placeholder="10-digit primary mobile"
-                        value={formData.mobile}
-                        onChange={handleChange}
-                        required
-                      />
-                      {errors.mobile && <span className={styles.errorText}>{errors.mobile}</span>}
-                    </div>
-
-                    {/* Field: Mobile Number (Alternate) */}
-                    <div className={styles.formGroup}>
-                      <label htmlFor="altMobile" className={styles.label}>
-                        Alternate Mobile Number
-                      </label>
-                      <input
-                        id="altMobile"
-                        name="altMobile"
-                        type="tel"
-                        maxLength={10}
-                        className={styles.input}
-                        placeholder="Optional alternate mobile"
-                        value={formData.altMobile}
-                        onChange={handleChange}
-                      />
-                    </div>
-
-                    {/* Field: WhatsApp Number */}
-                    <div className={styles.formGroup}>
-                      <label htmlFor="whatsapp" className={styles.label}>
-                        <span>WhatsApp Number</span>
-                        <button
-                          type="button"
-                          onClick={handleCopyMobileToWhatsApp}
-                          style={{
-                            background: 'none',
-                            border: 'none',
-                            color: 'var(--primary, #2563eb)',
-                            fontSize: '11px',
-                            cursor: 'pointer',
-                            fontWeight: 600
-                          }}
-                        >
-                          Same as Mobile
-                        </button>
-                      </label>
-                      <input
-                        id="whatsapp"
-                        name="whatsapp"
-                        type="tel"
-                        maxLength={10}
-                        className={styles.input}
-                        placeholder="WhatsApp contact"
-                        value={formData.whatsapp}
-                        onChange={handleChange}
-                      />
-                    </div>
-
-                    {/* Field: Email ID */}
-                    <div className={styles.formGroup}>
-                      <label htmlFor="email" className={styles.label}>
-                        Email ID
-                      </label>
-                      <input
-                        id="email"
-                        name="email"
-                        type="email"
-                        className={styles.input}
-                        placeholder="name@example.com"
-                        value={formData.email}
-                        onChange={handleChange}
-                      />
-                    </div>
-
-                    {/* Field: Present Address */}
-                    <div className={styles.formGroup}>
-                      <label htmlFor="address" className={styles.label}>
-                        Present Address (Street / Area)
-                      </label>
-                      <input
-                        id="address"
-                        name="address"
-                        type="text"
-                        className={styles.input}
-                        placeholder="Enter house/street/area details"
-                        value={formData.address}
-                        onChange={handleChange}
-                      />
-                    </div>
-
-                    {/* Field: City */}
-                    <div className={styles.formGroup}>
-                      <label htmlFor="city" className={styles.label}>
-                        City
-                      </label>
-                      <input
-                        id="city"
-                        name="city"
-                        type="text"
-                        className={styles.input}
-                        placeholder="e.g. Noida / Gurugram"
-                        value={formData.city}
-                        onChange={handleChange}
-                      />
-                    </div>
-
-                    {/* Field: State */}
-                    <div className={styles.formGroup}>
-                      <label htmlFor="state" className={styles.label}>
-                        State
-                      </label>
-                      <div className={styles.selectWrapper}>
-                        <select
-                          id="state"
-                          name="state"
-                          className={styles.select}
-                          value={formData.state}
-                          onChange={handleChange}
-                        >
-                          {INDIAN_STATES.map((st) => (
-                            <option key={st} value={st}>{st}</option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-
-                    {/* Field: Preferred Location */}
-                    <div className={styles.formGroup}>
-                      <label htmlFor="preferredLocation" className={styles.label}>
-                        Preferred Location (Job Location)
-                      </label>
-                      <input
-                        id="preferredLocation"
-                        name="preferredLocation"
-                        type="text"
-                        className={styles.input}
-                        placeholder="e.g. Noida Sector 62 / Greater Noida"
-                        value={formData.preferredLocation}
-                        onChange={handleChange}
-                      />
-                    </div>
-
-                    {/* Field: Candidate Status */}
-                    <div className={styles.formGroup}>
-                      <label htmlFor="status" className={styles.label}>
-                        Candidate Status
-                      </label>
-                      <div className={styles.selectWrapper}>
-                        <select
-                          id="status"
-                          name="status"
-                          className={styles.select}
-                          value={formData.status}
-                          onChange={handleChange}
-                        >
-                          <option value="applied">Applied</option>
-                          <option value="selected">Selected</option>
-                          <option value="on_hold">On Hold</option>
-                          <option value="rejected">Rejected</option>
-                        </select>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* ========================================================
-                    CARD 2: Experience & Salary Details (Combines Step 3 & Step 4)
-                    ======================================================== */}
-                <div className={styles.sectionCard}>
-                  <div className={styles.sectionHeader}>
-                    <h3 className={styles.sectionTitle}>Experience & Salary Details</h3>
-                  </div>
-
-                  <div className={styles.grid}>
-                    {/* Field: Experience (Fresher / Experienced) */}
-                    <div className={styles.formGroup}>
-                      <label htmlFor="experience" className={styles.label}>
-                        Experience Level
-                      </label>
-                      <div className={styles.selectWrapper}>
-                        <select
-                          id="experience"
-                          name="experience"
-                          className={styles.select}
-                          value={formData.experience}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            if (val === 'Fresher') {
-                              setFormData((p) => ({
-                                ...p,
-                                experience: 'Fresher',
-                                totalExperienceYears: 0,
-                                lastCompany: '',
-                                lastSalary: ''
-                              }));
-                            } else {
-                              setFormData((p) => ({ ...p, experience: 'Experienced' }));
-                            }
-                          }}
-                        >
-                          <option value="Experienced">Experienced</option>
-                          <option value="Fresher">Fresher</option>
-                        </select>
-                      </div>
-                    </div>
-
-                    {/* Field: Total Experience (Years) */}
-                    {formData.experience === 'Experienced' ? (
-                      <>
-                        <div className={styles.formGroup}>
-                          <label htmlFor="totalExperienceYears" className={styles.label}>
-                            Total Experience (Years)
-                          </label>
+                    {formData.experience === 'Experienced' && (
+                      <div className={companyStyles.empThreeColRow}>
+                        <div className={companyStyles.formGroup}>
+                          <label htmlFor="totalExperienceYears" className={companyStyles.label}>Total Experience (Years)</label>
                           <input
                             id="totalExperienceYears"
                             name="totalExperienceYears"
                             type="number"
                             min="0"
                             max="40"
-                            className={styles.input}
-                            placeholder="Years of experience"
+                            className={companyStyles.input}
                             value={formData.totalExperienceYears}
                             onChange={handleChange}
                           />
                         </div>
 
-                        {/* Field: Last Company */}
-                        <div className={styles.formGroup}>
-                          <label htmlFor="lastCompany" className={styles.label}>
-                            Last Company (Previous Employer)
-                          </label>
+                        <div className={companyStyles.formGroup}>
+                          <label htmlFor="lastCompany" className={companyStyles.label}>Last Company</label>
                           <input
                             id="lastCompany"
                             name="lastCompany"
                             type="text"
-                            className={styles.input}
+                            className={companyStyles.input}
                             placeholder="e.g. G4S / SIS / Peregrine"
                             value={formData.lastCompany}
                             onChange={handleChange}
                           />
                         </div>
 
-                        {/* Field: Last Salary */}
-                        <div className={styles.formGroup}>
-                          <label htmlFor="lastSalary" className={styles.label}>
-                            Last Salary (Previous Salary ₹ / Month)
-                          </label>
+                        <div className={companyStyles.formGroup}>
+                          <label htmlFor="lastSalary" className={companyStyles.label}>Last Salary (₹ / Month)</label>
                           <input
                             id="lastSalary"
                             name="lastSalary"
                             type="number"
                             min="0"
-                            className={styles.input}
+                            className={companyStyles.input}
                             placeholder="e.g. 16500"
                             value={formData.lastSalary}
                             onChange={handleChange}
                           />
                         </div>
-                      </>
-                    ) : (
-                      <div className={`${styles.formGroup} ${styles.span2}`} style={{ justifyContent: 'center' }}>
-                        <span style={{ fontSize: '13px', color: 'var(--text-muted, #64748b)' }}>
-                          Candidate is registered as Fresher (no previous employer required).
-                        </span>
                       </div>
                     )}
 
-                    {/* Field: Expected Salary */}
-                    <div className={styles.formGroup}>
-                      <label htmlFor="expectedSalary" className={styles.label}>
-                        Expected Salary (₹ / Month)
-                        <span className={styles.required}>*</span>
-                      </label>
-                      <input
-                        id="expectedSalary"
-                        name="expectedSalary"
-                        type="number"
-                        min="0"
-                        className={`${styles.input} ${errors.expectedSalary ? styles.inputError : ''}`}
-                        placeholder="e.g. 19000"
-                        value={formData.expectedSalary}
-                        onChange={handleChange}
-                        required
-                      />
-                      {errors.expectedSalary && (
-                        <span className={styles.errorText}>{errors.expectedSalary}</span>
-                      )}
-                    </div>
+                    <div className={companyStyles.empTwoColRow}>
+                      <div className={companyStyles.formGroup}>
+                        <label htmlFor="minExpectedSalary" className={companyStyles.label}>Minimum Expected Salary (₹)</label>
+                        <input
+                          id="minExpectedSalary"
+                          name="minExpectedSalary"
+                          type="number"
+                          min="0"
+                          className={companyStyles.input}
+                          placeholder="e.g. 17500"
+                          value={formData.minExpectedSalary}
+                          onChange={handleChange}
+                        />
+                      </div>
 
-                    {/* Field: Minimum Expected Salary */}
-                    <div className={styles.formGroup}>
-                      <label htmlFor="minExpectedSalary" className={styles.label}>
-                        <span>Minimum Expected Salary (₹)</span>
-                        <span className={styles.fieldHint}>Lowest floor</span>
-                      </label>
-                      <input
-                        id="minExpectedSalary"
-                        name="minExpectedSalary"
-                        type="number"
-                        min="0"
-                        className={styles.input}
-                        placeholder="e.g. 17500"
-                        value={formData.minExpectedSalary}
-                        onChange={handleChange}
-                      />
-                    </div>
-
-                    {/* Field: Maximum Expected Salary */}
-                    <div className={styles.formGroup}>
-                      <label htmlFor="maxExpectedSalary" className={styles.label}>
-                        <span>Maximum Expected Salary (₹)</span>
-                        <span className={styles.fieldHint}>Upper ceiling</span>
-                      </label>
-                      <input
-                        id="maxExpectedSalary"
-                        name="maxExpectedSalary"
-                        type="number"
-                        min="0"
-                        className={styles.input}
-                        placeholder="e.g. 21000"
-                        value={formData.maxExpectedSalary}
-                        onChange={handleChange}
-                      />
+                      <div className={companyStyles.formGroup}>
+                        <label htmlFor="maxExpectedSalary" className={companyStyles.label}>Maximum Expected Salary (₹)</label>
+                        <input
+                          id="maxExpectedSalary"
+                          name="maxExpectedSalary"
+                          type="number"
+                          min="0"
+                          className={companyStyles.input}
+                          placeholder="e.g. 21000"
+                          value={formData.maxExpectedSalary}
+                          onChange={handleChange}
+                        />
+                      </div>
                     </div>
                   </div>
-                </div>
+                </section>
 
-                {/* ========================================================
-                    CARD 3: Skills, Documents & Remarks (Combines Step 5, 6, 7)
-                    ======================================================== */}
-                <div className={styles.sectionCard}>
-                  <div className={styles.sectionHeader}>
-                    <h3 className={styles.sectionTitle}>Skills, Documents & Remarks</h3>
+                {/* 03. Skills & Remarks */}
+                <section
+                  id="section-skills"
+                  className={companyStyles.empSectionCard}
+                  style={{ display: activeSection === 'section-skills' ? 'block' : 'none' }}
+                >
+                  <div className={companyStyles.empSectionHeader}>
+                    <div className={companyStyles.empSectionHeaderLeft}>
+                      <div>
+                        <h2 className={companyStyles.empSectionTitle}>Skills &amp; Remarks</h2>
+                        <p className={companyStyles.empSectionSubtitle}>
+                          Select candidate skills and add HR remarks.
+                        </p>
+                      </div>
+                    </div>
                   </div>
 
-                  <div className={styles.grid}>
-                    {/* Skills (Multiple Skills) - Spans Full Width */}
-                    <div className={`${styles.formGroup} ${styles.fullWidth}`}>
-                      <label className={styles.label}>Skills (Multiple Skills)</label>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+                    <div className={companyStyles.formGroup}>
+                      <label className={companyStyles.label}>Skills (Multiple Skills)</label>
                       <div className={styles.skillsContainer}>
                         <div className={styles.skillsPillsWrap}>
                           {COMMON_SKILLS.map((skill) => {
@@ -1290,7 +1637,7 @@ export default function AddCandidate() {
                         <div className={styles.addCustomSkillRow}>
                           <input
                             type="text"
-                            className={styles.input}
+                            className={companyStyles.input}
                             placeholder="Add other skill..."
                             name="customSkill"
                             value={formData.customSkill}
@@ -1308,123 +1655,54 @@ export default function AddCandidate() {
                       </div>
                     </div>
 
-                    {/* Field: Candidate Photo (JPG / PNG) */}
-                    <div className={styles.formGroup}>
-                      <label htmlFor="photoUpload" className={styles.label}>
-                        Candidate Photo (JPG / PNG)
-                      </label>
-                      <input
-                        id="photoUpload"
-                        name="photoUpload"
-                        type="file"
-                        accept="image/png, image/jpeg, image/jpg"
-                        className={styles.fileInput}
-                        onChange={handlePhotoUpload}
-                      />
-                      {formData.photo && (
-                        <div className={styles.filePreviewRow}>
-                          <img
-                            src={formData.photo}
-                            alt="Candidate"
-                            className={styles.filePreviewThumb}
-                          />
-                          <span className={styles.fileName}>
-                            {formData.photoName || 'Candidate_Photo.jpg'}
-                          </span>
-                          <button
-                            type="button"
-                            className={styles.removeFileBtn}
-                            onClick={() => setFormData((p) => ({ ...p, photo: '', photoName: '' }))}
-                          >
-                            Remove
-                          </button>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Field: Resume Upload (PDF / DOC) */}
-                    <div className={styles.formGroup}>
-                      <label htmlFor="resumeUpload" className={styles.label}>
-                        Resume Upload (PDF / DOC)
-                      </label>
-                      <input
-                        id="resumeUpload"
-                        name="resumeUpload"
-                        type="file"
-                        accept=".pdf, .doc, .docx"
-                        className={styles.fileInput}
-                        onChange={handleResumeUpload}
-                      />
-                      {formData.resumeName && (
-                        <div className={styles.filePreviewRow}>
-                          <FileText size={20} style={{ color: 'var(--primary, #2563eb)' }} />
-                          <div>
-                            <span className={styles.fileName} style={{ margin: 0, fontWeight: 600 }}>
-                              {formData.resumeName}
-                            </span>
-                            <span style={{ fontSize: '11px', color: 'var(--text-muted, #64748b)' }}>
-                              {formData.resumeSize}
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            className={styles.removeFileBtn}
-                            onClick={() => setFormData((p) => ({ ...p, resumeUrl: '', resumeName: '', resumeSize: '' }))}
-                          >
-                            Remove
-                          </button>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Field: Remarks (HR Notes) */}
-                    <div className={styles.formGroup}>
-                      <label htmlFor="remarks" className={styles.label}>
-                        Remarks (HR Notes)
-                      </label>
+                    <div className={companyStyles.formGroup}>
+                      <label htmlFor="remarks" className={companyStyles.label}>Remarks (HR Notes)</label>
                       <textarea
                         id="remarks"
                         name="remarks"
                         rows="3"
-                        className={styles.textarea}
+                        className={companyStyles.textarea}
                         placeholder="Enter remarks / HR notes regarding the candidate..."
                         value={formData.remarks}
                         onChange={handleChange}
                       />
                     </div>
                   </div>
-                </div>
+                </section>
 
-                {/* Section Footer */}
-                <div className={styles.sectionFooter}>
+                {/* Bottom Save / Cancel Bar */}
+                <div className={companyStyles.pageBottomBar}>
+                  <button
+                    type="submit"
+                    className={companyStyles.empSaveBtn}
+                    disabled={isSubmitting}
+                  >
+                    {isSubmitting ? (
+                      <>
+                        <Loader2 size={16} className={companyStyles.spinner} />
+                        <span>Saving...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Save size={16} />
+                        <span>{isEdit ? 'Save Changes' : 'Save Candidate'}</span>
+                      </>
+                    )}
+                  </button>
+
                   <button
                     type="button"
-                    className={styles.cancelBtn}
-                    onClick={() => navigate('/admin/recruitment')}
+                    className={companyStyles.cancelBtn}
+                    onClick={() => navigate(recruitmentBasePath)}
                     disabled={isSubmitting}
                   >
                     Cancel
                   </button>
-                  <button
-                    type="submit"
-                    className={styles.submitBtn}
-                    disabled={isSubmitting}
-                  >
-                    {isSubmitting ? (
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                        <Loader2 size={16} className={styles.spinner} />
-                        <span>Saving...</span>
-                      </span>
-                    ) : (
-                      isEdit ? 'Save Changes' : 'Add Candidate'
-                    )}
-                  </button>
                 </div>
-
               </div>
             </form>
           </div>
-        </div>
+        )}
       </div>
     </AdminLayout>
   );

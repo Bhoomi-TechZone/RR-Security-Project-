@@ -284,9 +284,7 @@ function Companies() {
   // Handle single action menu choices
   const handleActionClick = (actionType, company) => {
     const clientKey = company.id || company.clientId || company._id;
-    if (actionType === 'view') {
-      navigate(isUserPanel ? `/user/clients/${clientKey}` : `/admin/clients/${clientKey}`);
-    } else if (actionType === 'credentials') {
+    if (actionType === 'credentials') {
       setCredentialsModal({ isOpen: true, client: company });
     } else if (actionType === 'edit') {
       navigate(isUserPanel ? `/user/clients/${clientKey}/edit` : `/admin/clients/${clientKey}/edit`);

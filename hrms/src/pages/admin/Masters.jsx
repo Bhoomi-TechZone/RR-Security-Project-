@@ -27,21 +27,10 @@ import { getInitialClients } from '../../data/masters/clientData';
 import { mockShiftMaster } from '../../data/masters/shiftMasterData';
 import { mockWorkLocations } from '../../data/workLocationsData';
 import { mockSalaryComponents } from '../../data/masters/salaryComponentData';
-const getInitialJobCategories = () => [
-  { id: 'jc_1', name: 'Security Guard', description: 'Physical patrolling, perimeter security, access control and gate vigilance', status: 'active' },
-  { id: 'jc_2', name: 'Armed Guard / Gunman', description: 'Licensed armed protection, bank security and cash-in-transit escort', status: 'active' },
-  { id: 'jc_3', name: 'Field Supervisor', description: 'On-site post inspection, guard turn-out audit, and client coordination', status: 'active' },
-  { id: 'jc_4', name: 'CCTV / Control Room Operator', description: 'Surveillance hub monitoring, electronic fire/intrusion alarm response', status: 'active' },
-  { id: 'jc_5', name: 'Housekeeping Executive', description: 'Facility cleanliness, hygiene maintenance and waste management', status: 'active' },
-  { id: 'jc_6', name: 'Bouncer / VIP Security', description: 'Crowd management, entry frisking and event security enforcement', status: 'active' },
-  { id: 'jc_7', name: 'Driver / Chauffeur', description: 'Heavy and light motor vehicle operations, logistics and shuttle service', status: 'active' },
-];
-
 const ITEMS_PER_PAGE = 8;
 const TAB_LABELS = {
   'banks': 'Banks',
   'client-services': 'Client Services',
-  'job-categories': 'Job Category',
   'clients': 'Client Services',
   'departments': 'Departments',
   'designations': 'Designations',
@@ -57,7 +46,6 @@ const TAB_LABELS = {
 const DYNAMIC_TABS = [
   'banks',
   'client-services',
-  'job-categories',
   'clients',
   'departments',
   'designations',
@@ -93,16 +81,6 @@ const ALL_MASTERS_CATALOG = [
     badge: 'Services',
     iconBg: '#eff6ff',
     iconColor: '#2563eb'
-  },
-  {
-    id: 'job-categories',
-    tab: 'job-categories',
-    title: 'Job Category',
-    desc: 'Configure security guard and facility job categories, staff designations, and duty classifications.',
-    icon: UserCheck,
-    badge: 'Staffing',
-    iconBg: '#f0fdf4',
-    iconColor: '#16a34a'
   },
   {
     id: 'employee-types',
@@ -237,7 +215,6 @@ function Masters() {
   const [documentTypes, setDocumentTypes] = useState([]);
   // Client Services Master Data State (Dynamic from MongoDB)
   const [clientServices, setClientServices] = useState([]);
-  const [jobCategories, setJobCategories] = useState([]);
   // Clients & Work Locations for Masters Lookups (Loaded dynamically from API)
   const [clients, setClients] = useState(() => {
     const saved = localStorage.getItem(`novaspark_clients_${companyId}`);
@@ -400,11 +377,6 @@ function Masters() {
   const [toast, setToast] = useState({ message: '', type: 'success' });
   // Persistence for lookups caching
   useEffect(() => {
-    if (jobCategories.length > 0) {
-      localStorage.setItem(`novaspark_job_categories_${companyId}`, JSON.stringify(jobCategories));
-    }
-  }, [jobCategories, companyId]);
-  useEffect(() => {
     if (clientServices.length > 0) {
       localStorage.setItem(`novaspark_client_services_${companyId}`, JSON.stringify(clientServices));
     }
@@ -425,12 +397,6 @@ function Masters() {
       const saved = localStorage.getItem(`novaspark_client_services_${companyId}`);
       if (saved && (saved.includes('srv_1') || saved.includes('srv_2') || saved.includes('srv_'))) {
         localStorage.removeItem(`novaspark_client_services_${companyId}`);
-      }
-      const savedJc = localStorage.getItem(`novaspark_job_categories_${companyId}`);
-      if (savedJc && savedJc.includes('SEC-GD')) {
-        const cleaned = JSON.parse(savedJc).map(({ code, ...rest }) => rest);
-        setJobCategories(cleaned);
-        localStorage.setItem(`novaspark_job_categories_${companyId}`, JSON.stringify(cleaned));
       }
     } catch {}
   }, [companyId]);
@@ -481,9 +447,6 @@ function Masters() {
   const setTabData = useCallback((tab, data) => {
     switch (tab) {
       case 'banks': setBanks(data); break;
-      case 'job-categories': setJobCategories(data); break;
-
-
       case 'client-services':
 
       case 'clients': setClientServices(data); break;
@@ -507,10 +470,7 @@ function Masters() {
     if (!silent) setLoading(true);
     setError(null);
     try {
-      if (tab === 'job-categories') {
-        const data = await masterService.getMasters('job-categories', companyId, true);
-        setJobCategories(Array.isArray(data) ? data : []);
-      } else if (tab === 'client-services' || tab === 'clients') {
+      if (tab === 'client-services' || tab === 'clients') {
         const data = await masterService.getMasters('client-services', companyId, true);
         const list = Array.isArray(data) ? data : [];
         setClientServices(list);
@@ -595,7 +555,6 @@ function Masters() {
             });
             if (grouped['banks']?.length) setBanks(grouped['banks']);
             if (grouped['client-services']?.length) setClientServices(grouped['client-services']);
-            if (grouped['job-categories']?.length) setJobCategories(grouped['job-categories']);
             if (grouped['departments']?.length) setDepartments(grouped['departments']);
             if (grouped['designations']?.length) setDesignations(grouped['designations']);
             if (grouped['employee-types']?.length) setEmployeeTypes(grouped['employee-types']);
@@ -624,14 +583,12 @@ function Masters() {
     window.addEventListener('shifts-updated', handleSync);
     window.addEventListener('clients-updated', handleSync);
     window.addEventListener('client-services-updated', handleSync);
-    window.addEventListener('job-categories-updated', handleSync);
     window.addEventListener('leaves-updated', handleSync);
     return () => {
       window.removeEventListener('masters-updated', handleSync);
       window.removeEventListener('shifts-updated', handleSync);
       window.removeEventListener('clients-updated', handleSync);
       window.removeEventListener('client-services-updated', handleSync);
-      window.removeEventListener('job-categories-updated', handleSync);
       window.removeEventListener('leaves-updated', handleSync);
     };
   }, [fetchMasterData, activeTab]);
@@ -643,9 +600,6 @@ function Masters() {
   const getCurrentDataset = () => {
     switch (activeTab) {
       case 'banks': return banks;
-      case 'job-categories': return jobCategories;
-
-
       case 'client-services':
 
       case 'clients': return clientServices;
@@ -670,9 +624,6 @@ function Masters() {
   const getMasterCount = (tabId) => {
     switch (tabId) {
       case 'banks': return banks.length;
-      case 'job-categories': return jobCategories.length;
-
-
       case 'client-services':
 
       case 'clients': return clientServices.length;
@@ -725,7 +676,6 @@ function Masters() {
       case 'client-services':
 
       case 'clients':
-      case 'job-categories':
         return dataset.filter(srv =>
           srv.name?.toLowerCase().includes(term) ||
           (srv.code && srv.code.toLowerCase().includes(term)) ||
@@ -865,10 +815,6 @@ function Masters() {
           const updated = await masterService.updateMaster(companyId, itemId, payloadToSend);
           const merged = { ...editingItem, ...(updated || {}), ...formData, id: itemId, _id: itemId };
           const updateList = (list) => list.map(item => ((item.id || item._id) === itemId) ? merged : item);
-          if (activeTab === 'job-categories') {
-            setJobCategories(updateList);
-            window.dispatchEvent(new CustomEvent('job-categories-updated'));
-          }
           if (activeTab === 'banks') setBanks(updateList);
           else if (activeTab === 'client-services' || activeTab === 'clients') {
             setClientServices(updateList);
@@ -914,10 +860,6 @@ function Masters() {
           const created = await masterService.createMaster(companyId, payloadToSend);
           const createdItem = { ...(created || {}), ...formData, id: created?.id || created?._id, _id: created?._id || created?.id };
           const updateCreated = (prev) => [createdItem, ...prev.filter(p => (p.id || p._id) !== (createdItem.id || createdItem._id))];
-          if (activeTab === 'job-categories') {
-            setJobCategories(updateCreated);
-            window.dispatchEvent(new CustomEvent('job-categories-updated'));
-          }
           if (activeTab === 'banks') setBanks(updateCreated);
           else if (activeTab === 'client-services' || activeTab === 'clients') {
             setClientServices(updateCreated);
@@ -1039,10 +981,6 @@ function Masters() {
         if (actionType === 'delete') {
           await masterService.deleteMaster(companyId, itemId);
           const filterList = (list) => list.filter(i => (i.id || i._id) !== itemId);
-          if (activeTab === 'job-categories') {
-            setJobCategories(filterList);
-            window.dispatchEvent(new CustomEvent('job-categories-updated'));
-          }
           if (activeTab === 'banks') setBanks(filterList);
           else if (activeTab === 'client-services' || activeTab === 'clients') {
             setClientServices(filterList);

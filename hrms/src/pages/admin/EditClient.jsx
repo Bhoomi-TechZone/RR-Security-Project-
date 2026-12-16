@@ -39,6 +39,58 @@ function EditClient() {
   });
   const [loading, setLoading] = useState(() => !company);
   const [toast, setToast] = useState({ message: '', type: 'success' });
+  const [clientList, setClientList] = useState([]);
+
+  useEffect(() => {
+    if (!currentCompanyId) return;
+    let isMounted = true;
+    const sortClients = (list) =>
+      [...list].sort((a, b) => {
+        const codeA = String(a?.clientId || a?.clientCode || a?.id || '').trim();
+        const codeB = String(b?.clientId || b?.clientCode || b?.id || '').trim();
+        return codeA.localeCompare(codeB, undefined, { numeric: true, sensitivity: 'base' });
+      });
+
+    try {
+      const stored = localStorage.getItem(`novaspark_clients_${currentCompanyId}`);
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed) && parsed.length > 0 && isMounted) {
+          setClientList(sortClients(parsed));
+        }
+      }
+    } catch {}
+
+    clientService.getClients(currentCompanyId)
+      .then((res) => {
+        if (!isMounted) return;
+        const list = Array.isArray(res) ? res : (Array.isArray(res?.clients) ? res.clients : []);
+        if (list.length > 0) setClientList(sortClients(list));
+      })
+      .catch(() => {});
+
+    return () => { isMounted = false; };
+  }, [currentCompanyId]);
+
+  const currentIdx = clientList.findIndex(
+    (c) => String(c._id) === String(id) || String(c.id) === String(id) || String(c.clientId) === String(id)
+  );
+  const hasPrevClient = currentIdx > 0;
+  const hasNextClient = currentIdx >= 0 && currentIdx < clientList.length - 1;
+
+  const handlePrevClient = () => {
+    if (!hasPrevClient) return;
+    const prev = clientList[currentIdx - 1];
+    const targetId = prev._id || prev.id || prev.clientId;
+    if (targetId) navigate(`${basePath}/${targetId}/edit`);
+  };
+
+  const handleNextClient = () => {
+    if (!hasNextClient) return;
+    const next = clientList[currentIdx + 1];
+    const targetId = next._id || next.id || next.clientId;
+    if (targetId) navigate(`${basePath}/${targetId}/edit`);
+  };
 
   useEffect(() => {
     let isMounted = true;
@@ -202,6 +254,10 @@ function EditClient() {
             onClose={handleClose}
             onSubmit={handleSubmit}
             company={company}
+            hasPrevClient={hasPrevClient}
+            hasNextClient={hasNextClient}
+            onPrevClient={handlePrevClient}
+            onNextClient={handleNextClient}
           />
         ) : null}
       </div>

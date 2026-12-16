@@ -1,12 +1,36 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Loader2, ChevronLeft, Image, ChevronDown, Search, Check, Save } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { X, Loader2, ChevronLeft, ChevronRight, Image, ChevronDown, Search, Check, Save, Users, CreditCard } from 'lucide-react';
 import { useCompany } from '../../context/CompanyContext';
 import clientService from '../../services/clientService';
+import employeeService from '../../services/employeeService';
 import masterService from '../../services/masterService';
 import storageService from '../../services/storageService';
 import styles from './CompanyForm.module.css';
 import ClientSummaryStep from './ClientSummaryStep';
-import { INVOICE_TYPES } from '../billing/billingConstants';
+import { INVOICE_TYPES, INDIAN_STATES } from '../billing/billingConstants';
+
+const EMPTY_ADDRESS = {
+  line1: '',
+  line2: '',
+  city: '',
+  pincode: '',
+  state: '09 - Uttar Pradesh',
+  country: 'India'
+};
+
+const formatStructuredAddress = (addr) => {
+  if (!addr) return '';
+  const hasCoreDetails = Boolean(
+    addr.line1?.trim() || addr.line2?.trim() || addr.city?.trim() || addr.pincode?.trim()
+  );
+  if (!hasCoreDetails) return '';
+  const cityPin = [addr.city?.trim(), addr.pincode?.trim()].filter(Boolean).join(' - ');
+  const stateName = (addr.state || '').replace(/^\d+\s*-\s*/, '').trim();
+  return [addr.line1?.trim(), addr.line2?.trim(), cityPin, stateName, addr.country?.trim()]
+    .filter(Boolean)
+    .join(', ');
+};
 
 /**
  * CompanyForm component
@@ -18,12 +42,18 @@ function CompanyForm({
   onClose,
   onSubmit,
   onBackToQuick,
-  company = null // if present, we are in EDIT mode
+  company = null, // if present, we are in EDIT mode
+  hasPrevClient = false,
+  hasNextClient = false,
+  onPrevClient,
+  onNextClient
 }) {
+  const navigate = useNavigate();
   const { activeCompany } = useCompany();
   const currentCompanyId = activeCompany?.companyId || activeCompany?.id;
   const [autoClientId, setAutoClientId] = useState('CLI-001');
   const [availableServices, setAvailableServices] = useState([]);
+  const [activeNavBtn, setActiveNavBtn] = useState(null);
   const shouldShow = isPageMode || isOpen;
 
   // Multi-select dropdown state
@@ -60,6 +90,14 @@ function CompanyForm({
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [activeSection, setActiveSection] = useState('section-summary');
+  const [billTo, setBillTo] = useState({ ...EMPTY_ADDRESS });
+  const [shipTo, setShipTo] = useState({ ...EMPTY_ADDRESS });
+  const [sameAsBillTo, setSameAsBillTo] = useState(false);
+  const [addressModalTarget, setAddressModalTarget] = useState(null); // 'billTo' | 'shipTo' | null
+  const [draftAddress, setDraftAddress] = useState({ ...EMPTY_ADDRESS });
+  const [assignedEmployees, setAssignedEmployees] = useState([]);
+  const [loadingEmployees, setLoadingEmployees] = useState(false);
+  const [clientInvoices, setClientInvoices] = useState([]);
 
   useEffect(() => {
     let isMounted = true;
@@ -164,6 +202,15 @@ function CompanyForm({
           tds: company.compliance?.tds ?? null,
         }
       });
+      const nextBill = company.billingAddressDetails
+        ? { ...EMPTY_ADDRESS, ...company.billingAddressDetails }
+        : { ...EMPTY_ADDRESS, line1: company.billingAddress || company.address || '' };
+      const nextShip = company.shippingAddressDetails
+        ? { ...EMPTY_ADDRESS, ...company.shippingAddressDetails }
+        : { ...EMPTY_ADDRESS, line1: company.shippingAddress || company.address || '' };
+      setBillTo(nextBill);
+      setShipTo(nextShip);
+      setSameAsBillTo(false);
     } else {
       setFormData({
         clientId: autoClientId,
@@ -190,9 +237,71 @@ function CompanyForm({
           tds: null,
         }
       });
+      setBillTo({ ...EMPTY_ADDRESS });
+      setShipTo({ ...EMPTY_ADDRESS });
+      setSameAsBillTo(false);
     }
     setErrors({});
   }, [company, shouldShow, autoClientId]);
+
+  // Load assigned employees & billing records when editing a client in page mode
+  useEffect(() => {
+    if (!isPageMode || !company || !currentCompanyId) {
+      setAssignedEmployees([]);
+      setClientInvoices([]);
+      return;
+    }
+
+    let isMounted = true;
+    const targetClientId = company.id || company.clientId || company._id;
+    setLoadingEmployees(true);
+    employeeService
+      .getEmployees(currentCompanyId, { clientId: targetClientId, minimal: true })
+      .then((list) => {
+        if (!isMounted || !Array.isArray(list)) return;
+        const filtered = list.filter((e) =>
+          e && (
+            e.companyId === company.id ||
+            e.companyId === company.clientId ||
+            e.companyId === company._id ||
+            e.clientId === company.id ||
+            e.clientId === company.clientId ||
+            e.clientId === company._id ||
+            (e.clientName && company.name && e.clientName.toLowerCase() === company.name.toLowerCase()) ||
+            (e.companyName && company.name && e.companyName.toLowerCase() === company.name.toLowerCase())
+          )
+        );
+        setAssignedEmployees(filtered);
+      })
+      .catch(() => {
+        if (isMounted) setAssignedEmployees([]);
+      })
+      .finally(() => {
+        if (isMounted) setLoadingEmployees(false);
+      });
+
+    try {
+      const savedInvoices = localStorage.getItem('novaspark_admin_client_invoices_v1');
+      if (savedInvoices) {
+        const parsed = JSON.parse(savedInvoices);
+        if (Array.isArray(parsed)) {
+          const matched = parsed.filter((inv) =>
+            inv && (
+              (inv.clientId && company.clientId && inv.clientId === company.clientId) ||
+              (inv.clientName && company.name && inv.clientName.toLowerCase() === company.name.toLowerCase())
+            )
+          );
+          setClientInvoices(matched);
+        }
+      }
+    } catch {
+      setClientInvoices([]);
+    }
+
+    return () => {
+      isMounted = false;
+    };
+  }, [isPageMode, company, currentCompanyId]);
 
   // Click outside to close dropdown
   useEffect(() => {
@@ -338,6 +447,36 @@ function CompanyForm({
     handleClearAllServices();
   };
 
+  const openAddressModal = (target) => {
+    setAddressModalTarget(target);
+    setDraftAddress(target === 'billTo' ? { ...billTo } : { ...shipTo });
+  };
+
+  const handleSaveAddressModal = () => {
+    if (addressModalTarget === 'billTo') {
+      const nextBill = { ...draftAddress };
+      const formatted = formatStructuredAddress(nextBill);
+      setBillTo(nextBill);
+      setFormData((prev) => ({
+        ...prev,
+        billingAddress: formatted,
+        address: formatted,
+        ...(sameAsBillTo ? { shippingAddress: formatted } : {})
+      }));
+      if (sameAsBillTo) setShipTo(nextBill);
+    } else if (addressModalTarget === 'shipTo') {
+      const nextShip = { ...draftAddress };
+      const formatted = formatStructuredAddress(nextShip);
+      setSameAsBillTo(false);
+      setShipTo(nextShip);
+      setFormData((prev) => ({
+        ...prev,
+        shippingAddress: formatted
+      }));
+    }
+    setAddressModalTarget(null);
+  };
+
   const handleSubmit = async (e) => {
     if (e && e.preventDefault) e.preventDefault();
     if (isSubmitting) return;
@@ -363,11 +502,16 @@ function CompanyForm({
       : (formData.typeOfService ? [formData.typeOfService] : []);
     const typeOfServiceStr = serviceArray.join(', ');
 
+    const formattedBill = (formData.billingAddress || formatStructuredAddress(billTo) || formData.address || '').trim();
+    const formattedShip = (formData.shippingAddress || formatStructuredAddress(sameAsBillTo ? billTo : shipTo) || '').trim();
+
     const dataToSubmit = {
       ...formData,
-      address: (formData.billingAddress || formData.address || '').trim(),
-      billingAddress: (formData.billingAddress || '').trim(),
-      shippingAddress: (formData.shippingAddress || '').trim(),
+      address: formattedBill,
+      billingAddress: formattedBill,
+      shippingAddress: formattedShip,
+      billingAddressDetails: billTo,
+      shippingAddressDetails: sameAsBillTo ? billTo : shipTo,
       clientId: formData.clientId || (company ? company.clientId : autoClientId),
       document: docPayload,
       typeOfService: typeOfServiceStr,
@@ -1027,7 +1171,9 @@ function CompanyForm({
     const CLIENT_NAV_SECTIONS = [
       { id: 'section-summary', number: '01', label: 'Summary' },
       { id: 'section-basic', number: '02', label: 'Basic Details' },
-      { id: 'section-address', number: '03', label: 'Address' }
+      { id: 'section-address', number: '03', label: 'Address' },
+      { id: 'section-employees', number: '04', label: 'Employees' },
+      { id: 'section-billing', number: '05', label: 'Billing' }
     ];
 
     return (
@@ -1043,20 +1189,22 @@ function CompanyForm({
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: '6px',
-                  height: '36px',
-                  padding: '0 16px',
+                  justifyContent: 'center',
+                  gap: '5px',
+                  height: '28px',
+                  padding: '0 11px',
                   background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
                   color: '#ffffff',
                   border: 'none',
-                  borderRadius: '8px',
-                  fontSize: '13px',
+                  borderRadius: '5px',
+                  fontSize: '12px',
                   fontWeight: 600,
                   cursor: 'pointer',
-                  boxShadow: '0 2px 8px rgba(16, 185, 129, 0.28)'
+                  boxShadow: '0 2px 6px rgba(16, 185, 129, 0.28)',
+                  whiteSpace: 'nowrap'
                 }}
               >
-                <ChevronLeft size={16} />
+                <ChevronLeft size={14} />
                 <span>Client Form</span>
               </button>
             )}
@@ -1067,7 +1215,7 @@ function CompanyForm({
                 onClick={onClose}
                 disabled={isSubmitting}
               >
-                <ChevronLeft size={16} />
+                <ChevronLeft size={14} />
                 <span>Back to Clients</span>
               </button>
             )}
@@ -1077,20 +1225,55 @@ function CompanyForm({
         <form onSubmit={handleSubmit} className={styles.stackedLayout}>
           {/* Left Quick Navigation Sidebar (Matching EmployeeForm) */}
           <aside className={styles.quickNavWrapper} aria-label="Quick Navigation">
-            <div className={styles.quickNavHeader}>
-              {company ? (
-                <div>
-                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0f172a' }}>
-                    {formData.name || company.name}
-                  </div>
-                  <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
-                    {formData.clientId || autoClientId}
+            {company ? (
+              <div className={styles.sidebarRecordHeader}>
+                <div className={styles.navRoundButtonsRow}>
+                  <button
+                    type="button"
+                    className={`${styles.roundNavBtn} ${activeNavBtn === 'prev' ? styles.roundNavBtnActive : ''}`}
+                    onClick={() => {
+                      setActiveNavBtn('prev');
+                      onPrevClient?.();
+                      setTimeout(() => setActiveNavBtn(null), 350);
+                    }}
+                    disabled={!hasPrevClient}
+                    title={hasPrevClient ? 'Previous Client' : 'No previous client'}
+                    aria-label="Previous Client"
+                  >
+                    <ChevronLeft size={15} strokeWidth={2.5} />
+                  </button>
+                  <button
+                    type="button"
+                    className={`${styles.roundNavBtn} ${activeNavBtn === 'next' ? styles.roundNavBtnActive : ''}`}
+                    onClick={() => {
+                      setActiveNavBtn('next');
+                      onNextClient?.();
+                      setTimeout(() => setActiveNavBtn(null), 350);
+                    }}
+                    disabled={!hasNextClient}
+                    title={hasNextClient ? 'Next Client' : 'No next client'}
+                    aria-label="Next Client"
+                  >
+                    <ChevronRight size={15} strokeWidth={2.5} />
+                  </button>
+                </div>
+
+                <div className={styles.sidebarDivider} />
+
+                <div className={styles.sidebarRecordInfo}>
+                  <h3 className={styles.sidebarRecordName}>
+                    {formData.name || company.name || 'Client Details'}
+                  </h3>
+                  <div className={styles.sidebarRecordCode}>
+                    {formData.clientId || autoClientId || '—'}
                   </div>
                 </div>
-              ) : (
+              </div>
+            ) : (
+              <div className={styles.quickNavHeader}>
                 <div className={styles.quickNavTitle}>Quick Navigation</div>
-              )}
-            </div>
+              </div>
+            )}
             <div className={styles.quickNavList}>
               {CLIENT_NAV_SECTIONS.map((sec) => {
                 const isActive = activeSection === sec.id;
@@ -1143,46 +1326,11 @@ function CompanyForm({
                 </div>
               </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-                {/* Row 1: Client Logo, Client Code, Client Name */}
-                <div className={styles.empThreeColRow}>
-                  <div className={styles.formGroup}>
-                    <label className={styles.label}>Client Logo</label>
-                    <div className={styles.logoUploadRow}>
-                      {formData.logo ? (
-                        <div className={styles.passportLogoPreview}>
-                          <img
-                            src={formData.logo}
-                            alt="Client Logo"
-                            className={styles.logoPreviewImage}
-                          />
-                          <button
-                            type="button"
-                            className={styles.logoRemoveBtn}
-                            onClick={handleRemoveLogo}
-                            title="Remove Logo"
-                            aria-label="Remove logo"
-                          >
-                            <X size={12} />
-                          </button>
-                        </div>
-                      ) : (
-                        <label className={styles.logoUploadBox}>
-                          <input
-                            type="file"
-                            accept="image/png,image/jpeg,image/jpg,image/svg+xml,image/webp"
-                            className={styles.hiddenFileInput}
-                            onChange={handleLogoChange}
-                          />
-                          <Image size={15} color="#2563eb" />
-                          <span>Choose Logo</span>
-                        </label>
-                      )}
-                      <span className={styles.fileHint}>Passport preview (PNG, JPG, SVG up to 3MB)</span>
-                    </div>
-                    {errors.logo && <span className={styles.errorText}>{errors.logo}</span>}
-                  </div>
-
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 160px', gap: '24px', alignItems: 'start' }}>
+                {/* Left Side: All Form Fields */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '18px', minWidth: 0 }}>
+                  {/* Row 1: Client Code, Client Name */}
+                <div className={styles.empTwoColRow}>
                   <div className={styles.formGroup}>
                     <label htmlFor="clientId" className={styles.label}>
                       Client Code
@@ -1220,8 +1368,8 @@ function CompanyForm({
                   </div>
                 </div>
 
-                {/* Row 2: Contact Person, Contact Number, Types */}
-                <div className={styles.empThreeColRow}>
+                {/* Row 2: Contact Person, Contact Number */}
+                <div className={styles.empTwoColRow}>
                   <div className={styles.formGroup}>
                     <label htmlFor="contactPerson" className={styles.label}>
                       Contact Person
@@ -1251,47 +1399,10 @@ function CompanyForm({
                       onChange={handleChange}
                     />
                   </div>
-
-                  <div className={styles.formGroup}>
-                    <label htmlFor="clientType" className={styles.label}>
-                      Types
-                    </label>
-                    <div className={styles.selectWrapper}>
-                      <select
-                        id="clientType"
-                        name="clientType"
-                        className={styles.select}
-                        value={formData.clientType || 'Regular'}
-                        onChange={handleChange}
-                      >
-                        {INVOICE_TYPES.map((typeOption) => (
-                          <option key={typeOption} value={typeOption}>
-                            {typeOption}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
                 </div>
 
-                {/* Row 3: GSTIN Number, Types of Business, Contract Start Date */}
-                <div className={styles.empThreeColRow}>
-                  <div className={styles.formGroup}>
-                    <label htmlFor="gstin" className={styles.label}>
-                      GSTIN Number
-                    </label>
-                    <input
-                      id="gstin"
-                      name="gstin"
-                      type="text"
-                      className={`${styles.input} ${errors.gstin ? styles.inputError : ''}`}
-                      placeholder="e.g. 09ABCDE1234F1Z5"
-                      value={formData.gstin || ''}
-                      onChange={handleChange}
-                    />
-                    {errors.gstin && <span className={styles.errorText}>{errors.gstin}</span>}
-                  </div>
-
+                {/* Row 3: Types of Business, Status */}
+                <div className={styles.empTwoColRow}>
                   <div className={styles.formGroup} ref={serviceDropdownRef}>
                     <label htmlFor="typeOfServiceTrigger" className={styles.label}>
                       Types of Business
@@ -1478,6 +1589,46 @@ function CompanyForm({
                   </div>
 
                   <div className={styles.formGroup}>
+                    <label htmlFor="clientType" className={styles.label}>
+                      Types
+                    </label>
+                    <div className={styles.selectWrapper}>
+                      <select
+                        id="clientType"
+                        name="clientType"
+                        className={styles.select}
+                        value={formData.clientType || 'Regular'}
+                        onChange={handleChange}
+                      >
+                        {INVOICE_TYPES.map((typeOption) => (
+                          <option key={typeOption} value={typeOption}>
+                            {typeOption}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Row 4: GSTIN Number, Contract Start Date */}
+                <div className={styles.empTwoColRow}>
+                  <div className={styles.formGroup}>
+                    <label htmlFor="gstin" className={styles.label}>
+                      GSTIN Number
+                    </label>
+                    <input
+                      id="gstin"
+                      name="gstin"
+                      type="text"
+                      className={`${styles.input} ${errors.gstin ? styles.inputError : ''}`}
+                      placeholder="e.g. 09ABCDE1234F1Z5"
+                      value={formData.gstin || ''}
+                      onChange={handleChange}
+                    />
+                    {errors.gstin && <span className={styles.errorText}>{errors.gstin}</span>}
+                  </div>
+
+                  <div className={styles.formGroup}>
                     <label htmlFor="contractStartDate" className={styles.label}>
                       Contract Start Date
                     </label>
@@ -1495,8 +1646,8 @@ function CompanyForm({
                   </div>
                 </div>
 
-                {/* Row 4: Contract End Date, Upload Document, Status */}
-                <div className={styles.empThreeColRow}>
+                {/* Row 5: Contract End Date, Status */}
+                <div className={styles.empTwoColRow}>
                   <div className={styles.formGroup}>
                     <label htmlFor="contractEndDate" className={styles.label}>
                       Contract End Date
@@ -1515,24 +1666,6 @@ function CompanyForm({
                   </div>
 
                   <div className={styles.formGroup}>
-                    <label htmlFor="document" className={styles.label}>
-                      Upload Document
-                    </label>
-                    <input
-                      id="document"
-                      name="document"
-                      type="file"
-                      className={styles.fileInput}
-                      accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
-                      onChange={handleFileChange}
-                    />
-                    {formData.document && (
-                      <span className={styles.fileName}>{formData.document.name}</span>
-                    )}
-                    {errors.document && <span className={styles.errorText}>{errors.document}</span>}
-                  </div>
-
-                  <div className={styles.formGroup}>
                     <label htmlFor="status" className={styles.label}>
                       Status
                     </label>
@@ -1548,6 +1681,100 @@ function CompanyForm({
                         <option value="inactive">Inactive</option>
                       </select>
                     </div>
+                  </div>
+                </div>
+
+                </div>
+
+                {/* Right Side: Client Logo & Upload Document */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '18px', alignItems: 'center' }}>
+                  <div className={styles.formGroup} style={{ alignItems: 'center' }}>
+                    <label className={styles.label} style={{ textAlign: 'center', width: '100%' }}>
+                      Client Logo
+                    </label>
+                    {formData.logo ? (
+                      <div className={styles.passportLogoPreview}>
+                        <img
+                          src={formData.logo}
+                          alt="Client Logo"
+                          className={styles.logoPreviewImage}
+                        />
+                        <button
+                          type="button"
+                          className={styles.logoRemoveBtn}
+                          onClick={handleRemoveLogo}
+                          title="Remove Logo"
+                          aria-label="Remove logo"
+                        >
+                          <X size={12} />
+                        </button>
+                      </div>
+                    ) : (
+                      <label className={styles.passportLogoPlaceholder}>
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/jpg,image/svg+xml,image/webp"
+                          className={styles.hiddenFileInput}
+                          onChange={handleLogoChange}
+                        />
+                        <Image size={24} color="#2563eb" />
+                        <span>Choose Logo</span>
+                      </label>
+                    )}
+                    <span className={styles.fileHint} style={{ textAlign: 'center', lineHeight: '1.35' }}>
+                      PNG, JPG, SVG<br />up to 3MB
+                    </span>
+                    {errors.logo && <span className={styles.errorText}>{errors.logo}</span>}
+                  </div>
+
+                  <div className={styles.formGroup} style={{ alignItems: 'center' }}>
+                    <label htmlFor="document" className={styles.label} style={{ textAlign: 'center', width: '100%' }}>
+                      Upload Document
+                    </label>
+                    {formData.document ? (
+                      <div className={styles.passportLogoPreview} style={{ flexDirection: 'column', gap: '6px', padding: '10px', textAlign: 'center' }}>
+                        <Save size={22} color="#2563eb" />
+                        <span
+                          style={{
+                            fontSize: '11px',
+                            color: '#1e293b',
+                            fontWeight: 600,
+                            wordBreak: 'break-word',
+                            maxHeight: '54px',
+                            overflow: 'hidden'
+                          }}
+                          title={formData.document.name}
+                        >
+                          {formData.document.name}
+                        </span>
+                        <button
+                          type="button"
+                          className={styles.logoRemoveBtn}
+                          onClick={() => setFormData((prev) => ({ ...prev, document: null }))}
+                          title="Remove Document"
+                          aria-label="Remove document"
+                        >
+                          <X size={12} />
+                        </button>
+                      </div>
+                    ) : (
+                      <label className={styles.passportLogoPlaceholder}>
+                        <input
+                          id="document"
+                          name="document"
+                          type="file"
+                          className={styles.hiddenFileInput}
+                          accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
+                          onChange={handleFileChange}
+                        />
+                        <Save size={22} color="#2563eb" />
+                        <span>Choose File</span>
+                      </label>
+                    )}
+                    <span className={styles.fileHint} style={{ textAlign: 'center', lineHeight: '1.35' }}>
+                      PDF, DOC,<br />JPG, PNG
+                    </span>
+                    {errors.document && <span className={styles.errorText}>{errors.document}</span>}
                   </div>
                 </div>
               </div>
@@ -1580,11 +1807,13 @@ function CompanyForm({
                   <textarea
                     id="billingAddress"
                     name="billingAddress"
-                    rows="4"
+                    rows="3"
+                    readOnly
                     className={`${styles.textarea} ${errors.billingAddress ? styles.inputError : ''}`}
-                    placeholder="Enter Bill To address"
+                    style={{ backgroundColor: '#f8fafc', cursor: 'pointer' }}
+                    placeholder="Click to add Bill To address"
                     value={formData.billingAddress || ''}
-                    onChange={handleChange}
+                    onClick={() => openAddressModal('billTo')}
                   />
                   {errors.billingAddress && (
                     <span className={styles.errorText}>{errors.billingAddress}</span>
@@ -1609,12 +1838,12 @@ function CompanyForm({
                     >
                       <input
                         type="checkbox"
-                        checked={
-                          Boolean(formData.billingAddress) &&
-                          formData.shippingAddress === formData.billingAddress
-                        }
+                        checked={sameAsBillTo}
                         onChange={(e) => {
-                          if (e.target.checked) {
+                          const checked = e.target.checked;
+                          setSameAsBillTo(checked);
+                          if (checked) {
+                            setShipTo({ ...billTo });
                             setFormData((prev) => ({
                               ...prev,
                               shippingAddress: prev.billingAddress || ''
@@ -1628,17 +1857,313 @@ function CompanyForm({
                   <textarea
                     id="shippingAddress"
                     name="shippingAddress"
-                    rows="4"
+                    rows="3"
+                    readOnly
                     className={`${styles.textarea} ${errors.shippingAddress ? styles.inputError : ''}`}
-                    placeholder="Enter Ship To address"
+                    style={{ backgroundColor: '#f8fafc', cursor: sameAsBillTo ? 'default' : 'pointer' }}
+                    placeholder="Click to add Ship To address"
                     value={formData.shippingAddress || ''}
-                    onChange={handleChange}
+                    onClick={() => {
+                      if (!sameAsBillTo) openAddressModal('shipTo');
+                    }}
                   />
                   {errors.shippingAddress && (
                     <span className={styles.errorText}>{errors.shippingAddress}</span>
                   )}
                 </div>
               </div>
+            </section>
+
+            {/* Address Modal (Matching NewClientForm) */}
+            {addressModalTarget && (
+              <div
+                className={styles.overlay}
+                onClick={() => setAddressModalTarget(null)}
+              >
+                <div
+                  style={{
+                    background: '#ffffff',
+                    borderRadius: '12px',
+                    width: '92%',
+                    maxWidth: '520px',
+                    boxShadow: '0 20px 25px -5px rgba(15, 23, 42, 0.15), 0 8px 10px -6px rgba(15, 23, 42, 0.1)',
+                    overflow: 'hidden',
+                    border: '1px solid #e2e8f0'
+                  }}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'flex-end',
+                      alignItems: 'center',
+                      padding: '12px 16px 0'
+                    }}
+                  >
+                    <button
+                      type="button"
+                      className={styles.closeBtn}
+                      onClick={() => setAddressModalTarget(null)}
+                      aria-label="Close address modal"
+                    >
+                      <X size={18} />
+                    </button>
+                  </div>
+
+                  <div style={{ padding: '8px 22px 20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: '115px 1fr', alignItems: 'center', gap: '10px' }}>
+                      <label className={styles.label}>Address Line 1</label>
+                      <input
+                        type="text"
+                        className={styles.input}
+                        placeholder="Street, building, area"
+                        value={draftAddress.line1}
+                        onChange={(e) => setDraftAddress((prev) => ({ ...prev, line1: e.target.value }))}
+                        autoFocus
+                      />
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '115px 1fr', alignItems: 'center', gap: '10px' }}>
+                      <label className={styles.label}>Address Line 2</label>
+                      <input
+                        type="text"
+                        className={styles.input}
+                        placeholder="Landmark, locality"
+                        value={draftAddress.line2}
+                        onChange={(e) => setDraftAddress((prev) => ({ ...prev, line2: e.target.value }))}
+                      />
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '115px 1fr 120px', alignItems: 'center', gap: '10px' }}>
+                      <label className={styles.label}>City &amp; Pincode</label>
+                      <input
+                        type="text"
+                        className={styles.input}
+                        placeholder="Enter City"
+                        value={draftAddress.city}
+                        onChange={(e) => setDraftAddress((prev) => ({ ...prev, city: e.target.value }))}
+                      />
+                      <input
+                        type="text"
+                        className={styles.input}
+                        placeholder="Enter Pincode"
+                        maxLength={10}
+                        value={draftAddress.pincode}
+                        onChange={(e) => setDraftAddress((prev) => ({ ...prev, pincode: e.target.value }))}
+                      />
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '115px 1fr', alignItems: 'center', gap: '10px' }}>
+                      <label className={styles.label}>State</label>
+                      <div className={styles.selectWrapper}>
+                        <select
+                          className={styles.select}
+                          value={draftAddress.state}
+                          onChange={(e) => setDraftAddress((prev) => ({ ...prev, state: e.target.value }))}
+                        >
+                          {INDIAN_STATES.map((st) => (
+                            <option key={st} value={st}>
+                              {st}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '115px 1fr', alignItems: 'center', gap: '10px' }}>
+                      <label className={styles.label}>Country</label>
+                      <input
+                        type="text"
+                        className={styles.input}
+                        placeholder="Country"
+                        value={draftAddress.country}
+                        onChange={(e) => setDraftAddress((prev) => ({ ...prev, country: e.target.value }))}
+                      />
+                    </div>
+                  </div>
+
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'flex-end',
+                      alignItems: 'center',
+                      gap: '10px',
+                      padding: '12px 22px',
+                      borderTop: '1px solid #e2e8f0',
+                      backgroundColor: '#f8fafc'
+                    }}
+                  >
+                    <button
+                      type="button"
+                      className={styles.cancelBtn}
+                      onClick={() => setAddressModalTarget(null)}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.submitBtn}
+                      onClick={handleSaveAddressModal}
+                    >
+                      Save Address
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* 04. Employees */}
+            <section
+              id="section-employees"
+              className={styles.empSectionCard}
+              style={{ display: activeSection === 'section-employees' ? 'block' : 'none' }}
+            >
+              <div className={styles.empSectionHeader}>
+                <div className={styles.empSectionHeaderLeft}>
+                  <div>
+                    <h2 className={styles.empSectionTitle}>Employees</h2>
+                    <p className={styles.empSectionSubtitle}>
+                      Workforce assigned to this client organization.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {loadingEmployees ? (
+                <div style={{ padding: '28px', textAlign: 'center', color: '#64748b', fontSize: '13px' }}>
+                  Loading assigned employees...
+                </div>
+              ) : assignedEmployees.length === 0 ? (
+                <div
+                  style={{
+                    padding: '32px 20px',
+                    textAlign: 'center',
+                    background: '#f8fafc',
+                    border: '1px dashed #cbd5e1',
+                    borderRadius: '8px',
+                    color: '#64748b'
+                  }}
+                >
+                  <Users size={28} style={{ color: '#94a3b8', marginBottom: '8px' }} />
+                  <div style={{ fontSize: '14px', fontWeight: 600, color: '#1e293b', marginBottom: '4px' }}>
+                    {company ? 'No employees assigned yet' : 'Employees will appear after saving client'}
+                  </div>
+                  <div style={{ fontSize: '12.5px' }}>
+                    {company
+                      ? `Assign workforce to ${company.name} from the Employees module.`
+                      : 'Save this client record first, then assign employees from the Employees module.'}
+                  </div>
+                </div>
+              ) : (
+                <div style={{ overflowX: 'auto', border: '1px solid #e2e8f0', borderRadius: '8px' }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+                    <thead>
+                      <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', textAlign: 'left', color: '#475569', fontSize: '12px' }}>
+                        <th style={{ padding: '10px 12px' }}>Employee</th>
+                        <th style={{ padding: '10px 12px' }}>Code</th>
+                        <th style={{ padding: '10px 12px' }}>Department</th>
+                        <th style={{ padding: '10px 12px' }}>Designation</th>
+                        <th style={{ padding: '10px 12px' }}>Contact</th>
+                        <th style={{ padding: '10px 12px' }}>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {assignedEmployees.map((emp) => (
+                        <tr
+                          key={emp._id || emp.id || emp.employeeCode}
+                          onClick={() => navigate(`/admin/employees/${emp._id || emp.id || emp.employeeCode}`)}
+                          style={{ borderBottom: '1px solid #f1f5f9', cursor: 'pointer' }}
+                        >
+                          <td style={{ padding: '10px 12px', fontWeight: 600, color: '#0f172a' }}>{emp.name}</td>
+                          <td style={{ padding: '10px 12px', fontFamily: 'monospace', color: '#475569' }}>
+                            {emp.employeeId || emp.employeeCode || '—'}
+                          </td>
+                          <td style={{ padding: '10px 12px', color: '#334155' }}>{emp.department || '—'}</td>
+                          <td style={{ padding: '10px 12px', color: '#334155' }}>{emp.designation || '—'}</td>
+                          <td style={{ padding: '10px 12px', color: '#334155' }}>{emp.contact || emp.mobile || '—'}</td>
+                          <td style={{ padding: '10px 12px', textTransform: 'capitalize', color: '#15803d', fontWeight: 600 }}>
+                            {emp.status || 'active'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+
+            {/* 05. Billing */}
+            <section
+              id="section-billing"
+              className={styles.empSectionCard}
+              style={{ display: activeSection === 'section-billing' ? 'block' : 'none' }}
+            >
+              <div className={styles.empSectionHeader}>
+                <div className={styles.empSectionHeaderLeft}>
+                  <div>
+                    <h2 className={styles.empSectionTitle}>Billing</h2>
+                    <p className={styles.empSectionSubtitle}>
+                      Invoices, settlements, and pending dues for this client.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {clientInvoices.length === 0 ? (
+                <div
+                  style={{
+                    padding: '32px 20px',
+                    textAlign: 'center',
+                    background: '#f8fafc',
+                    border: '1px dashed #cbd5e1',
+                    borderRadius: '8px',
+                    color: '#64748b'
+                  }}
+                >
+                  <CreditCard size={28} style={{ color: '#94a3b8', marginBottom: '8px' }} />
+                  <div style={{ fontSize: '14px', fontWeight: 600, color: '#1e293b', marginBottom: '4px' }}>
+                    {company ? 'No invoices found for this client' : 'Billing records will appear after saving client'}
+                  </div>
+                  <div style={{ fontSize: '12.5px' }}>
+                    Create and manage client invoices, receipts, and TDS settlements in Client Billing.
+                  </div>
+                </div>
+              ) : (
+                <div style={{ overflowX: 'auto', border: '1px solid #e2e8f0', borderRadius: '8px' }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+                    <thead>
+                      <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', textAlign: 'left', color: '#475569', fontSize: '12px' }}>
+                        <th style={{ padding: '10px 12px' }}>Invoice No</th>
+                        <th style={{ padding: '10px 12px' }}>Period</th>
+                        <th style={{ padding: '10px 12px' }}>Date</th>
+                        <th style={{ padding: '10px 12px', textAlign: 'right' }}>Amount</th>
+                        <th style={{ padding: '10px 12px', textAlign: 'right' }}>Due Amount</th>
+                        <th style={{ padding: '10px 12px' }}>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {clientInvoices.map((inv) => (
+                        <tr
+                          key={inv.id}
+                          onClick={() => navigate('/admin/clients/billing')}
+                          style={{ borderBottom: '1px solid #f1f5f9', cursor: 'pointer' }}
+                        >
+                          <td style={{ padding: '10px 12px', fontWeight: 600, color: '#0f172a' }}>{inv.invoiceNo}</td>
+                          <td style={{ padding: '10px 12px', color: '#475569' }}>{inv.billingPeriod || '—'}</td>
+                          <td style={{ padding: '10px 12px', color: '#475569' }}>{inv.issueDate || '—'}</td>
+                          <td style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 600 }}>
+                            ₹{Number(inv.grossAmount || 0).toLocaleString('en-IN')}
+                          </td>
+                          <td style={{ padding: '10px 12px', textAlign: 'right', color: '#dc2626', fontWeight: 600 }}>
+                            ₹{Number(inv.pendingAmount || 0).toLocaleString('en-IN')}
+                          </td>
+                          <td style={{ padding: '10px 12px', fontWeight: 600, color: '#334155' }}>{inv.status}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </section>
 
             {/* Bottom Save / Cancel Bar */}
