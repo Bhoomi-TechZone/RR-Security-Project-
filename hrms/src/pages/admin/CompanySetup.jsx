@@ -210,18 +210,6 @@ const SETUP_MODULES = [
     isExternal: true
   },
   {
-    id: 'job-categories',
-    title: 'Job Category',
-    desc: 'Configure security guard, supervisor, facility management and workforce job classifications.',
-    category: 'all-masters-setup',
-    icon: UserCheck,
-    badge: 'Staffing',
-    iconBg: '#f0fdf4',
-    iconColor: '#16a34a',
-    route: '/admin/masters?tab=job-categories',
-    isExternal: true
-  },
-  {
     id: 'salary-structure',
     title: 'Salary Structure',
     desc: 'View and manage employee salary components, basic, HRA, allowances, deductions, and net pay structures.',

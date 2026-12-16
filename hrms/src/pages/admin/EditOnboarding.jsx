@@ -1,18 +1,13 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import React, { useState, useEffect, useRef } from 'react';
+import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import {
   ChevronLeft,
-  UserCheck,
-  Building2,
-  Shirt,
-  ShieldCheck,
-  Sparkles,
-  Loader2,
-  Calendar,
-  Phone,
-  Mail,
-  AlertCircle,
-  FileCheck2
+  ChevronDown,
+  Search,
+  Check,
+  X,
+  Save,
+  Loader2
 } from 'lucide-react';
 import AdminLayout from '../../components/layout/AdminLayout';
 import Toast from '../../components/common/Toast';
@@ -20,25 +15,32 @@ import { useCompany } from '../../context/CompanyContext';
 import {
   getStoredOnboarding,
   updateOnboardingCandidate,
-  ONBOARDING_STAGES,
-  UNIFORM_SHIRT_SIZES,
-  UNIFORM_TROUSER_SIZES,
-  BOOT_SIZES
+  ONBOARDING_STAGES
 } from '../../data/onboardingData';
 import onboardingService from '../../services/onboardingService';
-import { JOB_CATEGORIES } from '../../data/recruitmentData';
+import masterService from '../../services/masterService';
 import styles from './AddOnboarding.module.css';
+import companyStyles from '../../components/companies/CompanyForm.module.css';
 
-const SHIFT_OPTIONS = [
-  'Day Shift (08:00 AM - 08:00 PM)',
-  'Night Shift (08:00 PM - 08:00 AM)',
-  'Rotational 8hr Shift (A/B/C)',
-  'General Shift (09:30 AM - 06:30 PM)',
+const parseListField = (val) => {
+  if (Array.isArray(val)) return val.map((v) => String(v).trim()).filter(Boolean);
+  if (typeof val === 'string') return val.split(',').map((v) => v.trim()).filter(Boolean);
+  return [];
+};
+
+const QUICK_NAV_SECTIONS = [
+  { id: 'section-candidate', number: '01', label: 'Candidate Info' },
+  { id: 'section-joining', number: '02', label: 'Joining & Salary' },
+  { id: 'section-notes', number: '03', label: 'Notes & Remarks' },
 ];
 
 export default function EditOnboarding() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const isUserRoute = location.pathname.startsWith('/user');
+  const onboardingBasePath = isUserRoute ? '/user/onboarding' : '/admin/onboarding';
+  const dashboardPath = isUserRoute ? '/user/dashboard' : '/admin/dashboard';
 
   const { activeCompany } = useCompany();
   const currentCompanyId = activeCompany?.companyId || activeCompany?.id || 'RRS8392014SEC';
@@ -48,6 +50,17 @@ export default function EditOnboarding() {
   const [toast, setToast] = useState({ message: '', type: 'success' });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errors, setErrors] = useState({});
+  const [activeSection, setActiveSection] = useState('section-candidate');
+
+  const [availableDepartments, setAvailableDepartments] = useState([]);
+  const [availableDesignations, setAvailableDesignations] = useState([]);
+  const [deptDropdownOpen, setDeptDropdownOpen] = useState(false);
+  const [deptSearch, setDeptSearch] = useState('');
+  const [desigDropdownOpen, setDesigDropdownOpen] = useState(false);
+  const [desigSearch, setDesigSearch] = useState('');
+
+  const deptDropdownRef = useRef(null);
+  const desigDropdownRef = useRef(null);
 
   const showToast = (message, type = 'success') => setToast({ message, type });
 
@@ -57,8 +70,8 @@ export default function EditOnboarding() {
     candidateName: '',
     mobile: '',
     email: '',
-    jobCategory: 'Security',
-    appliedFor: 'Security Guard',
+    departments: [],
+    appliedFor: [],
     offeredSalary: '19000',
     proposedJoiningDate: '',
     assignedClient: '',
@@ -77,17 +90,64 @@ export default function EditOnboarding() {
 
   useEffect(() => {
     let isMounted = true;
+    const loadMasters = async () => {
+      if (!currentCompanyId) return;
+      try {
+        const [deptsRes, desigRes] = await Promise.all([
+          masterService.getMasters('departments', currentCompanyId, true).catch(() => []),
+          masterService.getMasters('designations', currentCompanyId, true).catch(() => [])
+        ]);
+        if (!isMounted) return;
+        setAvailableDepartments(
+          (Array.isArray(deptsRes) ? deptsRes : [])
+            .filter((d) => !d.status || d.status.toLowerCase() === 'active')
+            .map((d) => d.name || d.departmentName || d)
+            .filter(Boolean)
+        );
+        setAvailableDesignations(
+          (Array.isArray(desigRes) ? desigRes : [])
+            .filter((ds) => !ds.status || ds.status.toLowerCase() === 'active')
+            .map((ds) => ds.name || ds.designationName || ds)
+            .filter(Boolean)
+        );
+      } catch (e) {}
+    };
+    loadMasters();
+    window.addEventListener('masters-updated', loadMasters);
+    return () => {
+      isMounted = false;
+      window.removeEventListener('masters-updated', loadMasters);
+    };
+  }, [currentCompanyId]);
+
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (deptDropdownRef.current && !deptDropdownRef.current.contains(event.target)) {
+        setDeptDropdownOpen(false);
+      }
+      if (desigDropdownRef.current && !desigDropdownRef.current.contains(event.target)) {
+        setDesigDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  useEffect(() => {
+    let isMounted = true;
     const populate = (found) => {
       if (!isMounted || !found) return;
       setCandidate(found);
+      const deptVal = found.departments?.length ? found.departments : found.jobCategory;
+      const desigVal = found.appliedFor || found.offeredDesignation || '';
       setFormData({
         id: found.id || id,
         candidateId: found.candidateId || '',
         candidateName: found.candidateName || found.name || '',
         mobile: found.mobile || '',
         email: found.email || '',
-        jobCategory: found.jobCategory || 'Security',
-        appliedFor: found.appliedFor || found.offeredDesignation || 'Security Guard',
+        departments: parseListField(deptVal),
+        appliedFor: parseListField(desigVal),
         offeredSalary: String(found.offeredSalary !== undefined ? found.offeredSalary : 19000),
         proposedJoiningDate: found.proposedJoiningDate || '',
         assignedClient: found.assignedClient || '',
@@ -132,11 +192,34 @@ export default function EditOnboarding() {
     }
   };
 
+  const toggleDepartment = (dept) => {
+    setFormData((prev) => {
+      const current = parseListField(prev.departments);
+      const exists = current.includes(dept);
+      return {
+        ...prev,
+        departments: exists ? current.filter((d) => d !== dept) : [...current, dept],
+      };
+    });
+  };
+
+  const toggleDesignation = (desig) => {
+    setFormData((prev) => {
+      const current = parseListField(prev.appliedFor);
+      const exists = current.includes(desig);
+      return {
+        ...prev,
+        appliedFor: exists ? current.filter((d) => d !== desig) : [...current, desig],
+      };
+    });
+    if (errors.appliedFor) setErrors((prev) => ({ ...prev, appliedFor: '' }));
+  };
+
   const validate = () => {
     const newErrors = {};
     if (!formData.candidateName.trim()) newErrors.candidateName = 'Candidate name is required.';
     if (!formData.mobile.trim()) newErrors.mobile = 'Mobile number is required.';
-    if (!formData.appliedFor.trim()) newErrors.appliedFor = 'Designation/Role is required.';
+    if (parseListField(formData.appliedFor).length === 0) newErrors.appliedFor = 'Designation/Role is required.';
     if (!formData.offeredSalary) newErrors.offeredSalary = 'Offered salary is required.';
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -151,13 +234,17 @@ export default function EditOnboarding() {
 
     setIsSubmitting(true);
     try {
+      const deptArr = parseListField(formData.departments);
+      const desigStr = parseListField(formData.appliedFor).join(', ');
+
       const updatedFields = {
         candidateName: formData.candidateName.trim(),
         mobile: formData.mobile.trim(),
         email: formData.email.trim(),
-        jobCategory: formData.jobCategory,
-        appliedFor: formData.appliedFor.trim(),
-        offeredDesignation: formData.appliedFor.trim(),
+        departments: deptArr,
+        jobCategory: deptArr.join(', '),
+        appliedFor: desigStr,
+        offeredDesignation: desigStr,
         offeredSalary: Number(formData.offeredSalary || 0),
         proposedJoiningDate: formData.proposedJoiningDate,
         assignedClient: formData.assignedClient.trim(),
@@ -180,13 +267,17 @@ export default function EditOnboarding() {
       await updateOnboardingCandidate(id, updatedFields, currentCompanyId);
       showToast(`Onboarding record for "${formData.candidateName}" updated successfully!`, 'success');
       setTimeout(() => {
-        navigate('/admin/onboarding');
+        navigate(onboardingBasePath);
       }, 700);
     } catch (err) {
       console.error('Error updating onboarding:', err);
       showToast('Failed to update onboarding record.', 'error');
       setIsSubmitting(false);
     }
+  };
+
+  const selectSection = (sectionId) => {
+    setActiveSection(sectionId);
   };
 
   if (loading) {
@@ -210,18 +301,27 @@ export default function EditOnboarding() {
               No onboarding record found for reference ID "{id}".
             </p>
             <Link
-              to="/admin/onboarding"
-              className={styles.pageBackBtn}
-              style={{ display: 'inline-flex', marginTop: '16px' }}
+              to={onboardingBasePath}
+              className={companyStyles.colorfulBackBtn}
+              style={{ display: 'inline-flex', marginTop: '16px', textDecoration: 'none' }}
             >
-              <ChevronLeft size={16} />
-              <span>Back to Onboarding Pipeline</span>
+              <ChevronLeft size={14} />
+              <span>Back to Onboarding</span>
             </Link>
           </div>
         </div>
       </AdminLayout>
     );
   }
+
+  const selectedDepts = parseListField(formData.departments);
+  const filteredDepts = availableDepartments.filter((d) =>
+    d.toLowerCase().includes(deptSearch.toLowerCase())
+  );
+  const selectedDesigs = parseListField(formData.appliedFor);
+  const filteredDesigs = availableDesignations.filter((d) =>
+    d.toLowerCase().includes(desigSearch.toLowerCase())
+  );
 
   return (
     <AdminLayout>
@@ -236,272 +336,578 @@ export default function EditOnboarding() {
 
         {/* Breadcrumb Navigation */}
         <nav className={styles.breadcrumb} aria-label="Breadcrumb">
-          <Link to="/admin/dashboard" className={styles.crumbLink}>Dashboard</Link>
+          <Link to={dashboardPath} className={styles.crumbLink}>Dashboard</Link>
           <span className={styles.separator}>/</span>
-          <Link to="/admin/onboarding" className={styles.crumbLink}>Onboarding</Link>
+          <Link to={onboardingBasePath} className={styles.crumbLink}>Onboarding</Link>
           <span className={styles.separator}>/</span>
           <span className={styles.crumbActive}>Edit Onboarding</span>
         </nav>
 
-        {/* Main Card */}
-        <div className={styles.pageContainer}>
-          <div className={styles.pageCard}>
-            {/* Header */}
-            <div className={styles.pageHeader}>
-              <div>
-                <h1 className={styles.pageTitle}>Edit Onboarding Details</h1>
-                <p style={{ margin: '3px 0 0', fontSize: '13px', color: '#64748b' }}>
-                  {formData.candidateName} • Ref ID: <strong style={{ color: '#0f172a' }}>{formData.id}</strong>
-                  {formData.candidateId ? ` • Recruitment Ref: ${formData.candidateId}` : ''}
-                </p>
+        <div className={companyStyles.stackedPageWrap}>
+          {/* Top Action Bar */}
+          <div
+            className={companyStyles.stackedTopActionBar}
+            style={{ justifyContent: 'space-between', alignItems: 'center' }}
+          >
+            <div>
+              <h1 style={{ margin: 0, fontSize: '16px', fontWeight: 600, color: '#0f172a' }}>
+                Edit Onboarding Details
+              </h1>
+              <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#64748b' }}>
+                {formData.candidateName} • Ref ID: <strong style={{ color: '#0f172a' }}>{formData.id}</strong>
+                {formData.candidateId ? ` • Recruitment Ref: ${formData.candidateId}` : ''}
+              </p>
+            </div>
+            <button
+              type="button"
+              className={companyStyles.colorfulBackBtn}
+              onClick={() => navigate(onboardingBasePath)}
+              disabled={isSubmitting}
+            >
+              <ChevronLeft size={14} />
+              <span>Back to Onboarding</span>
+            </button>
+          </div>
+
+          <form onSubmit={handleSubmit} className={companyStyles.stackedLayout}>
+            {/* Left Quick Navigation Sidebar */}
+            <aside className={companyStyles.quickNavWrapper} aria-label="Quick Navigation">
+              <div className={companyStyles.quickNavHeader}>
+                <div className={companyStyles.quickNavTitle}>Quick Navigation</div>
               </div>
-              <div className={styles.pageHeaderActions}>
+              <div className={companyStyles.quickNavList}>
+                {QUICK_NAV_SECTIONS.map((sec) => {
+                  const isActive = activeSection === sec.id;
+                  return (
+                    <button
+                      key={sec.id}
+                      type="button"
+                      className={`${companyStyles.quickNavItem} ${isActive ? companyStyles.quickNavItemActive : ''}`}
+                      onClick={() => selectSection(sec.id)}
+                    >
+                      <span className={`${companyStyles.quickNavNumber} ${isActive ? companyStyles.quickNavNumberActive : ''}`}>
+                        {sec.number}
+                      </span>
+                      <span className={companyStyles.quickNavLabel}>{sec.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </aside>
+
+            {/* Right Sectioned Cards */}
+            <div className={companyStyles.allSectionsWrapper}>
+              {/* Section 1: Candidate Info */}
+              <section
+                id="section-candidate"
+                className={companyStyles.empSectionCard}
+                style={{ display: activeSection === 'section-candidate' ? 'block' : 'none' }}
+              >
+                <div className={companyStyles.empSectionHeader}>
+                  <div className={companyStyles.empSectionHeaderLeft}>
+                    <div>
+                      <h2 className={companyStyles.empSectionTitle}>Candidate Info</h2>
+                      <p className={companyStyles.empSectionSubtitle}>
+                        Identity, contact, department, and designation details.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className={companyStyles.empThreeColRow}>
+                  <div className={companyStyles.formGroup}>
+                    <label className={companyStyles.label}>Onboarding Ref ID</label>
+                    <input
+                      type="text"
+                      className={companyStyles.input}
+                      value={formData.id}
+                      readOnly
+                      style={{ backgroundColor: '#f8fafc', fontWeight: 700, fontFamily: 'monospace' }}
+                    />
+                  </div>
+
+                  <div className={companyStyles.formGroup}>
+                    <label htmlFor="candidateName" className={companyStyles.label}>
+                      Candidate Name <span className={companyStyles.required}>*</span>
+                    </label>
+                    <input
+                      id="candidateName"
+                      name="candidateName"
+                      type="text"
+                      className={`${companyStyles.input} ${errors.candidateName ? companyStyles.inputError : ''}`}
+                      value={formData.candidateName}
+                      onChange={handleChange}
+                      required
+                    />
+                    {errors.candidateName && <span className={companyStyles.errorText}>{errors.candidateName}</span>}
+                  </div>
+
+                  <div className={companyStyles.formGroup}>
+                    <label htmlFor="mobile" className={companyStyles.label}>
+                      Contact Mobile <span className={companyStyles.required}>*</span>
+                    </label>
+                    <input
+                      id="mobile"
+                      name="mobile"
+                      type="tel"
+                      maxLength={10}
+                      className={`${companyStyles.input} ${errors.mobile ? companyStyles.inputError : ''}`}
+                      value={formData.mobile}
+                      onChange={handleChange}
+                      required
+                    />
+                    {errors.mobile && <span className={companyStyles.errorText}>{errors.mobile}</span>}
+                  </div>
+                </div>
+
+                <div className={companyStyles.empThreeColRow} style={{ marginTop: '14px' }}>
+                  <div className={companyStyles.formGroup}>
+                    <label htmlFor="email" className={companyStyles.label}>Email ID</label>
+                    <input
+                      id="email"
+                      name="email"
+                      type="email"
+                      className={companyStyles.input}
+                      value={formData.email}
+                      onChange={handleChange}
+                    />
+                  </div>
+
+                  {/* Departments Multi-Select */}
+                  <div className={companyStyles.formGroup}>
+                    <label className={companyStyles.label}>Departments</label>
+                    <div className={companyStyles.multiSelectContainer} ref={deptDropdownRef}>
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        className={`${companyStyles.multiSelectTrigger} ${deptDropdownOpen ? companyStyles.multiSelectTriggerOpen : ''}`}
+                        onClick={() => {
+                          setDeptDropdownOpen((prev) => !prev);
+                          setDesigDropdownOpen(false);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setDeptDropdownOpen((prev) => !prev);
+                          }
+                        }}
+                      >
+                        <div className={companyStyles.multiSelectValuesWrap}>
+                          {selectedDepts.length === 0 ? (
+                            <span className={companyStyles.multiSelectPlaceholder}>Select departments...</span>
+                          ) : (
+                            <>
+                              {selectedDepts.slice(0, 2).map((dept) => (
+                                <span key={dept} className={companyStyles.multiSelectTag}>
+                                  {dept}
+                                  <button
+                                    type="button"
+                                    className={companyStyles.multiSelectTagRemove}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      toggleDepartment(dept);
+                                    }}
+                                    aria-label={`Remove ${dept}`}
+                                  >
+                                    <X size={11} />
+                                  </button>
+                                </span>
+                              ))}
+                              {selectedDepts.length > 2 && (
+                                <span className={companyStyles.multiSelectMoreBadge}>
+                                  +{selectedDepts.length - 2} more
+                                </span>
+                              )}
+                            </>
+                          )}
+                        </div>
+                        <div className={companyStyles.multiSelectActionsRight}>
+                          {selectedDepts.length > 0 && (
+                            <button
+                              type="button"
+                              className={companyStyles.multiSelectClearBtn}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setFormData((prev) => ({ ...prev, departments: [] }));
+                              }}
+                              title="Clear all"
+                            >
+                              <X size={13} />
+                            </button>
+                          )}
+                          <ChevronDown size={15} style={{ color: '#64748b' }} />
+                        </div>
+                      </div>
+
+                      {deptDropdownOpen && (
+                        <div className={companyStyles.multiSelectDropdownMenu}>
+                          <div className={companyStyles.dropdownSearchWrap}>
+                            <Search size={14} style={{ color: '#94a3b8' }} />
+                            <input
+                              type="text"
+                              className={companyStyles.dropdownSearchInput}
+                              placeholder="Filter departments..."
+                              value={deptSearch}
+                              onChange={(e) => setDeptSearch(e.target.value)}
+                              onClick={(e) => e.stopPropagation()}
+                            />
+                          </div>
+                          <div className={companyStyles.dropdownControlBar}>
+                            <span className={companyStyles.dropdownSelectedCount}>
+                              {selectedDepts.length} of {availableDepartments.length} selected
+                            </span>
+                            <div className={companyStyles.dropdownControlActions}>
+                              <button
+                                type="button"
+                                className={companyStyles.dropdownQuickBtn}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setFormData((prev) => ({ ...prev, departments: [...availableDepartments] }));
+                                }}
+                              >
+                                Select All
+                              </button>
+                              <span style={{ color: '#cbd5e1' }}>•</span>
+                              <button
+                                type="button"
+                                className={companyStyles.dropdownQuickBtn}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setFormData((prev) => ({ ...prev, departments: [] }));
+                                }}
+                              >
+                                Clear All
+                              </button>
+                            </div>
+                          </div>
+                          <div className={companyStyles.dropdownList}>
+                            {filteredDepts.length === 0 ? (
+                              <div className={companyStyles.noServicesFound}>
+                                No departments found in Company Setup
+                              </div>
+                            ) : (
+                              filteredDepts.map((dept) => {
+                                const isSelected = selectedDepts.includes(dept);
+                                return (
+                                  <div
+                                    key={dept}
+                                    className={`${companyStyles.dropdownOption} ${isSelected ? companyStyles.dropdownOptionSelected : ''}`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      toggleDepartment(dept);
+                                    }}
+                                  >
+                                    <span className={companyStyles.dropdownCheckbox}>
+                                      {isSelected && <Check size={12} strokeWidth={3} />}
+                                    </span>
+                                    <span className={companyStyles.dropdownOptionText}>{dept}</span>
+                                  </div>
+                                );
+                              })
+                            )}
+                          </div>
+                          <div className={companyStyles.dropdownFooter}>
+                            <button
+                              type="button"
+                              className={companyStyles.dropdownDoneBtn}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setDeptDropdownOpen(false);
+                              }}
+                            >
+                              Done
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Designation / Role Multi-Select */}
+                  <div className={companyStyles.formGroup}>
+                    <label className={companyStyles.label}>
+                      Designation / Role <span className={companyStyles.required}>*</span>
+                    </label>
+                    <div className={companyStyles.multiSelectContainer} ref={desigDropdownRef}>
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        className={`${companyStyles.multiSelectTrigger} ${desigDropdownOpen ? companyStyles.multiSelectTriggerOpen : ''} ${errors.appliedFor ? companyStyles.inputError : ''}`}
+                        onClick={() => {
+                          setDesigDropdownOpen((prev) => !prev);
+                          setDeptDropdownOpen(false);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setDesigDropdownOpen((prev) => !prev);
+                          }
+                        }}
+                      >
+                        <div className={companyStyles.multiSelectValuesWrap}>
+                          {selectedDesigs.length === 0 ? (
+                            <span className={companyStyles.multiSelectPlaceholder}>Select designations...</span>
+                          ) : (
+                            <>
+                              {selectedDesigs.slice(0, 2).map((desig) => (
+                                <span key={desig} className={companyStyles.multiSelectTag}>
+                                  {desig}
+                                  <button
+                                    type="button"
+                                    className={companyStyles.multiSelectTagRemove}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      toggleDesignation(desig);
+                                    }}
+                                    aria-label={`Remove ${desig}`}
+                                  >
+                                    <X size={11} />
+                                  </button>
+                                </span>
+                              ))}
+                              {selectedDesigs.length > 2 && (
+                                <span className={companyStyles.multiSelectMoreBadge}>
+                                  +{selectedDesigs.length - 2} more
+                                </span>
+                              )}
+                            </>
+                          )}
+                        </div>
+                        <div className={companyStyles.multiSelectActionsRight}>
+                          {selectedDesigs.length > 0 && (
+                            <button
+                              type="button"
+                              className={companyStyles.multiSelectClearBtn}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setFormData((prev) => ({ ...prev, appliedFor: [] }));
+                              }}
+                              title="Clear all"
+                            >
+                              <X size={13} />
+                            </button>
+                          )}
+                          <ChevronDown size={15} style={{ color: '#64748b' }} />
+                        </div>
+                      </div>
+
+                      {desigDropdownOpen && (
+                        <div className={companyStyles.multiSelectDropdownMenu}>
+                          <div className={companyStyles.dropdownSearchWrap}>
+                            <Search size={14} style={{ color: '#94a3b8' }} />
+                            <input
+                              type="text"
+                              className={companyStyles.dropdownSearchInput}
+                              placeholder="Filter designations..."
+                              value={desigSearch}
+                              onChange={(e) => setDesigSearch(e.target.value)}
+                              onClick={(e) => e.stopPropagation()}
+                            />
+                          </div>
+                          <div className={companyStyles.dropdownControlBar}>
+                            <span className={companyStyles.dropdownSelectedCount}>
+                              {selectedDesigs.length} of {availableDesignations.length} selected
+                            </span>
+                            <div className={companyStyles.dropdownControlActions}>
+                              <button
+                                type="button"
+                                className={companyStyles.dropdownQuickBtn}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setFormData((prev) => ({ ...prev, appliedFor: [...availableDesignations] }));
+                                  if (errors.appliedFor) setErrors((prev) => ({ ...prev, appliedFor: '' }));
+                                }}
+                              >
+                                Select All
+                              </button>
+                              <span style={{ color: '#cbd5e1' }}>•</span>
+                              <button
+                                type="button"
+                                className={companyStyles.dropdownQuickBtn}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setFormData((prev) => ({ ...prev, appliedFor: [] }));
+                                }}
+                              >
+                                Clear All
+                              </button>
+                            </div>
+                          </div>
+                          <div className={companyStyles.dropdownList}>
+                            {filteredDesigs.length === 0 ? (
+                              <div className={companyStyles.noServicesFound}>
+                                No designations found in Company Setup
+                              </div>
+                            ) : (
+                              filteredDesigs.map((desig) => {
+                                const isSelected = selectedDesigs.includes(desig);
+                                return (
+                                  <div
+                                    key={desig}
+                                    className={`${companyStyles.dropdownOption} ${isSelected ? companyStyles.dropdownOptionSelected : ''}`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      toggleDesignation(desig);
+                                    }}
+                                  >
+                                    <span className={companyStyles.dropdownCheckbox}>
+                                      {isSelected && <Check size={12} strokeWidth={3} />}
+                                    </span>
+                                    <span className={companyStyles.dropdownOptionText}>{desig}</span>
+                                  </div>
+                                );
+                              })
+                            )}
+                          </div>
+                          <div className={companyStyles.dropdownFooter}>
+                            <button
+                              type="button"
+                              className={companyStyles.dropdownDoneBtn}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setDesigDropdownOpen(false);
+                              }}
+                            >
+                              Done
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                    {errors.appliedFor && <span className={companyStyles.errorText}>{errors.appliedFor}</span>}
+                  </div>
+                </div>
+              </section>
+
+              {/* Section 2: Joining & Salary */}
+              <section
+                id="section-joining"
+                className={companyStyles.empSectionCard}
+                style={{ display: activeSection === 'section-joining' ? 'block' : 'none' }}
+              >
+                <div className={companyStyles.empSectionHeader}>
+                  <div className={companyStyles.empSectionHeaderLeft}>
+                    <div>
+                      <h2 className={companyStyles.empSectionTitle}>Joining & Salary</h2>
+                      <p className={companyStyles.empSectionSubtitle}>
+                        Proposed joining date, offered salary, and onboarding stage.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className={companyStyles.empThreeColRow}>
+                  <div className={companyStyles.formGroup}>
+                    <label htmlFor="proposedJoiningDate" className={companyStyles.label}>
+                      Proposed Joining Date
+                    </label>
+                    <input
+                      id="proposedJoiningDate"
+                      name="proposedJoiningDate"
+                      type="date"
+                      className={companyStyles.input}
+                      value={formData.proposedJoiningDate}
+                      onChange={handleChange}
+                    />
+                  </div>
+
+                  <div className={companyStyles.formGroup}>
+                    <label htmlFor="offeredSalary" className={companyStyles.label}>
+                      Offered Salary (₹ / Month) <span className={companyStyles.required}>*</span>
+                    </label>
+                    <input
+                      id="offeredSalary"
+                      name="offeredSalary"
+                      type="number"
+                      min="0"
+                      className={`${companyStyles.input} ${errors.offeredSalary ? companyStyles.inputError : ''}`}
+                      value={formData.offeredSalary}
+                      onChange={handleChange}
+                      required
+                    />
+                    {errors.offeredSalary && <span className={companyStyles.errorText}>{errors.offeredSalary}</span>}
+                  </div>
+
+                  <div className={companyStyles.formGroup}>
+                    <label htmlFor="stage" className={companyStyles.label}>Current Stage</label>
+                    <div className={companyStyles.selectWrapper}>
+                      <select
+                        id="stage"
+                        name="stage"
+                        className={companyStyles.select}
+                        value={formData.stage}
+                        onChange={handleChange}
+                      >
+                        {ONBOARDING_STAGES.filter((s) => s.id !== 'all').map((st) => (
+                          <option key={st.id} value={st.id}>{st.label}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              {/* Section 3: Notes & Remarks */}
+              <section
+                id="section-notes"
+                className={companyStyles.empSectionCard}
+                style={{ display: activeSection === 'section-notes' ? 'block' : 'none' }}
+              >
+                <div className={companyStyles.empSectionHeader}>
+                  <div className={companyStyles.empSectionHeaderLeft}>
+                    <div>
+                      <h2 className={companyStyles.empSectionTitle}>Notes & Remarks</h2>
+                      <p className={companyStyles.empSectionSubtitle}>
+                        Internal HR notes regarding deployment, verification, or uniforms.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className={companyStyles.formGroup}>
+                  <label htmlFor="notes" className={companyStyles.label}>HR Remarks & Notes</label>
+                  <textarea
+                    id="notes"
+                    name="notes"
+                    rows={3}
+                    className={companyStyles.textarea}
+                    placeholder="Enter internal HR notes regarding deployment, document verification, or uniforms..."
+                    value={formData.notes}
+                    onChange={handleChange}
+                  />
+                </div>
+              </section>
+
+              {/* Bottom Action Bar */}
+              <div className={companyStyles.pageBottomBar}>
                 <button
-                  type="button"
-                  className={styles.pageBackBtn}
-                  onClick={() => navigate('/admin/onboarding')}
+                  type="submit"
+                  className={companyStyles.empSaveBtn}
                   disabled={isSubmitting}
                 >
-                  <ChevronLeft size={16} />
-                  <span>Back</span>
+                  {isSubmitting ? (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                      <Loader2 size={15} className={companyStyles.spinner} />
+                      <span>Saving...</span>
+                    </span>
+                  ) : (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                      <Save size={15} />
+                      <span>Save Changes</span>
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  className={companyStyles.cancelBtn}
+                  onClick={() => navigate(onboardingBasePath)}
+                  disabled={isSubmitting}
+                >
+                  Cancel
                 </button>
               </div>
             </div>
-
-            {/* Form */}
-            <form onSubmit={handleSubmit} style={{ width: '100%' }}>
-              <div className={styles.allSectionsWrapper}>
-
-                {/* Section 1: Candidate Identity & Contact */}
-                <div className={styles.sectionCard}>
-                  <div className={styles.sectionHeader}>
-                    <h3 className={styles.sectionTitle}>
-                      <UserCheck size={18} style={{ color: '#2563eb' }} />
-                      <span>Candidate Identity & Contact</span>
-                    </h3>
-                  </div>
-
-                  <div className={styles.grid}>
-                    {/* Onboarding ID */}
-                    <div className={styles.formGroup}>
-                      <label className={styles.label}>Onboarding Ref ID</label>
-                      <input
-                        type="text"
-                        className={styles.input}
-                        value={formData.id}
-                        readOnly
-                        style={{ backgroundColor: 'var(--surface-alt, #f8fafc)', fontWeight: 700, fontFamily: 'monospace' }}
-                      />
-                    </div>
-
-                    {/* Candidate Name */}
-                    <div className={styles.formGroup}>
-                      <label htmlFor="candidateName" className={styles.label}>
-                        Candidate Name
-                        <span className={styles.required}>*</span>
-                      </label>
-                      <input
-                        id="candidateName"
-                        name="candidateName"
-                        type="text"
-                        className={`${styles.input} ${errors.candidateName ? styles.inputError : ''}`}
-                        value={formData.candidateName}
-                        onChange={handleChange}
-                        required
-                      />
-                      {errors.candidateName && <span className={styles.errorText}>{errors.candidateName}</span>}
-                    </div>
-
-                    {/* Contact Mobile */}
-                    <div className={styles.formGroup}>
-                      <label htmlFor="mobile" className={styles.label}>
-                        Contact Mobile
-                        <span className={styles.required}>*</span>
-                      </label>
-                      <input
-                        id="mobile"
-                        name="mobile"
-                        type="tel"
-                        maxLength={10}
-                        className={`${styles.input} ${errors.mobile ? styles.inputError : ''}`}
-                        value={formData.mobile}
-                        onChange={handleChange}
-                        required
-                      />
-                      {errors.mobile && <span className={styles.errorText}>{errors.mobile}</span>}
-                    </div>
-
-                    {/* Email ID */}
-                    <div className={styles.formGroup}>
-                      <label htmlFor="email" className={styles.label}>Email ID</label>
-                      <input
-                        id="email"
-                        name="email"
-                        type="email"
-                        className={styles.input}
-                        value={formData.email}
-                        onChange={handleChange}
-                      />
-                    </div>
-
-                    {/* Job Category */}
-                    <div className={styles.formGroup}>
-                      <label htmlFor="jobCategory" className={styles.label}>Job Category</label>
-                      <div className={styles.selectWrapper}>
-                        <select
-                          id="jobCategory"
-                          name="jobCategory"
-                          className={styles.select}
-                          value={formData.jobCategory}
-                          onChange={handleChange}
-                        >
-                          {JOB_CATEGORIES.map((cat) => (
-                            <option key={cat} value={cat}>{cat}</option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-
-                    {/* Designation / Role */}
-                    <div className={styles.formGroup}>
-                      <label htmlFor="appliedFor" className={styles.label}>
-                        Designation / Role
-                        <span className={styles.required}>*</span>
-                      </label>
-                      <input
-                        id="appliedFor"
-                        name="appliedFor"
-                        type="text"
-                        className={`${styles.input} ${errors.appliedFor ? styles.inputError : ''}`}
-                        value={formData.appliedFor}
-                        onChange={handleChange}
-                        required
-                      />
-                      {errors.appliedFor && <span className={styles.errorText}>{errors.appliedFor}</span>}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Section 2: Joining & Compensation */}
-                <div className={styles.sectionCard}>
-                  <div className={styles.sectionHeader}>
-                    <h3 className={styles.sectionTitle}>
-                      <Building2 size={18} style={{ color: '#059669' }} />
-                      <span>Joining & Compensation</span>
-                    </h3>
-                  </div>
-
-                  <div className={styles.grid}>
-                    {/* Proposed Joining Date */}
-                    <div className={styles.formGroup}>
-                      <label htmlFor="proposedJoiningDate" className={styles.label}>
-                        Proposed Joining Date
-                      </label>
-                      <input
-                        id="proposedJoiningDate"
-                        name="proposedJoiningDate"
-                        type="date"
-                        className={styles.input}
-                        value={formData.proposedJoiningDate}
-                        onChange={handleChange}
-                      />
-                    </div>
-
-                    {/* Offered Salary */}
-                    <div className={styles.formGroup}>
-                      <label htmlFor="offeredSalary" className={styles.label}>
-                        Offered Salary (₹ / Month)
-                        <span className={styles.required}>*</span>
-                      </label>
-                      <input
-                        id="offeredSalary"
-                        name="offeredSalary"
-                        type="number"
-                        min="0"
-                        className={`${styles.input} ${errors.offeredSalary ? styles.inputError : ''}`}
-                        value={formData.offeredSalary}
-                        onChange={handleChange}
-                        required
-                      />
-                      {errors.offeredSalary && <span className={styles.errorText}>{errors.offeredSalary}</span>}
-                    </div>
-
-                    {/* Onboarding Stage */}
-                    <div className={styles.formGroup}>
-                      <label htmlFor="stage" className={styles.label}>
-                        Current Stage
-                      </label>
-                      <div className={styles.selectWrapper}>
-                        <select
-                          id="stage"
-                          name="stage"
-                          className={styles.select}
-                          value={formData.stage}
-                          onChange={handleChange}
-                        >
-                          {ONBOARDING_STAGES.filter((s) => s.id !== 'all').map((st) => (
-                            <option key={st.id} value={st.id}>{st.label}</option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Section 3: Notes & Remarks */}
-                <div className={styles.sectionCard}>
-                  <div className={styles.sectionHeader}>
-                    <h3 className={styles.sectionTitle}>
-                      <ShieldCheck size={18} style={{ color: '#475569' }} />
-                      <span>Internal Notes & Remarks</span>
-                    </h3>
-                  </div>
-
-                  <div className={styles.grid}>
-                    <div className={`${styles.formGroup} ${styles.fullWidth}`}>
-                      <label htmlFor="notes" className={styles.label}>HR Remarks & Notes</label>
-                      <textarea
-                        id="notes"
-                        name="notes"
-                        rows={3}
-                        className={styles.textarea}
-                        placeholder="Enter internal HR notes regarding deployment, document verification, or uniforms..."
-                        value={formData.notes}
-                        onChange={handleChange}
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Section Footer */}
-                <div className={styles.sectionFooter}>
-                  <button
-                    type="button"
-                    className={styles.cancelBtn}
-                    onClick={() => navigate('/admin/onboarding')}
-                    disabled={isSubmitting}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className={styles.submitBtn}
-                    disabled={isSubmitting}
-                  >
-                    {isSubmitting ? (
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                        <Loader2 size={16} className={styles.spinner} />
-                        <span>Saving...</span>
-                      </span>
-                    ) : (
-                      'Save Changes'
-                    )}
-                  </button>
-                </div>
-
-              </div>
-            </form>
-          </div>
+          </form>
         </div>
       </div>
     </AdminLayout>

@@ -6,7 +6,29 @@ import { useCompany } from '../../context/CompanyContext';
 import clientService from '../../services/clientService';
 import masterService from '../../services/masterService';
 import storageService from '../../services/storageService';
-import { INVOICE_TYPES } from '../billing/billingConstants';
+import { INVOICE_TYPES, INDIAN_STATES } from '../billing/billingConstants';
+
+const EMPTY_ADDRESS = {
+  line1: '',
+  line2: '',
+  city: '',
+  pincode: '',
+  state: '09 - Uttar Pradesh',
+  country: 'India'
+};
+
+const formatStructuredAddress = (addr) => {
+  if (!addr) return '';
+  const hasCoreDetails = Boolean(
+    addr.line1?.trim() || addr.line2?.trim() || addr.city?.trim() || addr.pincode?.trim()
+  );
+  if (!hasCoreDetails) return '';
+  const cityPin = [addr.city?.trim(), addr.pincode?.trim()].filter(Boolean).join(' - ');
+  const stateName = (addr.state || '').replace(/^\d+\s*-\s*/, '').trim();
+  return [addr.line1?.trim(), addr.line2?.trim(), cityPin, stateName, addr.country?.trim()]
+    .filter(Boolean)
+    .join(', ');
+};
 
 const FALLBACK_BUSINESS_TYPES = [
   { id: 'cs_1', name: 'Security Guard Services', status: 'active' },
@@ -35,8 +57,11 @@ function NewClientForm({ onSubmit, onClose, onSwitchToDetailed }) {
   const [logo, setLogo] = useState(null);
   const [documentFile, setDocumentFile] = useState(null);
   const [typeOfService, setTypeOfService] = useState([]);
-  const [billingAddress, setBillingAddress] = useState('');
-  const [shippingAddress, setShippingAddress] = useState('');
+  const [billTo, setBillTo] = useState({ ...EMPTY_ADDRESS });
+  const [shipTo, setShipTo] = useState({ ...EMPTY_ADDRESS });
+  const [sameAsBillTo, setSameAsBillTo] = useState(false);
+  const [addressModalTarget, setAddressModalTarget] = useState(null); // 'billTo' | 'shipTo' | null
+  const [draftAddress, setDraftAddress] = useState({ ...EMPTY_ADDRESS });
 
   const [availableServices, setAvailableServices] = useState(FALLBACK_BUSINESS_TYPES);
   const [isServiceDropdownOpen, setIsServiceDropdownOpen] = useState(false);
@@ -158,6 +183,25 @@ function NewClientForm({ onSubmit, onClose, onSwitchToDetailed }) {
     );
   };
 
+  const openAddressModal = (target) => {
+    setAddressModalTarget(target);
+    setDraftAddress(target === 'billTo' ? { ...billTo } : { ...shipTo });
+  };
+
+  const handleSaveAddressModal = () => {
+    if (addressModalTarget === 'billTo') {
+      const nextBill = { ...draftAddress };
+      setBillTo(nextBill);
+      if (sameAsBillTo) {
+        setShipTo(nextBill);
+      }
+    } else if (addressModalTarget === 'shipTo') {
+      setSameAsBillTo(false);
+      setShipTo({ ...draftAddress });
+    }
+    setAddressModalTarget(null);
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (isSubmitting || !name.trim()) return;
@@ -174,6 +218,9 @@ function NewClientForm({ onSubmit, onClose, onSwitchToDetailed }) {
       ? documentFile.data || documentFile.name || null
       : null;
 
+    const formattedBillTo = formatStructuredAddress(billTo);
+    const formattedShipTo = formatStructuredAddress(sameAsBillTo ? billTo : shipTo);
+
     const payload = {
       clientId,
       name: name.trim(),
@@ -189,9 +236,11 @@ function NewClientForm({ onSubmit, onClose, onSwitchToDetailed }) {
       typeOfService: typeOfService.join(', '),
       servicesRequired: typeOfService,
       services: typeOfService,
-      billingAddress: billingAddress.trim(),
-      shippingAddress: shippingAddress.trim(),
-      address: billingAddress.trim(),
+      billingAddress: formattedBillTo,
+      shippingAddress: formattedShipTo,
+      billingAddressDetails: billTo,
+      shippingAddressDetails: sameAsBillTo ? billTo : shipTo,
+      address: formattedBillTo,
       initials
     };
 
@@ -336,135 +385,10 @@ function NewClientForm({ onSubmit, onClose, onSwitchToDetailed }) {
             </div>
           </div>
 
-          {/* Types + GSTIN Number */}
+          {/* Types of Business + Status */}
           <div className={styles.twoColRow}>
-            <div className={styles.fieldGroup}>
-              <label className={styles.fieldLabel}>Types</label>
-              <div className={styles.selectWrapper}>
-                <select
-                  className={styles.selectField}
-                  value={clientType}
-                  onChange={(e) => setClientType(e.target.value)}
-                >
-                  {INVOICE_TYPES.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown size={14} className={styles.selectArrow} />
-              </div>
-            </div>
-
-            <div className={styles.fieldGroup}>
-              <label className={styles.fieldLabel}>GSTIN Number</label>
-              <input
-                type="text"
-                className={styles.inputField}
-                placeholder="e.g. 09ABCDE1234F1Z5"
-                value={gstin}
-                onChange={(e) => setGstin(e.target.value)}
-              />
-            </div>
-          </div>
-
-          {/* Contract Start Date + Contract End Date + Status */}
-          <div className={styles.threeColRow}>
-            <div className={styles.fieldGroup}>
-              <label className={styles.fieldLabel}>Contract Start Date</label>
-              <input
-                type="date"
-                className={styles.inputField}
-                value={contractStartDate}
-                onChange={(e) => setContractStartDate(e.target.value)}
-              />
-            </div>
-
-            <div className={styles.fieldGroup}>
-              <label className={styles.fieldLabel}>Contract End Date</label>
-              <input
-                type="date"
-                className={styles.inputField}
-                value={contractEndDate}
-                onChange={(e) => setContractEndDate(e.target.value)}
-              />
-            </div>
-
-            <div className={styles.fieldGroup}>
-              <label className={styles.fieldLabel}>Status</label>
-              <div className={styles.selectWrapper}>
-                <select
-                  className={styles.selectField}
-                  value={status}
-                  onChange={(e) => setStatus(e.target.value)}
-                >
-                  <option value="active">Active</option>
-                  <option value="inactive">Inactive</option>
-                </select>
-                <ChevronDown size={14} className={styles.selectArrow} />
-              </div>
-            </div>
-          </div>
-
-          {/* Action Buttons */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', paddingTop: '6px' }}>
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '9px 20px',
-                backgroundColor: '#2563eb',
-                color: '#ffffff',
-                border: 'none',
-                borderRadius: '6px',
-                fontSize: '13.5px',
-                fontWeight: 600,
-                cursor: isSubmitting ? 'not-allowed' : 'pointer',
-                opacity: isSubmitting ? 0.7 : 1
-              }}
-            >
-              <Save size={15} />
-              <span>{isSubmitting ? 'Saving...' : 'Save Client'}</span>
-            </button>
-
-            {onClose && (
-              <button
-                type="button"
-                onClick={onClose}
-                disabled={isSubmitting}
-                style={{
-                  padding: '9px 18px',
-                  backgroundColor: '#ffffff',
-                  color: '#475569',
-                  border: '1px solid #cbd5e1',
-                  borderRadius: '6px',
-                  fontSize: '13.5px',
-                  fontWeight: 600,
-                  cursor: 'pointer'
-                }}
-              >
-                Cancel
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* RIGHT COLUMN: Optional Cards (Matching NewEmployeeForm) */}
-        <div className={styles.rightColumn}>
-          {/* Business & Documents Card */}
-          <div className={styles.cardSection}>
-            <div className={styles.cardSectionHeader}>
-              <h3 className={styles.cardSectionTitle}>Business &amp; Documents (Optional)</h3>
-              <p className={styles.cardSectionDesc}>
-                Select business types and upload agreement document.
-              </p>
-            </div>
-
-            <div className={styles.dropdownGroup} ref={serviceDropdownRef}>
-              <label className={styles.dropdownLabel}>
+            <div className={styles.fieldGroup} ref={serviceDropdownRef}>
+              <label className={styles.fieldLabel}>
                 Types of Business
                 {typeOfService.length > 0 && (
                   <span style={{ fontSize: '11px', color: '#2563eb', marginLeft: '6px' }}>
@@ -571,6 +495,131 @@ function NewClientForm({ onSubmit, onClose, onSwitchToDetailed }) {
               </div>
             </div>
 
+            <div className={styles.fieldGroup}>
+              <label className={styles.fieldLabel}>Status</label>
+              <div className={styles.selectWrapper}>
+                <select
+                  className={styles.selectField}
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value)}
+                >
+                  <option value="active">Active</option>
+                  <option value="inactive">Inactive</option>
+                </select>
+                <ChevronDown size={14} className={styles.selectArrow} />
+              </div>
+            </div>
+          </div>
+
+          {/* Contract Start Date + Contract End Date */}
+          <div className={styles.twoColRow}>
+            <div className={styles.fieldGroup}>
+              <label className={styles.fieldLabel}>Contract Start Date</label>
+              <input
+                type="date"
+                className={styles.inputField}
+                value={contractStartDate}
+                onChange={(e) => setContractStartDate(e.target.value)}
+              />
+            </div>
+
+            <div className={styles.fieldGroup}>
+              <label className={styles.fieldLabel}>Contract End Date</label>
+              <input
+                type="date"
+                className={styles.inputField}
+                value={contractEndDate}
+                onChange={(e) => setContractEndDate(e.target.value)}
+              />
+            </div>
+          </div>
+
+          {/* Action Buttons */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', paddingTop: '6px' }}>
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '9px 20px',
+                backgroundColor: '#2563eb',
+                color: '#ffffff',
+                border: 'none',
+                borderRadius: '6px',
+                fontSize: '13.5px',
+                fontWeight: 600,
+                cursor: isSubmitting ? 'not-allowed' : 'pointer',
+                opacity: isSubmitting ? 0.7 : 1
+              }}
+            >
+              <Save size={15} />
+              <span>{isSubmitting ? 'Saving...' : 'Save Client'}</span>
+            </button>
+
+            {onClose && (
+              <button
+                type="button"
+                onClick={onClose}
+                disabled={isSubmitting}
+                style={{
+                  padding: '9px 18px',
+                  backgroundColor: '#ffffff',
+                  color: '#475569',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: '6px',
+                  fontSize: '13.5px',
+                  fontWeight: 600,
+                  cursor: 'pointer'
+                }}
+              >
+                Cancel
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* RIGHT COLUMN: Optional Cards (Matching NewEmployeeForm) */}
+        <div className={styles.rightColumn}>
+          {/* Tax & Documents Card */}
+          <div className={styles.cardSection}>
+            <div className={styles.cardSectionHeader}>
+              <h3 className={styles.cardSectionTitle}>Tax &amp; Documents (Optional)</h3>
+              <p className={styles.cardSectionDesc}>
+                Select client type, GSTIN number, and upload agreement document.
+              </p>
+            </div>
+
+            <div className={styles.dropdownGroup}>
+              <label className={styles.dropdownLabel}>Types</label>
+              <div className={styles.selectWrapper}>
+                <select
+                  className={styles.selectField}
+                  value={clientType}
+                  onChange={(e) => setClientType(e.target.value)}
+                >
+                  {INVOICE_TYPES.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown size={14} className={styles.selectArrow} />
+              </div>
+            </div>
+
+            <div className={styles.dropdownGroup}>
+              <label className={styles.dropdownLabel}>GSTIN Number</label>
+              <input
+                type="text"
+                className={styles.inputField}
+                placeholder="e.g. 09ABCDE1234F1Z5"
+                value={gstin}
+                onChange={(e) => setGstin(e.target.value)}
+              />
+            </div>
+
             <div className={styles.dropdownGroup}>
               <label className={styles.dropdownLabel}>Upload Document</label>
               <input
@@ -588,25 +637,29 @@ function NewClientForm({ onSubmit, onClose, onSwitchToDetailed }) {
           {/* Address Card (Bill To & Ship To) */}
           <div className={styles.cardSection}>
             <div className={styles.cardSectionHeader}>
-              <h3 className={styles.cardSectionTitle}>Address (Optional)</h3>
+              <h3 className={styles.cardSectionTitle}>Address</h3>
               <p className={styles.cardSectionDesc}>
-                Enter Bill To and Ship To addresses for this client.
+                Add Bill To and Ship To addresses for this client.
               </p>
             </div>
 
+            {/* Bill To Field */}
             <div className={styles.dropdownGroup}>
               <label className={styles.dropdownLabel}>Bill To</label>
               <textarea
-                rows="3"
+                rows="2"
+                readOnly
                 className={companyStyles.textarea}
-                placeholder="Enter Bill To address"
-                value={billingAddress}
-                onChange={(e) => setBillingAddress(e.target.value)}
+                style={{ backgroundColor: '#f8fafc', cursor: 'pointer' }}
+                placeholder="Click to add Bill To address"
+                value={formatStructuredAddress(billTo)}
+                onClick={() => openAddressModal('billTo')}
               />
             </div>
 
+            {/* Ship To Field */}
             <div className={styles.dropdownGroup}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
                 <label className={styles.dropdownLabel}>Ship To</label>
                 <label
                   style={{
@@ -620,25 +673,172 @@ function NewClientForm({ onSubmit, onClose, onSwitchToDetailed }) {
                 >
                   <input
                     type="checkbox"
-                    checked={Boolean(billingAddress) && shippingAddress === billingAddress}
+                    checked={sameAsBillTo}
                     onChange={(e) => {
-                      if (e.target.checked) setShippingAddress(billingAddress);
+                      const checked = e.target.checked;
+                      setSameAsBillTo(checked);
+                      if (checked) {
+                        setShipTo({ ...billTo });
+                      }
                     }}
                   />
                   <span>Same as Bill To</span>
                 </label>
               </div>
               <textarea
-                rows="3"
+                rows="2"
+                readOnly
                 className={companyStyles.textarea}
-                placeholder="Enter Ship To address"
-                value={shippingAddress}
-                onChange={(e) => setShippingAddress(e.target.value)}
+                style={{ backgroundColor: '#f8fafc', cursor: sameAsBillTo ? 'default' : 'pointer' }}
+                placeholder="Click to add Ship To address"
+                value={formatStructuredAddress(sameAsBillTo ? billTo : shipTo)}
+                onClick={() => {
+                  if (!sameAsBillTo) openAddressModal('shipTo');
+                }}
               />
             </div>
           </div>
         </div>
       </form>
+
+      {/* Add / Edit Address Modal */}
+      {addressModalTarget && (
+        <div
+          className={companyStyles.overlay}
+          onClick={() => setAddressModalTarget(null)}
+        >
+          <div
+            style={{
+              background: '#ffffff',
+              borderRadius: '12px',
+              width: '92%',
+              maxWidth: '520px',
+              boxShadow: '0 20px 25px -5px rgba(15, 23, 42, 0.15), 0 8px 10px -6px rgba(15, 23, 42, 0.1)',
+              overflow: 'hidden',
+              border: '1px solid #e2e8f0'
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'flex-end',
+                alignItems: 'center',
+                padding: '12px 16px 0'
+              }}
+            >
+              <button
+                type="button"
+                className={companyStyles.closeBtn}
+                onClick={() => setAddressModalTarget(null)}
+                aria-label="Close address modal"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div style={{ padding: '8px 22px 20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '115px 1fr', alignItems: 'center', gap: '10px' }}>
+                <label className={styles.dropdownLabel}>Address Line 1</label>
+                <input
+                  type="text"
+                  className={styles.inputField}
+                  placeholder="Street, building, area"
+                  value={draftAddress.line1}
+                  onChange={(e) => setDraftAddress((prev) => ({ ...prev, line1: e.target.value }))}
+                  autoFocus
+                />
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '115px 1fr', alignItems: 'center', gap: '10px' }}>
+                <label className={styles.dropdownLabel}>Address Line 2</label>
+                <input
+                  type="text"
+                  className={styles.inputField}
+                  placeholder="Landmark, locality"
+                  value={draftAddress.line2}
+                  onChange={(e) => setDraftAddress((prev) => ({ ...prev, line2: e.target.value }))}
+                />
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '115px 1fr 120px', alignItems: 'center', gap: '10px' }}>
+                <label className={styles.dropdownLabel}>City &amp; Pincode</label>
+                <input
+                  type="text"
+                  className={styles.inputField}
+                  placeholder="Enter City"
+                  value={draftAddress.city}
+                  onChange={(e) => setDraftAddress((prev) => ({ ...prev, city: e.target.value }))}
+                />
+                <input
+                  type="text"
+                  className={styles.inputField}
+                  placeholder="Enter Pincode"
+                  maxLength={10}
+                  value={draftAddress.pincode}
+                  onChange={(e) => setDraftAddress((prev) => ({ ...prev, pincode: e.target.value }))}
+                />
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '115px 1fr', alignItems: 'center', gap: '10px' }}>
+                <label className={styles.dropdownLabel}>State</label>
+                <div className={styles.selectWrapper}>
+                  <select
+                    className={styles.selectField}
+                    value={draftAddress.state}
+                    onChange={(e) => setDraftAddress((prev) => ({ ...prev, state: e.target.value }))}
+                  >
+                    {INDIAN_STATES.map((st) => (
+                      <option key={st} value={st}>
+                        {st}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown size={14} className={styles.selectArrow} />
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '115px 1fr', alignItems: 'center', gap: '10px' }}>
+                <label className={styles.dropdownLabel}>Country</label>
+                <input
+                  type="text"
+                  className={styles.inputField}
+                  placeholder="Country"
+                  value={draftAddress.country}
+                  onChange={(e) => setDraftAddress((prev) => ({ ...prev, country: e.target.value }))}
+                />
+              </div>
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'flex-end',
+                alignItems: 'center',
+                gap: '10px',
+                padding: '12px 22px',
+                borderTop: '1px solid #e2e8f0',
+                backgroundColor: '#f8fafc'
+              }}
+            >
+              <button
+                type="button"
+                className={companyStyles.cancelBtn}
+                onClick={() => setAddressModalTarget(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className={companyStyles.submitBtn}
+                onClick={handleSaveAddressModal}
+              >
+                Save Address
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

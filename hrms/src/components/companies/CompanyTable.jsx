@@ -114,7 +114,7 @@ function CompanyTable({
                 <tr
                   key={company._id || company.id || company.clientId}
                   className={styles.tableRow}
-                  onClick={() => onAction && onAction('view', company)}
+                  onClick={() => onAction && onAction('edit', company)}
                 >
                   <td className={styles.tdIndex}>
                     <span className={styles.indexNumber}>{index + 1}</span>
@@ -137,9 +137,9 @@ function CompanyTable({
                           className={styles.companyName}
                           onClick={(e) => {
                             e.stopPropagation();
-                            onAction && onAction('view', company);
+                            onAction && onAction('edit', company);
                           }}
-                          title="Click to view details"
+                          title="Click to edit client"
                         >
                           {company.name}
                         </span>

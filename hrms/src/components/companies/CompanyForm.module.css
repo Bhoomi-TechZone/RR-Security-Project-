@@ -90,9 +90,9 @@
 }
 
 .label {
-  font-size: var(--text-base);
+  font-size: 13px;
   font-weight: 600;
-  color: var(--text-primary);
+  color: #1e293b;
 }
 
 .required {
@@ -105,20 +105,26 @@
   width: 100%;
   max-width: 100%;
   box-sizing: border-box;
-  height: 35px;
+  height: 38px;
   padding: 0 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
-  background-color: var(--surface-alt);
-  font-size: var(--text-md);
-  color: var(--text-primary);
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  background-color: #ffffff;
+  font-size: 13px;
+  color: #0f172a;
   outline: none;
-  transition: all var(--transition-fast);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.input::placeholder,
+.textarea::placeholder {
+  color: #94a3b8;
+  font-size: 13px;
 }
 
 .textarea {
   height: auto;
-  padding: 12px;
+  padding: 10px 12px;
   resize: vertical;
 }
 
@@ -133,7 +139,7 @@
   appearance: none;
   cursor: pointer;
   padding-right: 36px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%236b6375' stroke-width='2'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='10' d='M19 9l-7 7-7-7'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%2364748b' stroke-width='2'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-miterlimit='10' d='M19 9l-7 7-7-7'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 12px center;
   background-size: 14px;
@@ -142,9 +148,9 @@
 .input:focus,
 .textarea:focus,
 .select:focus {
-  border-color: var(--primary);
+  border-color: #3b82f6;
   background-color: #ffffff;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12);
 }
 
 .inputError {
@@ -232,14 +238,15 @@
   width: 100%;
   max-width: 100%;
   box-sizing: border-box;
-  padding: 2px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
-  background-color: var(--surface-alt);
-  font-size: var(--text-sm);
-  color: var(--text-primary);
+  min-height: 38px;
+  padding: 4px 10px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  background-color: #ffffff;
+  font-size: 13px;
+  color: #0f172a;
   cursor: pointer;
-  transition: all var(--transition-fast);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
   overflow: hidden;
 }
 
@@ -328,17 +335,17 @@
 .multiSelectTrigger {
   width: 100%;
   box-sizing: border-box;
-  min-height: 35px;
-  padding: 3px 10px;
-  border: 1px solid var(--border, #cbd5e1);
-  border-radius: var(--radius-xs, 6px);
-  background-color: var(--surface-alt, #f8fafc);
+  min-height: 38px;
+  padding: 4px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  background-color: #ffffff;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
   cursor: pointer;
-  transition: all var(--transition-fast, 0.15s ease);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
   user-select: none;
 }
 
@@ -655,6 +662,33 @@
   overflow: visible;
   flex-shrink: 0;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+.passportLogoPlaceholder {
+  width: 112px;
+  height: 140px;
+  padding: 10px;
+  border-radius: 6px;
+  border: 1.5px dashed #cbd5e1;
+  background: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 500;
+  color: #475569;
+  transition: all 0.15s ease;
+  flex-shrink: 0;
+}
+
+.passportLogoPlaceholder:hover {
+  border-color: #2563eb;
+  color: #2563eb;
+  background: rgba(37, 99, 235, 0.04);
 }
 
 .logoPreviewImage {
@@ -1019,18 +1053,20 @@
 .colorfulBackBtn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 34px;
-  padding: 0 14px;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
   background-color: #2563eb;
   color: #ffffff;
   border: none;
-  border-radius: 6px;
-  font-size: 13px;
+  border-radius: 5px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   transition: background-color 0.15s ease, box-shadow 0.15s ease;
   box-shadow: 0 1px 3px rgba(37, 99, 235, 0.25);
+  white-space: nowrap;
 }
 
 .colorfulBackBtn:hover:not(:disabled) {
@@ -1062,6 +1098,85 @@
   flex-direction: column;
   gap: 6px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+}
+
+/* Sidebar Record Header (Replaces Quick Navigation title in Edit Mode) */
+.sidebarRecordHeader {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 6px;
+}
+
+.navRoundButtonsRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
+.roundNavBtn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background-color: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #475569;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  padding: 0;
+}
+
+.roundNavBtn:hover:not(:disabled) {
+  background-color: #eff6ff;
+  color: #2563eb;
+  border-color: #93c5fd;
+}
+
+.roundNavBtn:active:not(:disabled),
+.roundNavBtnActive {
+  background-color: #2563eb !important;
+  color: #ffffff !important;
+  border-color: #2563eb !important;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.25) !important;
+  transform: scale(0.92);
+}
+
+.roundNavBtn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.sidebarDivider {
+  height: 1px;
+  background-color: var(--border, #e2e8f0);
+  margin: 10px 0;
+  width: 100%;
+}
+
+.sidebarRecordInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 8px;
+}
+
+.sidebarRecordName {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary, #0f172a);
+  margin: 0;
+  line-height: 1.3;
+  word-break: break-word;
+}
+
+.sidebarRecordCode {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary, #64748b);
+  letter-spacing: 0.3px;
 }
 
 .quickNavHeader {

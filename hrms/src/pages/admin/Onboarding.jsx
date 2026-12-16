@@ -35,7 +35,6 @@ import {
   deleteOnboardingCandidate,
   ONBOARDING_STAGES
 } from '../../data/onboardingData';
-import { JOB_CATEGORIES } from '../../data/recruitmentData';
 import styles from './Onboarding.module.css';
 
 const formatINR = (val) => {
@@ -51,7 +50,7 @@ export default function Onboarding() {
   const currentCompanyId = activeCompany?.companyId || activeCompany?.id || 'RRS8392014SEC';
 
   const [onboardingList, setOnboardingList] = useState([]);
-  const [categoriesList, setCategoriesList] = useState(JOB_CATEGORIES);
+  const [categoriesList, setCategoriesList] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [selectedStage, setSelectedStage] = useState(() => searchParams.get('stage') || 'all');
@@ -95,39 +94,28 @@ export default function Onboarding() {
     return () => window.removeEventListener('onboarding-data-updated', handleUpdate);
   }, [loadData, currentCompanyId]);
 
-  // Dynamically load company job categories from MongoDB
+  // Dynamically load company departments from Company Setup (Masters)
   useEffect(() => {
     let isMounted = true;
-    masterService.getMasters('job-categories', currentCompanyId, true)
-      .then((masters) => {
-        if (isMounted && Array.isArray(masters) && masters.length > 0) {
-          const names = masters
-            .filter((m) => !m.status || m.status.toLowerCase() === 'active')
-            .map((m) => m.name || m);
-          if (names.length > 0) setCategoriesList(names);
-        }
-      })
-      .catch(() => {});
-
-    const handleCatsUpdated = () => {
-      masterService.getMasters('job-categories', currentCompanyId, true)
+    const loadDepts = () => {
+      masterService.getMasters('departments', currentCompanyId, true)
         .then((masters) => {
-          if (isMounted && Array.isArray(masters) && masters.length > 0) {
+          if (isMounted && Array.isArray(masters)) {
             const names = masters
               .filter((m) => !m.status || m.status.toLowerCase() === 'active')
-              .map((m) => m.name || m);
-            if (names.length > 0) setCategoriesList(names);
+              .map((m) => m.name || m.departmentName || m)
+              .filter(Boolean);
+            setCategoriesList(names);
           }
         })
         .catch(() => {});
     };
 
-    window.addEventListener('job-categories-updated', handleCatsUpdated);
-    window.addEventListener('masters-updated', handleCatsUpdated);
+    loadDepts();
+    window.addEventListener('masters-updated', loadDepts);
     return () => {
       isMounted = false;
-      window.removeEventListener('job-categories-updated', handleCatsUpdated);
-      window.removeEventListener('masters-updated', handleCatsUpdated);
+      window.removeEventListener('masters-updated', loadDepts);
     };
   }, [currentCompanyId]);
 
@@ -208,10 +196,13 @@ export default function Onboarding() {
       if (selectedStage !== 'all' && item.stage !== selectedStage) {
         return false;
       }
-      // Category filter
+      // Department filter (supports both departments array and legacy jobCategory)
       if (selectedCategory !== 'all') {
-        const catStr = Array.isArray(item.jobCategory) ? item.jobCategory.join(', ') : (item.jobCategory || '');
-        if (!catStr.toLowerCase().includes(selectedCategory.toLowerCase())) {
+        const deptValues = [
+          ...(Array.isArray(item.departments) ? item.departments : (item.departments ? String(item.departments).split(',') : [])),
+          ...(Array.isArray(item.jobCategory) ? item.jobCategory : (item.jobCategory ? String(item.jobCategory).split(',') : []))
+        ].map((x) => x.trim().toLowerCase()).filter(Boolean);
+        if (!deptValues.includes(selectedCategory.toLowerCase())) {
           return false;
         }
       }
@@ -327,14 +318,14 @@ export default function Onboarding() {
           <div className={styles.controlsRow}>
             <div className={styles.dropdownsGrid}>
               <div className={styles.fieldGroup}>
-                <label className={styles.fieldLabel} htmlFor="onb-cat-filter">Job Category</label>
+                <label className={styles.fieldLabel} htmlFor="onb-cat-filter">Department</label>
                 <select
                   id="onb-cat-filter"
                   className={styles.select}
                   value={selectedCategory}
                   onChange={(e) => setSelectedCategory(e.target.value)}
                 >
-                  <option value="all">All Job Categories</option>
+                  <option value="all">All Departments</option>
                   {categoriesList.map((cat) => (
                     <option key={cat} value={cat}>
                       {cat}
