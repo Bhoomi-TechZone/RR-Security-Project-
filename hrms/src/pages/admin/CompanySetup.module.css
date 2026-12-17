@@ -91,6 +91,10 @@
 }
 
 .cardBody {
+  padding: 22px 24px;
+}
+
+.referenceModuleCard .cardBody {
   padding: 10px 0px;
 }
 
