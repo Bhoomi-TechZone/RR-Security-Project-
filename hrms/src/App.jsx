@@ -44,6 +44,7 @@ import BiometricAttendance from './pages/admin/BiometricAttendance'
 import DailyPunches from './pages/admin/DailyPunches'
 import CorrectionRequestsPage from './pages/admin/CorrectionRequestsPage'
 import Leave from './pages/admin/Leave'
+import StaffOnLeave from './pages/admin/StaffOnLeave'
 import Overtime from './pages/admin/Overtime'
 import ShiftManagement from './pages/admin/ShiftManagement'
 import Inventory from './pages/admin/Inventory'
@@ -158,6 +159,7 @@ function App() {
       <Route path="/admin/daily-punches" element={<AdminRoute><DailyPunches /></AdminRoute>} />
       <Route path="/admin/correction-requests" element={<AdminRoute><CorrectionRequestsPage /></AdminRoute>} />
       <Route path="/admin/leave" element={<AdminRoute><Leave /></AdminRoute>} />
+      <Route path="/admin/leave/on-leave" element={<AdminRoute><StaffOnLeave /></AdminRoute>} />
       <Route path="/admin/letter-management" element={<AdminRoute><LetterManagement /></AdminRoute>} />
       <Route path="/admin/letters" element={<AdminRoute><LetterManagement /></AdminRoute>} />
       <Route path="/admin/overtime" element={<AdminRoute><Overtime /></AdminRoute>} />
@@ -256,6 +258,7 @@ function App() {
 
         {/* Management Modules */}
         <Route path="leave" element={<ModulePermissionRoute moduleKey="leave" moduleTitle="Leave"><Leave /></ModulePermissionRoute>} />
+        <Route path="leave/on-leave" element={<ModulePermissionRoute moduleKey="leave" moduleTitle="Staff On Leave"><StaffOnLeave /></ModulePermissionRoute>} />
         <Route path="inventory" element={<ModulePermissionRoute moduleKey="inventory" moduleTitle="Inventory"><Inventory /></ModulePermissionRoute>} />
         <Route path="reports" element={<ModulePermissionRoute moduleKey="reports" moduleTitle="Reports"><Reports /></ModulePermissionRoute>} />
 

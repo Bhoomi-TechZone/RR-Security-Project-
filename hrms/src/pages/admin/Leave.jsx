@@ -46,6 +46,7 @@ import {
 import { useCompany } from '../../context/CompanyContext';
 import { usePermissions } from '../../context/PermissionContext';
 import leaveService from '../../services/leaveService';
+import masterService from '../../services/masterService';
 import authService from '../../services/authService';
 import styles from './Leave.module.css';
 
@@ -132,10 +133,10 @@ function LeaveSummaryCards({ requests }) {
   );
 }
 
-function LeaveCalendar({ requests }) {
-  const month = new Date();
-  const year = month.getFullYear();
-  const monthIndex = month.getMonth();
+function LeaveCalendar({ requests, onDateClick }) {
+  const [viewDate, setViewDate] = useState(() => new Date());
+  const year = viewDate.getFullYear();
+  const monthIndex = viewDate.getMonth();
   const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
   const firstDay = new Date(year, monthIndex, 1).getDay();
   const startingIndex = (firstDay + 6) % 7;
@@ -156,19 +157,47 @@ function LeaveCalendar({ requests }) {
     if (item.status === 'Cancelled' || item.status === 'Rejected') return;
     const dates = getDateRange(item.fromDate || item.from, item.toDate || item.to);
     dates.forEach((date) => {
-      const key = date.slice(8, 10);
-      leaveMap.set(key, (leaveMap.get(key) || 0) + 1);
+      const dateKey = String(date).slice(0, 10);
+      if (!leaveMap.has(dateKey)) leaveMap.set(dateKey, []);
+      leaveMap.get(dateKey).push(item);
     });
   });
 
   const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const monthLabel = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' }).format(viewDate);
 
   return (
     <div className={styles.calendarCard}>
-      <div className={styles.sectionHeader}>
+      <div className={styles.sectionHeader} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
         <div>
-          <h3 className={styles.sectionTitle}>Monthly Leave & Duty Roster Calendar</h3>
-          <p className={styles.sectionSubtext}>Live on-site personnel availability snapshot</p>
+          <h3 className={styles.sectionTitle}>Monthly Leave & Duty Roster Calendar — {monthLabel}</h3>
+          <p className={styles.sectionSubtext}>Click on any date with leaves to view the detailed staff list</p>
+        </div>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+          <button
+            type="button"
+            className={styles.secondaryBtn}
+            onClick={() => setViewDate(new Date(year, monthIndex - 1, 1))}
+            style={{ padding: '6px 10px', fontSize: '12px' }}
+          >
+            Prev
+          </button>
+          <button
+            type="button"
+            className={styles.secondaryBtn}
+            onClick={() => setViewDate(new Date())}
+            style={{ padding: '6px 10px', fontSize: '12px' }}
+          >
+            Today
+          </button>
+          <button
+            type="button"
+            className={styles.secondaryBtn}
+            onClick={() => setViewDate(new Date(year, monthIndex + 1, 1))}
+            style={{ padding: '6px 10px', fontSize: '12px' }}
+          >
+            Next
+          </button>
         </div>
       </div>
       <div className={styles.calendarGrid}>
@@ -176,15 +205,55 @@ function LeaveCalendar({ requests }) {
           <div key={day} className={styles.calendarHead}>{day}</div>
         ))}
         {cells.map((day, index) => {
-          const key = day !== null ? String(day).padStart(2, '0') : null;
-          const count = key ? leaveMap.get(key) || 0 : 0;
+          const dateKey =
+            day !== null
+              ? `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+              : null;
+          const dayLeaves = dateKey ? (leaveMap.get(dateKey) || []) : [];
+          const count = dayLeaves.length;
           return (
-            <div key={`${day ?? 'empty'}-${index}`} className={`${styles.calendarDay} ${day === null ? styles.calendarDayMuted : ''}`}>
-              {day !== null && <span className={styles.dayNumber}>{day}</span>}
+            <div
+              key={`${day ?? 'empty'}-${index}`}
+              className={`${styles.calendarDay} ${day === null ? styles.calendarDayMuted : ''}`}
+              onClick={() => {
+                if (dateKey && count > 0 && onDateClick) {
+                  onDateClick(dateKey);
+                }
+              }}
+              style={
+                dateKey && count > 0
+                  ? {
+                      cursor: 'pointer',
+                      backgroundColor: '#fef2f2',
+                      borderColor: '#f5b7b1',
+                      boxShadow: 'inset 0 0 0 1px rgba(185, 60, 53, 0.14)'
+                    }
+                  : undefined
+              }
+              title={count > 0 ? `Click to view ${count} staff on leave` : undefined}
+            >
+              {day !== null && (
+                <span
+                  className={styles.dayNumber}
+                  style={count > 0 ? { color: '#b93c35', fontWeight: 700 } : undefined}
+                >
+                  {day}
+                </span>
+              )}
               {day !== null && count > 0 && (
-                <span className={styles.dayIndicator}>
-                  <span className={styles.dayDot} />
-                  {count} {count === 1 ? 'staff on leave' : 'staff on leave'}
+                <span
+                  className={styles.dayIndicator}
+                  style={{
+                    backgroundColor: '#b93c35',
+                    color: '#ffffff',
+                    fontWeight: 600,
+                    padding: '4px 8px',
+                    borderRadius: '6px',
+                    boxShadow: '0 1px 3px rgba(185, 60, 53, 0.28)'
+                  }}
+                >
+                  <span className={styles.dayDot} style={{ backgroundColor: '#ffffff' }} />
+                  {count} staff on leave
                 </span>
               )}
             </div>
@@ -456,11 +525,13 @@ export default function Leave() {
   const compId = activeCompany?.companyId || activeCompany?.id;
 
   const initialTab = searchParams.get('tab') || 'requests';
-  const [activeTab, setActiveTab] = useState(initialTab); // 'requests' | 'balances' | 'master' | 'calendar'
+  const [activeTab, setActiveTab] = useState(
+    ['requests', 'balances', 'calendar', 'encashment'].includes(initialTab) ? initialTab : 'requests'
+  ); // 'requests' | 'balances' | 'calendar' | 'encashment'
 
   useEffect(() => {
     const tabParam = searchParams.get('tab');
-    if (tabParam && ['requests', 'balances', 'master', 'calendar', 'encashment'].includes(tabParam)) {
+    if (tabParam && ['requests', 'balances', 'calendar', 'encashment'].includes(tabParam)) {
       setActiveTab(tabParam);
     } else {
       setActiveTab('requests');
@@ -516,9 +587,10 @@ export default function Leave() {
       setLoading(true);
       const token = authService.getToken();
 
-      const [fetchedLeaves, fetchedTypes, fetchedBalances] = await Promise.all([
+      const [fetchedLeaves, fetchedTypes, fetchedMasterTypes, fetchedBalances] = await Promise.all([
         leaveService.getLeaveRequests(compId),
         leaveService.getLeaveTypes(compId).catch(() => []),
+        masterService.getMasters('leave-types', compId, true).catch(() => []),
         leaveService.getEmployeeBalances(compId).catch(() => []),
       ]);
 
@@ -541,11 +613,19 @@ export default function Leave() {
 
       setLeaveRequests(sanitizeLeaveRequests(fetchedLeaves));
       const rawTypes = Array.isArray(fetchedTypes) ? fetchedTypes : [];
-      let mergedTypes = rawTypes;
+      const masterTypes = Array.isArray(fetchedMasterTypes)
+        ? fetchedMasterTypes.filter((t) => !t.status || String(t.status).toLowerCase() === 'active')
+        : [];
+      const combinedMap = new Map();
+      [...masterTypes, ...rawTypes].forEach((t) => {
+        const key = String(t.code || t.name || t.id || t._id || '').trim().toLowerCase();
+        if (key && !combinedMap.has(key)) combinedMap.set(key, t);
+      });
+      let mergedTypes = Array.from(combinedMap.values());
       try {
         const prefsRaw = localStorage.getItem(`novaspark_leave_type_prefs_${compId}`);
         const prefs = prefsRaw ? JSON.parse(prefsRaw) : {};
-        mergedTypes = rawTypes.map((item) => {
+        mergedTypes = mergedTypes.map((item) => {
           const key = String(item.id || item._id || '');
           const saved = (key && prefs[key]) || (item.code && prefs[String(item.code)]) || null;
           return saved ? { ...item, ...saved } : item;
@@ -889,7 +969,7 @@ export default function Leave() {
           </button>
           <span className={styles.separator}>/</span>
           <span className={styles.crumbActive}>
-            {activeTab === 'balances' ? 'Employee Balances' : activeTab === 'master' ? 'Leave Master' : activeTab === 'calendar' ? 'Roster & Calendar' : activeTab === 'encashment' ? 'Leave Encashment' : 'Leave Requests'}
+            {activeTab === 'balances' ? 'Employee Balances' : activeTab === 'calendar' ? 'Roster & Calendar' : activeTab === 'encashment' ? 'Leave Encashment' : 'Leave Requests'}
           </span>
         </div>
 
@@ -901,12 +981,12 @@ export default function Leave() {
               <h1 className={styles.title}>
                 <CalendarOff size={18} />
                 <span>
-                  {activeTab === 'balances' ? 'Employee Leave Balances & Quotas' : activeTab === 'master' ? 'Leave Type & Policy Master' : activeTab === 'calendar' ? 'Leave & Duty Roster Calendar' : activeTab === 'encashment' ? 'Leave Encashment Management' : 'Leave Management'}
+                  {activeTab === 'balances' ? 'Employee Leave Balances & Quotas' : activeTab === 'calendar' ? 'Leave & Duty Roster Calendar' : activeTab === 'encashment' ? 'Leave Encashment Management' : 'Leave Management'}
                 </span>
               </h1>
             </div>
             <p className={styles.subtitle}>
-              {activeTab === 'balances' ? 'Track annual leave quotas, accrued balances, and policy assignments.' : activeTab === 'master' ? 'Configure leave types, encashment rules, paid/unpaid guidelines, and carry-forwards.' : activeTab === 'calendar' ? 'Live on-site personnel availability snapshot and duty roster.' : activeTab === 'encashment' ? 'Manage employee leave encashment requests and payout policies.' : 'Manage employee leave requests, approvals, and attendance balance synchronization.'}
+              {activeTab === 'balances' ? 'Track annual leave quotas, accrued balances, and policy assignments.' : activeTab === 'calendar' ? 'Live on-site personnel availability snapshot and duty roster.' : activeTab === 'encashment' ? 'Manage employee leave encashment requests and payout policies.' : 'Manage employee leave requests, approvals, and attendance balance synchronization.'}
             </p>
           </div>
 
@@ -939,16 +1019,6 @@ export default function Leave() {
               >
                 <UserCheck size={13} />
                 <span>Assign Leave Policy</span>
-              </button>
-            )}
-            {activeTab === 'master' && canAdd('leave') && (
-              <button
-                type="button"
-                className={styles.primaryAddBtn}
-                onClick={() => setLeaveTypeModalState({ isOpen: true, mode: 'add', data: null })}
-              >
-                <Plus size={13} />
-                <span>Add New</span>
               </button>
             )}
           </div>
@@ -1201,21 +1271,15 @@ export default function Leave() {
           />
         )}
 
-        {/* TAB 3: Leave Master */}
-        {activeTab === 'master' && (
-          <LeaveMasterSection
-            leaveTypes={leaveTypes}
-            onAddClick={() => setLeaveTypeModalState({ isOpen: true, mode: 'add', data: null })}
-            onEditClick={(type) => setLeaveTypeModalState({ isOpen: true, mode: 'edit', data: type })}
-            onViewClick={(type) => setLeaveTypeModalState({ isOpen: true, mode: 'view', data: type })}
-            onToggleStatus={handleToggleLeaveTypeStatus}
-            onDeleteClick={(type) => setDeleteLeaveTypeModalState({ isOpen: true, typeData: type, isDeleting: false })}
-          />
-        )}
-
-        {/* TAB 4: Calendar */}
+        {/* TAB 3: Calendar */}
         {activeTab === 'calendar' && (
-          <LeaveCalendar requests={leaveRequests} />
+          <LeaveCalendar
+            requests={leaveRequests}
+            onDateClick={(dateKey) => {
+              const isUserPanel = location.pathname.startsWith('/user');
+              navigate(`${isUserPanel ? '/user' : '/admin'}/leave/on-leave?date=${dateKey}`);
+            }}
+          />
         )}
 
         {/* TAB 5: Leave Encashment */}

@@ -1489,8 +1489,8 @@ function ShiftManagement() {
 
   useEffect(() => {
     const tabParam = searchParams.get('tab');
-    if (tabParam) {
-      setTab(tabParam);
+    if (tabParam === 'calendar') {
+      setTab('calendar');
     } else {
       setTab('roster');
     }
@@ -1548,24 +1548,51 @@ function ShiftManagement() {
       // Fetch employees, clients, and masters in parallel
       const token = authService.getToken();
       const headers = { 'Authorization': `Bearer ${token || ''}`, 'x-company-id': currentCompanyId };
-      const [empRes, clientRes, sitesRes, deptsRes] = await Promise.all([
+      const [empRes, clientRes, sitesRes, deptsRes, masterShiftsRes] = await Promise.all([
         fetch(`${API_BASE_URL}/employees`, { headers }),
         fetch(`${API_BASE_URL}/clients`, { headers }),
         fetch(`${API_BASE_URL}/masters?tab=sites`, { headers }),
-        fetch(`${API_BASE_URL}/masters?tab=departments`, { headers })
+        fetch(`${API_BASE_URL}/masters?tab=departments`, { headers }),
+        fetch(`${API_BASE_URL}/masters?tab=shifts`, { headers })
       ]);
 
-      const [empJson, clientJson, sitesJson, deptsJson] = await Promise.all([
+      const [empJson, clientJson, sitesJson, deptsJson, masterShiftsJson] = await Promise.all([
         empRes.json().catch(() => ({})),
         clientRes.json().catch(() => ({})),
         sitesRes.json().catch(() => ({})),
-        deptsRes.json().catch(() => ({}))
+        deptsRes.json().catch(() => ({})),
+        masterShiftsRes.json().catch(() => ({}))
       ]);
 
       if (empJson.success) setEmployees(empJson.employees || []);
       if (clientJson.success) setClients(clientJson.clients || []);
       if (sitesJson.success) setMasterSites(sitesJson.data || []);
       if (deptsJson.success) setMasterDepartments(deptsJson.data || []);
+
+      if (masterShiftsJson.success && Array.isArray(masterShiftsJson.data)) {
+        const masterShifts = masterShiftsJson.data
+          .filter((s) => !s.status || String(s.status).toLowerCase() === 'active')
+          .map((s) => ({
+            id: s.id || s._id,
+            _id: s._id || s.id,
+            name: s.name || s.shiftName,
+            type: s.type || s.shiftType || 'day',
+            startTime: s.startTime || '',
+            endTime: s.endTime || '',
+            status: s.status || 'active'
+          }))
+          .filter((s) => s.name);
+
+        setPatterns((prev) => {
+          const map = new Map();
+          prev.forEach((p) => map.set(String(p.name || '').toLowerCase(), p));
+          masterShifts.forEach((ms) => {
+            const key = String(ms.name).toLowerCase();
+            if (!map.has(key)) map.set(key, ms);
+          });
+          return Array.from(map.values());
+        });
+      }
     } catch (err) {
       console.error('Error fetching shift management data:', err);
       notify('Failed to load shift records from database.', 'error');
@@ -1867,18 +1894,6 @@ function ShiftManagement() {
                 )}
               </>
             )}
-            {tab === 'patterns' && canAdd('shifts') && (
-              <button
-                type="button"
-                className={styles.primaryButton}
-                onClick={() => {
-                  setEditingShift(null);
-                  setShiftFormOpen(true);
-                }}
-              >
-                <Plus size={13} /> Add Shift
-              </button>
-            )}
           </div>
         </header>
 
@@ -1891,15 +1906,6 @@ function ShiftManagement() {
             onClick={() => handleTabChange('roster')}
           >
             Shift Roster
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'patterns'}
-            className={`${styles.tabBtn} ${styles.tabPeach} ${tab === 'patterns' ? styles.activeTab : ''}`}
-            onClick={() => handleTabChange('patterns')}
-          >
-            Shift Patterns
           </button>
           <button
             type="button"
@@ -1971,85 +1977,6 @@ function ShiftManagement() {
                   description="Try changing your filters or date, or assign an employee to a shift."
                   actionLabel={canAdd('shifts') ? "Reset Filters" : undefined}
                   onAction={resetFilters}
-                />
-              </div>
-            )}
-          </>
-        )}
-
-        {tab === 'patterns' && (
-          <>
-            <section className={styles.sectionIntro}>
-              <div>
-                <h2 className={styles.sectionTitle}>Shift Patterns</h2>
-                <p className={styles.sectionSubtext}>
-                  Create and manage configured shift timings.
-                </p>
-              </div>
-            </section>
-            <div className={styles.filterCard}>
-              <div className={styles.filterGrid}>
-                <div className={`${styles.field} ${styles.searchField}`}>
-                  <label className={styles.fieldLabel}>Search</label>
-                  <div className={styles.searchBox}>
-                    <Search size={13} />
-                    <input
-                      className={styles.input}
-                      value={patternFilters.search}
-                      onChange={(e) => setPatternFilters((prev) => ({ ...prev, search: e.target.value }))}
-                      placeholder="Search shift name..."
-                    />
-                  </div>
-                </div>
-                <div className={styles.field}>
-                  <label className={styles.fieldLabel}>Shift Type</label>
-                  <select
-                    className={styles.select}
-                    value={patternFilters.type}
-                    onChange={(e) => setPatternFilters((prev) => ({ ...prev, type: e.target.value }))}
-                  >
-                    <option value="">All Types</option>
-                    <option value="day">Day</option>
-                    <option value="night">Night</option>
-                    <option value="rotational">Rotational</option>
-                  </select>
-                </div>
-                <div className={styles.field}>
-                  <label className={styles.fieldLabel}>Status</label>
-                  <select
-                    className={styles.select}
-                    value={patternFilters.status}
-                    onChange={(e) => setPatternFilters((prev) => ({ ...prev, status: e.target.value }))}
-                  >
-                    <option value="">All Status</option>
-                    <option value="active">Active</option>
-                    <option value="inactive">Inactive</option>
-                  </select>
-                </div>
-                <button type="button" className={styles.resetBtn} onClick={resetPatternFilters}>
-                  Reset Filters
-                </button>
-              </div>
-            </div>
-
-            {filteredPatterns.length ? (
-              <PatternTable
-                patterns={filteredPatterns}
-                onEdit={(item) => {
-                  setEditingShift(item);
-                  setShiftFormOpen(true);
-                }}
-                onDelete={deleteShift}
-                canEdit={canEdit('shifts')}
-                canDelete={canDelete('shifts')}
-              />
-            ) : (
-              <div className={styles.emptyWrap}>
-                <EmptyState
-                  title="No shifts configured."
-                  description="Create your first shift to get started."
-                  actionLabel={canAdd('shifts') ? "Add Shift" : undefined}
-                  onAction={canAdd('shifts') ? () => setShiftFormOpen(true) : undefined}
                 />
               </div>
             )}

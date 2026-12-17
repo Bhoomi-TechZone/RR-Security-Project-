@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect, useCallback } from 'react';
+import React, { useMemo, useState, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -6,7 +6,9 @@ import {
   BarChart3,
   Building2,
   CalendarClock,
+  CalendarDays,
   CheckCircle2,
+  ChevronDown,
   Database,
   Download,
   Eye,
@@ -245,6 +247,8 @@ import { downloadPfSummaryReportPdf } from '../../utils/pfSummaryReportExport';
 import PfForm2ReportView from '../../components/reports/PfForm2ReportView';
 import { downloadPfForm2Pdf } from '../../utils/pfForm2Export';
 import StatutoryReports from '../../components/payroll/StatutoryReports';
+import EmployeeEventsReportView from '../../components/reports/EmployeeEventsReportView';
+import companyStyles from '../../components/companies/CompanyForm.module.css';
 import styles from './Reports.module.css';
 
 const PAGE_SIZE = 10;
@@ -913,15 +917,15 @@ const reportMeta = {
     placeholder: 'Search employee by name, ID, UAN...'
   },
   'pf-statutory-return': {
-    title: 'PF Statutory Return',
+    title: 'PF Return',
     description: 'Monthly EPFO contribution return, breakdown & export.',
-    filters: ['month', 'company', 'department', 'employee'],
+    filters: ['month', 'company', 'location', 'department', 'employee'],
     placeholder: 'Search employee by name, ID, UAN, PF number...'
   },
   'esi-statutory-return': {
-    title: 'ESI Statutory Return',
+    title: 'ESI Return',
     description: 'Monthly ESIC contribution return, breakdown & export.',
-    filters: ['month', 'company', 'department', 'employee'],
+    filters: ['month', 'company', 'location', 'department', 'employee'],
     placeholder: 'Search insured employee by name, ID, ESI IP number...'
   },
   'esi-form-7': {
@@ -1165,7 +1169,7 @@ const ALL_REPORTS_CATALOG = [
   },
   {
     id: 'pf-statutory-return',
-    title: 'PF Statutory Return',
+    title: 'PF Return',
     desc: 'Monthly EPFO contribution return, breakdown & export.',
     category: 'pf',
     targetTab: 'pf-statutory-return',
@@ -1239,7 +1243,7 @@ const ALL_REPORTS_CATALOG = [
   },
   {
     id: 'esi-statutory-return',
-    title: 'ESI Statutory Return',
+    title: 'ESI Return',
     desc: 'Monthly ESIC contribution return, breakdown & export.',
     category: 'esi',
     targetTab: 'esi-statutory-return',
@@ -2080,17 +2084,18 @@ function ReportFilters({
   filters,
   filterOptions,
   setFilter,
-  onGenerateReport,
   onViewReport,
+  onDownloadFormat,
+  downloadingFormat,
   onResetFilters,
-  isLoading,
-  isReportGenerated,
-  isViewingReport
+  isLoading
 }) {
   const meta = reportMeta[selectedReport] || reportMeta.payroll;
   const showMonth = meta.filters.includes('month');
   const showCompany = meta.filters.includes('company');
-  const showSite = meta.filters.includes('site') || meta.filters.includes('sites') || meta.filters.includes('department');
+  const showLocation = meta.filters.includes('location');
+  const showDepartment = showLocation && meta.filters.includes('department');
+  const showSite = meta.filters.includes('site') || meta.filters.includes('sites') || (!showLocation && meta.filters.includes('department'));
   const showEmployee = meta.filters.includes('employee');
   const showCategory = meta.filters.includes('category');
   const showItemType = meta.filters.includes('itemType');
@@ -2098,32 +2103,70 @@ function ReportFilters({
 
   const categories = filterOptions.inventoryCategories || ['Uniform', 'Asset', 'Equipment', 'Security Gear'];
 
-  // Resolve selected client object if any
-  const selectedClientObj = useMemo(() => {
-    if (!filters.company || filters.company === 'All Companies' || filters.company === 'All Clients') return null;
-    const target = String(filters.company).trim().toLowerCase();
-    return (filterOptions.clients || []).find((c) => {
-      const cName = String(c.name || c.clientName || '').trim().toLowerCase();
-      const cId = String(c.clientId || c.id || c._id || '').trim().toLowerCase();
-      return cName === target || cId === target || cName.includes(target) || target.includes(cName);
-    });
-  }, [filterOptions.clients, filters.company]);
+  // Multi-select Client dropdown state
+  const [isClientDropdownOpen, setIsClientDropdownOpen] = useState(false);
+  const [clientSearchTerm, setClientSearchTerm] = useState('');
+  const clientDropdownRef = useRef(null);
 
-  // Extract distinct sites dynamically based on selected Client strictly from Sites Management
+  useEffect(() => {
+    if (!isClientDropdownOpen) return;
+    const handleClickOutside = (e) => {
+      if (clientDropdownRef.current && !clientDropdownRef.current.contains(e.target)) {
+        setIsClientDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [isClientDropdownOpen]);
+
+  const selectedClients = useMemo(() => {
+    if (!filters.company || filters.company === 'All Companies' || filters.company === 'All Clients') return [];
+    return String(filters.company).split(',').map((s) => s.trim()).filter(Boolean);
+  }, [filters.company]);
+
+  const clientOptions = useMemo(() => {
+    return Array.from(
+      new Set((filterOptions.clients || []).map((c) => (c.name || c.clientName || '').trim()).filter(Boolean))
+    );
+  }, [filterOptions.clients]);
+
+  const filteredClientOptions = useMemo(() => {
+    const q = clientSearchTerm.trim().toLowerCase();
+    return clientOptions.filter((cli) => cli.toLowerCase().includes(q));
+  }, [clientOptions, clientSearchTerm]);
+
+  const applyClientsChange = (nextList) => {
+    setFilter('company', nextList.length > 0 ? nextList.join(', ') : 'All Companies');
+    setFilter('site', 'All Sites');
+    setFilter('employee', 'All Employees');
+  };
+
+  const handleClientToggle = (cli) => {
+    const next = selectedClients.includes(cli)
+      ? selectedClients.filter((c) => c !== cli)
+      : [...selectedClients, cli];
+    applyClientsChange(next);
+  };
+
+  // Extract distinct sites dynamically based on selected Clients strictly from Sites Management
   const siteOptions = useMemo(() => {
-    // When a specific client is selected in the Client dropdown:
-    if (filters.company && filters.company !== 'All Companies' && filters.company !== 'All Clients') {
-      const selName = String(filters.company).trim().toLowerCase();
-      const selId = String(selectedClientObj?.clientId || selectedClientObj?.id || selectedClientObj?._id || '').trim().toLowerCase();
+    if (selectedClients.length > 0) {
+      const selNames = selectedClients.map((c) => c.toLowerCase());
+      const matchedClients = (filterOptions.clients || []).filter((c) => {
+        const cName = String(c.name || c.clientName || '').trim().toLowerCase();
+        return selNames.some((s) => cName === s || cName.includes(s) || s.includes(cName));
+      });
+      const selIds = new Set(
+        matchedClients.map((c) => String(c.clientId || c.id || c._id || '').trim().toLowerCase()).filter(Boolean)
+      );
 
-      // Official Sites configured in Master Sites (Sites Management) for this client
       const fromMasterSites = (filterOptions.siteRecords || [])
         .filter((s) => {
           const sCliName = String(s.clientName || '').trim().toLowerCase();
           const sCliId = String(s.clientId || s.client || '').trim().toLowerCase();
           return (
-            (selId && sCliId && sCliId === selId) ||
-            (sCliName && selName && (sCliName === selName || sCliName.includes(selName) || selName.includes(sCliName)))
+            (sCliId && selIds.has(sCliId)) ||
+            (sCliName && selNames.some((sn) => sCliName === sn || sCliName.includes(sn) || sn.includes(sCliName)))
           );
         })
         .map((s) => (s.name || s.siteName || '').trim())
@@ -2132,14 +2175,13 @@ function ReportFilters({
       return Array.from(new Set(fromMasterSites));
     }
 
-    // When "All Clients" is selected, show official master sites across organization
     if (filterOptions.siteRecords && filterOptions.siteRecords.length > 0) {
       return Array.from(new Set(filterOptions.siteRecords.map((s) => (s.name || s.siteName || '').trim()).filter(Boolean)));
     }
 
     const fromApiSites = (filterOptions.sites || []).map((s) => (typeof s === 'string' ? s : s.name || '').trim()).filter(Boolean);
     return Array.from(new Set(fromApiSites));
-  }, [filterOptions.sites, filterOptions.siteRecords, filters.company, selectedClientObj]);
+  }, [filterOptions.sites, filterOptions.siteRecords, filterOptions.clients, selectedClients]);
 
   // If site filter is selected but no longer valid in the newly filtered siteOptions, reset to 'All Sites'
   useEffect(() => {
@@ -2150,35 +2192,32 @@ function ReportFilters({
     }
   }, [siteOptions, filters.site, setFilter]);
 
-  // Filter employees dynamically based on the selected Client and Site
+  // Filter employees dynamically based on the selected Clients and Site
   const filteredEmployees = useMemo(() => {
     const list = filterOptions.employees || [];
-    const selectedComp = filters.company;
     const selectedSite = filters.site;
 
     return list.filter((emp) => {
-      // 1. Client filter
-      if (selectedComp && selectedComp !== 'All Companies' && selectedComp !== 'All Clients' && selectedComp !== 'All Companies & Clients') {
-        const selectedCompLower = String(selectedComp).trim().toLowerCase();
+      if (selectedClients.length > 0) {
         const empClient = String(emp.clientName || '').trim().toLowerCase();
         const empClientId = String(emp.clientId || '').trim().toLowerCase();
         const empComp = String(emp.companyName || '').trim().toLowerCase();
         const empSite = String(emp.site || '').trim().toLowerCase();
         const empSiteLoc = String(emp.siteLocation || '').trim().toLowerCase();
 
-        const matchesClient =
-          empClient === selectedCompLower ||
-          empClientId === selectedCompLower ||
-          empComp === selectedCompLower ||
-          (empClient && selectedCompLower.includes(empClient)) ||
-          (selectedCompLower && empClient.includes(selectedCompLower)) ||
-          (!empClient && empSite === selectedCompLower) ||
-          (!empClient && empSiteLoc === selectedCompLower);
-
-        if (!matchesClient) return false;
+        const matchesAny = selectedClients.some((sel) => {
+          const selLower = sel.toLowerCase();
+          return (
+            empClient === selLower ||
+            empClientId === selLower ||
+            empComp === selLower ||
+            (empClient && (selLower.includes(empClient) || empClient.includes(selLower))) ||
+            (!empClient && (empSite === selLower || empSiteLoc === selLower))
+          );
+        });
+        if (!matchesAny) return false;
       }
 
-      // 2. Site filter
       if (selectedSite && selectedSite !== 'All Sites') {
         const siteLower = String(selectedSite).trim().toLowerCase();
         const empSite = String(emp.site || '').trim().toLowerCase();
@@ -2195,7 +2234,7 @@ function ReportFilters({
 
       return true;
     });
-  }, [filterOptions.employees, filters.company, filters.site]);
+  }, [filterOptions.employees, selectedClients, filters.site]);
 
   // If currently selected employee does not exist in the filtered list, reset to 'All Employees'
   useEffect(() => {
@@ -2209,66 +2248,253 @@ function ReportFilters({
     }
   }, [filteredEmployees, filters.employee, setFilter]);
 
+  const reportFormats = getReportFormats(selectedReport);
+
+  const labelStyle = {
+    fontSize: '12px',
+    fontWeight: 500,
+    color: '#64748b',
+    marginBottom: '5px',
+    display: 'block'
+  };
+
+  const selectStyle = {
+    height: '38px',
+    padding: '0 12px',
+    borderRadius: '6px',
+    border: '1px solid #cbd5e1',
+    backgroundColor: '#ffffff',
+    color: '#0f172a',
+    fontSize: '13.5px',
+    outline: 'none',
+    width: '100%'
+  };
+
+  const actionBtnStyle = {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: '6px',
+    height: '33px',
+    padding: '0 12px',
+    borderRadius: '6px',
+    border: 'none',
+    backgroundColor: '#6b7280',
+    color: '#ffffff',
+    fontSize: '12.5px',
+    fontWeight: 600,
+    cursor: 'pointer',
+    whiteSpace: 'nowrap'
+  };
+
+  const MONTH_SHORT = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+
+  const formatMonthPill = (val) => {
+    const match = String(val || '').match(/^(\d{4})-(\d{2})$/);
+    if (!match) return String(val || 'MONTH');
+    const idx = Number(match[2]) - 1;
+    return `${MONTH_SHORT[idx] || match[2]}-${match[1]}`;
+  };
+
+  const shiftMonth = (delta) => {
+    const match = String(filters.month || '').match(/^(\d{4})-(\d{2})$/);
+    const now = new Date();
+    const y = match ? Number(match[1]) : now.getFullYear();
+    const m = match ? Number(match[2]) - 1 : now.getMonth();
+    const d = new Date(y, m + delta, 1);
+    const nextVal = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    setFilter('month', nextVal);
+  };
+
   return (
-    <div className={styles.filterCard}>
-      <div className={styles.filterHeader}>
-        <div className={styles.filterTitleWrap}>
-          <Filter size={16} />
-          <h3>Report Filters</h3>
-        </div>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '18px', marginBottom: '18px' }}>
+      {/* Clean Header (Matching Employee Events) */}
+      <div style={{ borderBottom: '1px solid #e2e8f0', paddingBottom: '14px' }}>
+        <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 700, color: '#0f172a' }}>
+          {meta.title}
+        </h2>
+        <p style={{ margin: '4px 0 0', fontSize: '13px', color: '#64748b' }}>
+          {meta.description}
+        </p>
       </div>
 
-      <div className={styles.filterGrid}>
-        {showMonth && (
-          <div className={styles.fieldGroup}>
-            <label>Report Month</label>
-            <input
-              type="month"
-              value={filters.month}
-              onChange={(e) => setFilter('month', e.target.value)}
-            />
-          </div>
-        )}
+      {/* Compact Required Filters Grid */}
+      {(showCompany || showSite || showLocation || showDepartment || showEmployee || showCategory || showItemType || showStatus) && (
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 215px))',
+          gap: '12px',
+          alignItems: 'end'
+        }}
+      >
 
         {showCompany && (
-          <div className={styles.fieldGroup}>
-            <label>Client</label>
-            <select
-              value={filters.company || 'All Companies'}
-              onChange={(e) => {
-                const newComp = e.target.value;
-                setFilter('company', newComp);
-                setFilter('site', 'All Sites');
-                setFilter('employee', 'All Employees');
-              }}
-            >
-              <option value="All Companies">All Clients</option>
-              {filterOptions.clients && filterOptions.clients.length > 0 && (
-                filterOptions.clients.map((cli) => {
-                  const clientName = cli.name || cli.clientName || '';
-                  const locationInfo = cli.location || cli.address ? ` (${cli.location || cli.address})` : '';
-                  return (
-                    <option key={`cli-${cli.clientId || cli._id || clientName}`} value={clientName}>
-                      {clientName}{locationInfo}
-                    </option>
-                  );
-                })
+          <div ref={clientDropdownRef}>
+            <label style={labelStyle}>
+              Client
+              {selectedClients.length > 0 && (
+                <span style={{ fontSize: '11px', color: '#2563eb', marginLeft: '6px', fontWeight: 600 }}>
+                  ({selectedClients.length} selected)
+                </span>
               )}
-            </select>
+            </label>
+            <div className={companyStyles.multiSelectContainer}>
+              <div
+                tabIndex={0}
+                role="combobox"
+                aria-expanded={isClientDropdownOpen}
+                className={`${companyStyles.multiSelectTrigger} ${isClientDropdownOpen ? companyStyles.multiSelectTriggerOpen : ''}`}
+                onClick={() => setIsClientDropdownOpen((prev) => !prev)}
+              >
+                <div className={companyStyles.multiSelectValuesWrap}>
+                  {selectedClients.length === 0 ? (
+                    <span style={{ fontSize: '13.5px', color: '#0f172a' }}>All Clients</span>
+                  ) : (
+                    <>
+                      {selectedClients.slice(0, 1).map((cli) => (
+                        <span key={cli} className={companyStyles.multiSelectTag} title={cli}>
+                          <span style={{ maxWidth: '100px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {cli}
+                          </span>
+                          <button
+                            type="button"
+                            className={companyStyles.multiSelectTagRemove}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleClientToggle(cli);
+                            }}
+                          >
+                            <X size={10} />
+                          </button>
+                        </span>
+                      ))}
+                      {selectedClients.length > 1 && (
+                        <span className={companyStyles.multiSelectMoreBadge}>
+                          +{selectedClients.length - 1} more
+                        </span>
+                      )}
+                    </>
+                  )}
+                </div>
+                <div className={companyStyles.multiSelectActionsRight}>
+                  {selectedClients.length > 0 && (
+                    <button
+                      type="button"
+                      className={companyStyles.multiSelectClearBtn}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        applyClientsChange([]);
+                      }}
+                      title="Clear all"
+                    >
+                      <X size={13} />
+                    </button>
+                  )}
+                  <ChevronDown size={15} style={{ color: '#64748b' }} />
+                </div>
+              </div>
+
+              {isClientDropdownOpen && (
+                <div className={companyStyles.multiSelectDropdownMenu} style={{ minWidth: '280px' }}>
+                  <div className={companyStyles.dropdownSearchWrap}>
+                    <Search size={14} color="#94a3b8" />
+                    <input
+                      type="text"
+                      className={companyStyles.dropdownSearchInput}
+                      placeholder="Filter clients..."
+                      value={clientSearchTerm}
+                      onChange={(e) => setClientSearchTerm(e.target.value)}
+                      onClick={(e) => e.stopPropagation()}
+                    />
+                  </div>
+                  <div className={companyStyles.dropdownControlBar}>
+                    <span className={companyStyles.dropdownSelectedCount}>
+                      {selectedClients.length} of {clientOptions.length} selected
+                    </span>
+                    <div className={companyStyles.dropdownControlActions}>
+                      <button
+                        type="button"
+                        className={companyStyles.dropdownQuickBtn}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          applyClientsChange([...clientOptions]);
+                        }}
+                      >
+                        Select All
+                      </button>
+                      <span style={{ color: '#cbd5e1' }}>•</span>
+                      <button
+                        type="button"
+                        className={companyStyles.dropdownQuickBtn}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          applyClientsChange([]);
+                        }}
+                      >
+                        Clear All
+                      </button>
+                    </div>
+                  </div>
+                  <div className={companyStyles.dropdownList}>
+                    {filteredClientOptions.length === 0 ? (
+                      <div className={companyStyles.noServicesFound}>
+                        No clients found
+                      </div>
+                    ) : (
+                      filteredClientOptions.map((cli) => {
+                        const isChecked = selectedClients.includes(cli);
+                        return (
+                          <div
+                            key={cli}
+                            className={`${companyStyles.dropdownOption} ${isChecked ? companyStyles.dropdownOptionSelected : ''}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleClientToggle(cli);
+                            }}
+                          >
+                            <input
+                              type="checkbox"
+                              className={companyStyles.dropdownCheckbox}
+                              checked={isChecked}
+                              readOnly
+                            />
+                            <span className={companyStyles.dropdownOptionText}>{cli}</span>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                  <div className={companyStyles.dropdownFooter}>
+                    <button
+                      type="button"
+                      className={companyStyles.dropdownDoneBtn}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setIsClientDropdownOpen(false);
+                      }}
+                    >
+                      Done
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         )}
 
         {showSite && (
-          <div className={styles.fieldGroup}>
-            <label>
+          <div>
+            <label style={labelStyle}>
               Sites
-              {filters.company && filters.company !== 'All Companies' && filters.company !== 'All Clients' && (
+              {selectedClients.length > 0 && (
                 <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 400, marginLeft: '6px' }}>
                   ({siteOptions.length})
                 </span>
               )}
             </label>
             <select
+              style={selectStyle}
               value={filters.site || 'All Sites'}
               onChange={(e) => {
                 setFilter('site', e.target.value);
@@ -2276,37 +2502,77 @@ function ReportFilters({
               }}
             >
               <option value="All Sites">
-                {filters.company && filters.company !== 'All Companies' && filters.company !== 'All Clients'
+                {selectedClients.length > 0
                   ? siteOptions.length > 0 ? `All Sites (${siteOptions.length})` : 'No Sites Configured'
                   : 'All Sites'}
               </option>
               {siteOptions.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        {showLocation && (
+          <div>
+            <label style={labelStyle}>
+              Locations
+              {selectedClients.length > 0 && (
+                <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 400, marginLeft: '6px' }}>
+                  ({siteOptions.length})
+                </span>
+              )}
+            </label>
+            <select
+              style={selectStyle}
+              value={filters.site || 'All Sites'}
+              onChange={(e) => setFilter('site', e.target.value)}
+            >
+              <option value="All Sites">
+                {selectedClients.length > 0
+                  ? siteOptions.length > 0 ? `All Locations (${siteOptions.length})` : 'No Locations Configured'
+                  : 'All Locations'}
+              </option>
+              {siteOptions.map((s) => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        {showDepartment && (
+          <div>
+            <label style={labelStyle}>Departments</label>
+            <select
+              style={selectStyle}
+              value={filters.department || 'All Departments'}
+              onChange={(e) => setFilter('department', e.target.value)}
+            >
+              <option value="All Departments">All Departments</option>
+              {(filterOptions.departments || []).map((dept) => (
+                <option key={dept} value={dept}>{dept}</option>
               ))}
             </select>
           </div>
         )}
 
         {showEmployee && (
-          <div className={styles.fieldGroup}>
-            <label>
+          <div>
+            <label style={labelStyle}>
               Employee
-              {((filters.company && filters.company !== 'All Companies' && filters.company !== 'All Clients') ||
-                (filters.site && filters.site !== 'All Sites')) && (
+              {(selectedClients.length > 0 || (filters.site && filters.site !== 'All Sites')) && (
                 <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 400, marginLeft: '6px' }}>
                   ({filteredEmployees.length})
                 </span>
               )}
             </label>
             <select
+              style={selectStyle}
               value={filters.employee || 'All Employees'}
               onChange={(e) => setFilter('employee', e.target.value)}
             >
               <option value="All Employees">
-                {(filters.company && filters.company !== 'All Companies' && filters.company !== 'All Clients') ||
-                (filters.site && filters.site !== 'All Sites')
+                {selectedClients.length > 0 || (filters.site && filters.site !== 'All Sites')
                   ? `All Employees (${filteredEmployees.length})`
                   : 'All Employees'}
               </option>
@@ -2320,9 +2586,10 @@ function ReportFilters({
         )}
 
         {showCategory && (
-          <div className={styles.fieldGroup}>
-            <label>Item Category</label>
+          <div>
+            <label style={labelStyle}>Item Category</label>
             <select
+              style={selectStyle}
               value={filters.category || 'All Categories'}
               onChange={(e) => setFilter('category', e.target.value)}
             >
@@ -2335,9 +2602,10 @@ function ReportFilters({
         )}
 
         {showItemType && (
-          <div className={styles.fieldGroup}>
-            <label>Item Type</label>
+          <div>
+            <label style={labelStyle}>Item Type</label>
             <select
+              style={selectStyle}
               value={filters.itemType || 'All Types'}
               onChange={(e) => setFilter('itemType', e.target.value)}
             >
@@ -2349,9 +2617,10 @@ function ReportFilters({
         )}
 
         {showStatus && (
-          <div className={styles.fieldGroup}>
-            <label>Stock Status</label>
+          <div>
+            <label style={labelStyle}>Stock Status</label>
             <select
+              style={selectStyle}
               value={filters.status || 'All Statuses'}
               onChange={(e) => setFilter('status', e.target.value)}
             >
@@ -2362,73 +2631,131 @@ function ReportFilters({
             </select>
           </div>
         )}
+      </div>
+      )}
 
-        <div className={styles.filterActionsGroup}>
-          <label style={{ visibility: 'hidden', height: '17px', margin: 0 }}>&nbsp;</label>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', height: '42px' }}>
+      {/* Unified Month Stepper + 1-Click View + Inline Download Buttons Row */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center' }}>
+        {showMonth && (
+          <div
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              height: '33px',
+              borderRadius: '6px',
+              border: '1px solid #cbd5e1',
+              overflow: 'hidden',
+              backgroundColor: '#ffffff'
+            }}
+          >
             <button
               type="button"
-              className={styles.primaryButton}
-              onClick={onGenerateReport}
-              disabled={isLoading}
+              onClick={() => shiftMonth(-1)}
+              title="Previous Month"
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '6px',
-                height: '42px',
-                whiteSpace: 'nowrap',
-                padding: '0 18px',
-                background: '#2563eb',
-                color: '#ffffff',
+                justifyContent: 'center',
+                width: '38px',
+                height: '100%',
                 border: 'none',
-                borderRadius: '8px',
-                fontSize: '13px',
-                fontWeight: 600,
-                cursor: 'pointer',
-                boxShadow: '0 1px 3px rgba(37,99,235,0.2)'
+                backgroundColor: '#6b7280',
+                color: '#ffffff',
+                cursor: 'pointer'
               }}
             >
-              <RefreshCw size={14} className={isLoading ? styles.spinIcon : ''} />
-              {isLoading ? 'Generating...' : 'Generate Report'}
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="10" />
+                <polyline points="12 8 8 12 12 16" />
+                <line x1="16" y1="12" x2="8" y2="12" />
+              </svg>
             </button>
+            <span
+              style={{
+                padding: '0 16px',
+                fontSize: '12.5px',
+                fontWeight: 500,
+                color: '#0f172a',
+                letterSpacing: '0.3px',
+                whiteSpace: 'nowrap',
+                userSelect: 'none'
+              }}
+            >
+              {formatMonthPill(filters.month)}
+            </span>
             <button
               type="button"
-              className={styles.secondaryButton}
-              onClick={onViewReport}
-              disabled={!isReportGenerated || isLoading}
-              title={isReportGenerated ? 'View generated report' : 'Please click Generate Report first'}
+              onClick={() => shiftMonth(1)}
+              title="Next Month"
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '6px',
-                height: '42px',
-                whiteSpace: 'nowrap',
-                padding: '0 16px',
-                borderRadius: '8px',
-                fontSize: '13px',
-                fontWeight: 600,
-                cursor: !isReportGenerated ? 'not-allowed' : 'pointer',
-                opacity: !isReportGenerated ? 0.55 : 1,
-                background: isReportGenerated ? (isViewingReport ? '#047857' : '#10b981') : '#f1f5f9',
-                color: isReportGenerated ? '#ffffff' : '#64748b',
-                border: isReportGenerated ? '1px solid #059669' : '1px solid #cbd5e1',
-                boxShadow: isReportGenerated ? '0 1px 3px rgba(16,185,129,0.2)' : 'none'
+                justifyContent: 'center',
+                width: '38px',
+                height: '100%',
+                border: 'none',
+                backgroundColor: '#6b7280',
+                color: '#ffffff',
+                cursor: 'pointer'
               }}
             >
-              <Eye size={15} />
-              {isViewingReport ? 'Viewing' : 'View'}
-            </button>
-            <button
-              type="button"
-              className={styles.secondaryButton}
-              onClick={onResetFilters}
-              disabled={isLoading}
-              style={{ height: '42px', padding: '0 14px', whiteSpace: 'nowrap' }}
-            >
-              Reset
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="10" />
+                <polyline points="12 16 16 12 12 8" />
+                <line x1="8" y1="12" x2="16" y2="12" />
+              </svg>
             </button>
           </div>
-        </div>
+        )}
+
+        <button
+          type="button"
+          style={actionBtnStyle}
+          onClick={onViewReport}
+          disabled={isLoading}
+        >
+          {isLoading && !downloadingFormat ? (
+            <RefreshCw size={14} className={styles.spinIcon} />
+          ) : (
+            <CalendarDays size={14} />
+          )}
+          <span>{isLoading && !downloadingFormat ? 'Loading...' : 'View'}</span>
+        </button>
+
+        {reportFormats.map((fmt) => {
+          const isCurrentDownloading = downloadingFormat === fmt;
+          const label =
+            fmt === 'Excel'
+              ? 'Download (EXCEL)'
+              : fmt === 'PDF'
+              ? 'Download (PDF)'
+              : fmt === 'CSV'
+              ? 'Download (CSV)'
+              : fmt === 'Word'
+              ? 'Download (WORD)'
+              : fmt;
+          const Icon =
+            fmt === 'Excel' || fmt === 'ESI Return'
+              ? FileSpreadsheet
+              : fmt === 'Print'
+              ? Printer
+              : FileText;
+          return (
+            <button
+              key={fmt}
+              type="button"
+              style={{
+                ...actionBtnStyle,
+                opacity: Boolean(downloadingFormat) && !isCurrentDownloading ? 0.6 : 1
+              }}
+              onClick={() => onDownloadFormat?.(fmt)}
+              disabled={Boolean(downloadingFormat) || isLoading}
+            >
+              {isCurrentDownloading ? <Loader2 size={14} className={styles.spinIcon} /> : <Icon size={14} />}
+              <span>{isCurrentDownloading ? 'Downloading...' : label}</span>
+            </button>
+          );
+        })}
       </div>
     </div>
   );
@@ -2447,6 +2774,8 @@ function ReportBody({
   isLoading,
   onGenerateReport,
   onViewReport,
+  onDownloadFormat = null,
+  downloadingFormat = null,
   onResetFilters,
   isExporting = false,
   activeCompany: passedCompany = null,
@@ -3219,19 +3548,18 @@ function ReportBody({
   };
 
   return (
-    <section className={styles.reportPanel}>
+    <section style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
       {/* Report Filter Controls (Always at top) */}
       <ReportFilters
         selectedReport={activeReport}
         filters={filters}
         filterOptions={filterOptions}
         setFilter={setFilter}
-        onGenerateReport={onGenerateReport}
         onViewReport={onViewReport}
+        onDownloadFormat={onDownloadFormat}
+        downloadingFormat={downloadingFormat}
         onResetFilters={onResetFilters}
         isLoading={isLoading}
-        isReportGenerated={isReportGenerated}
-        isViewingReport={isViewingReport}
       />
 
       {isEmployeeEvents && (
@@ -3400,116 +3728,10 @@ function ReportBody({
         />
       )}
 
-      {/* If Report is NOT generated yet, show clean call-to-action placeholder */}
-      {!isReportGenerated ? (
-        <div style={{
-          textAlign: 'center',
-          padding: '60px 24px',
-          background: '#ffffff',
-          borderRadius: '12px',
-          border: '1px solid #e2e8f0',
-          boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
-          margin: '20px 0'
-        }}>
-          <div style={{
-            width: '64px',
-            height: '64px',
-            borderRadius: '50%',
-            background: '#eff6ff',
-            color: '#2563eb',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            margin: '0 auto 16px'
-          }}>
-            <FileBarChart size={32} />
-          </div>
-          <h3 style={{ fontSize: '18px', fontWeight: '700', color: '#1e293b', margin: '0 0 8px 0' }}>
-            Report Not Generated
-          </h3>
-          <p style={{ fontSize: '14px', color: '#64748b', maxWidth: '480px', margin: '0 auto 20px', lineHeight: 1.5 }}>
-            Configure your filters above and click <strong>"Generate Report"</strong> to generate the {meta.title}.
-          </p>
-          <button
-            type="button"
-            className={styles.primaryButton}
-            onClick={onGenerateReport}
-            disabled={isLoading}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '8px',
-              padding: '10px 24px',
-              fontSize: '14px',
-              fontWeight: 600,
-              borderRadius: '8px',
-              background: '#2563eb',
-              color: '#ffffff',
-              border: 'none',
-              cursor: 'pointer',
-              boxShadow: '0 2px 4px rgba(37,99,235,0.2)'
-            }}
-          >
-            <RefreshCw size={15} className={isLoading ? styles.spinIcon : ''} />
-            {isLoading ? 'Generating Report...' : 'Generate Report'}
-          </button>
-        </div>
-      ) : !isViewingReport ? (
-        <div style={{
-          textAlign: 'center',
-          padding: '60px 24px',
-          background: '#ffffff',
-          borderRadius: '12px',
-          border: '1px solid #e2e8f0',
-          boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
-          margin: '20px 0'
-        }}>
-          <div style={{
-            width: '64px',
-            height: '64px',
-            borderRadius: '50%',
-            background: '#f0fdf4',
-            color: '#16a34a',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            margin: '0 auto 16px'
-          }}>
-            <CheckCircle2 size={36} color="#16a34a" />
-          </div>
-          <h3 style={{ fontSize: '18px', fontWeight: '700', color: '#1e293b', margin: '0 0 8px 0' }}>
-            Report Generated Successfully
-          </h3>
-          <p style={{ fontSize: '14px', color: '#64748b', maxWidth: '480px', margin: '0 auto 20px', lineHeight: 1.5 }}>
-            {meta.title} records are generated and ready. Click <strong>"View"</strong> to view the report.
-          </p>
-          <button
-            type="button"
-            className={styles.primaryButton}
-            onClick={onViewReport}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '8px',
-              padding: '10px 24px',
-              fontSize: '14px',
-              fontWeight: 600,
-              borderRadius: '8px',
-              background: '#10b981',
-              color: '#ffffff',
-              border: 'none',
-              cursor: 'pointer',
-              boxShadow: '0 2px 4px rgba(16,185,129,0.25)'
-            }}
-          >
-            <Eye size={16} />
-            View Report
-          </button>
-        </div>
-      ) : isLoading ? (
+      {!isViewingReport ? null : isLoading ? (
         <div className={styles.loadingOverlay}>
           <div className={styles.loadingSpinner} />
-          <p>Generating {meta.title} from MongoDB...</p>
+          <p>Loading {meta.title}...</p>
         </div>
       ) : (
         <>
@@ -3615,8 +3837,21 @@ function ReportBody({
           activeReport === 'employee-events' ||
           activeReport === 'employee-events-report') ? (
         <>
-          <div id="report-preview-capture-area" className={styles.reportPreviewCaptureArea}>
-            {(activeReport === 'attendance' || activeReport === 'billing' || activeReport === 'employee' || activeReport === 'inventory' || activeReport === 'employee-events' || activeReport === 'employee-events-report') && (
+          <div
+            id="report-preview-capture-area"
+            className={`${styles.reportPreviewCaptureArea} ${
+              activeReport === 'attendance' ||
+              activeReport === 'billing' ||
+              activeReport === 'employee' ||
+              activeReport === 'employee-master' ||
+              activeReport === 'inventory' ||
+              activeReport === 'employee-events' ||
+              activeReport === 'employee-events-report'
+                ? styles.reportPreviewCaptureAreaBordered
+                : ''
+            }`}
+          >
+            {(activeReport === 'attendance' || activeReport === 'billing' || activeReport === 'employee' || activeReport === 'employee-master' || activeReport === 'inventory' || activeReport === 'employee-events' || activeReport === 'employee-events-report') && (
               <div className={styles.standardReportDocHeader}>
                 <div className={styles.standardReportHeaderTop}>
                   <div className={styles.standardReportCompanyBlock}>
@@ -5489,10 +5724,26 @@ function Reports() {
     try {
       setDownloadingFormat(targetFormat);
       setIsLoading(true);
+      let activeReportData = enrichedReportData;
+      if (!isReportGenerated || !activeReportData) {
+        const fetched = await fetchActiveReportData();
+        if (fetched) {
+          setIsReportGenerated(true);
+          activeReportData = {
+            ...fetched,
+            companyInfo: {
+              ...effectiveCompany,
+              ...(fetched.companyInfo || {})
+            },
+            employer: fetched.employer || effectiveCompany?.name,
+            contractor: fetched.contractor || effectiveCompany
+          };
+        }
+      }
       await triggerReportExport({
         format: targetFormat,
         selectedReport: activeReport,
-        reportData: enrichedReportData,
+        reportData: activeReportData,
         filters,
         activeCompany,
         selectedOptions: activeOptions,
@@ -6072,14 +6323,21 @@ function Reports() {
         const filteredPayroll = rawPayroll.filter((r) => {
           const empInfo = empMap.get(String(r.employeeId || r.employeeCode || '').trim().toLowerCase()) || {};
           if (filters.company && filters.company !== 'All Companies' && filters.company !== 'All Clients') {
-            const targetComp = filters.company.trim().toLowerCase();
+            const selectedTargets = String(filters.company).split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
             const rComp = String(r.clientName || empInfo.clientName || r.companyName || '').trim().toLowerCase();
-            if (rComp !== targetComp && !rComp.includes(targetComp) && !targetComp.includes(rComp)) return false;
+            if (selectedTargets.length > 0 && !selectedTargets.some((t) => rComp === t || rComp.includes(t) || t.includes(rComp))) {
+              return false;
+            }
           }
-          if (filters.site && filters.site !== 'All Sites') {
+          if (filters.site && filters.site !== 'All Sites' && filters.site !== 'All Locations') {
             const targetSite = filters.site.trim().toLowerCase();
             const rSite = String(r.site || r.siteLocation || empInfo.site || empInfo.siteLocation || r.location || '').trim().toLowerCase();
             if (rSite !== targetSite && !rSite.includes(targetSite) && !targetSite.includes(rSite)) return false;
+          }
+          if (filters.department && filters.department !== 'All Departments') {
+            const targetDept = filters.department.trim().toLowerCase();
+            const rDept = String(r.department || empInfo.department || '').trim().toLowerCase();
+            if (rDept !== targetDept) return false;
           }
           if (filters.employee && filters.employee !== 'All Employees') {
             const targetEmp = filters.employee.trim().toLowerCase();
@@ -6286,12 +6544,18 @@ function Reports() {
     }
   };
 
-  const handleViewReport = () => {
-    if (!isReportGenerated) {
-      setToastMessage('⚠️ Please click "Generate Report" first. Report has not been generated yet.');
-      return;
+  const handleViewReport = async () => {
+    setIsLoading(true);
+    try {
+      await fetchActiveReportData();
+      setIsReportGenerated(true);
+      setIsViewingReport(true);
+    } catch (err) {
+      console.error('Error viewing report:', err);
+      setToastMessage(`Error loading report: ${err.message}`);
+    } finally {
+      setIsLoading(false);
     }
-    setIsViewingReport(true);
   };
 
   const handleResetFilters = () => {
@@ -6735,7 +6999,7 @@ function Reports() {
             </div>
 
             {/* Explorer Page Header */}
-            <header className={styles.pageHeader} style={{ marginBottom: '16px' }}>
+            <header className={styles.pageHeader} style={{ marginBottom: '0px' }}>
               <div className={styles.pageHeaderContent} style={{ width: '100%' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <BarChart3 size={18} color="#2563eb" />
@@ -6859,7 +7123,7 @@ function Reports() {
         ) : (
           <>
             {/* Active Report Header & Navigation */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
               <div className={styles.breadcrumb} style={{ margin: 0 }}>
                 <span
                   onClick={() => navigate(`${panelPrefix}/dashboard`)}
@@ -6883,98 +7147,6 @@ function Reports() {
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginLeft: 'auto' }}>
-                {isReportGenerated && reportData && (
-                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                    {getReportFormats(activeReport).map((fmt) => {
-                      const isCurrentDownloading = downloadingFormat === fmt;
-                      let bg = '#16a34a';
-                      let hoverBg = '#15803d';
-                      let text = '#ffffff';
-                      let border = 'none';
-                      let Icon = FileSpreadsheet;
-
-                      if (fmt === 'PDF') {
-                        bg = '#dc2626';
-                        hoverBg = '#b91c1c';
-                        Icon = Download;
-                      } else if (fmt === 'CSV') {
-                        bg = '#0284c7';
-                        hoverBg = '#0369a1';
-                        Icon = FileText;
-                      } else if (fmt === 'Word') {
-                        bg = '#2563eb';
-                        hoverBg = '#1d4ed8';
-                        Icon = FileText;
-                      } else if (fmt === 'PF Return (ECR)') {
-                        bg = '#0d9488';
-                        hoverBg = '#0f766e';
-                        Icon = FileText;
-                      } else if (fmt === 'ESI Return') {
-                        bg = '#0d9488';
-                        hoverBg = '#0f766e';
-                        Icon = FileSpreadsheet;
-                      } else if (fmt === 'Print') {
-                        bg = '#ffffff';
-                        hoverBg = '#f8fafc';
-                        text = '#334155';
-                        border = '1px solid #cbd5e1';
-                        Icon = Printer;
-                      }
-
-                      return (
-                        <button
-                          key={fmt}
-                          type="button"
-                          onClick={() => handleDirectDownload(fmt)}
-                          disabled={Boolean(downloadingFormat) || isLoading}
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '6px',
-                            padding: '8px 14px',
-                            borderRadius: '8px',
-                            fontSize: '12.5px',
-                            fontWeight: 600,
-                            cursor: Boolean(downloadingFormat) || isLoading ? 'not-allowed' : 'pointer',
-                            background: bg,
-                            color: text,
-                            border,
-                            transition: 'all 0.15s ease',
-                            whiteSpace: 'nowrap',
-                            opacity: Boolean(downloadingFormat) && !isCurrentDownloading ? 0.6 : 1
-                          }}
-                          onMouseEnter={(e) => {
-                            if (!Boolean(downloadingFormat) && !isLoading) {
-                              e.currentTarget.style.background = hoverBg;
-                            }
-                          }}
-                          onMouseLeave={(e) => {
-                            e.currentTarget.style.background = bg;
-                          }}
-                          title={
-                            fmt === 'PF Return (ECR)'
-                              ? 'Download PF Return (ECR) as .txt'
-                              : fmt === 'ESI Return'
-                              ? 'Download ESI Return as .xlsx'
-                              : `Download ${reportMeta[activeReport]?.title || ''} as ${fmt}`
-                          }
-                        >
-                          {isCurrentDownloading ? (
-                            <>
-                              <Loader2 size={14} className={styles.spinner} />
-                              <span>Generating...</span>
-                            </>
-                          ) : (
-                            <>
-                              <Icon size={14} />
-                              <span>{fmt}</span>
-                            </>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
                 <button
                   type="button"
                   onClick={handleBackToReports}
@@ -7006,44 +7178,55 @@ function Reports() {
               </div>
             </div>
 
-            <ReportBody
-              activeReport={activeReport}
-              searchTerm={searchTerm}
-              filters={filters}
-              filterOptions={filterOptions}
-              setFilter={(key, value) => {
-                if (key === 'activeReport') {
-                  if (value) navigate(`${panelPrefix}/reports?tab=${value}`);
-                  else handleBackToReports();
-                } else if (key === 'searchTerm') {
-                  setSearchTerm(value);
-                } else {
-                  updateFilter(key, value);
-                }
-              }}
-              reportData={enrichedReportData}
-              isLoading={isLoading}
-              onGenerateReport={handleGenerateReport}
-              onViewReport={handleViewReport}
-              onResetFilters={handleResetFilters}
-              isExporting={isExportingPdf}
-              activeCompany={activeCompany}
-              isReportGenerated={isReportGenerated}
-              isViewingReport={isViewingReport}
-              salarySheet1Options={salarySheet1Options}
-              setSalarySheet1Options={setSalarySheet1Options}
-              salarySheet2Options={salarySheet2Options}
-              setSalarySheet2Options={setSalarySheet2Options}
-              payslipOptions={payslipOptions}
-              setPayslipOptions={setPayslipOptions}
-              employeeMasterOptions={employeeMasterOptions}
-              setEmployeeMasterOptions={setEmployeeMasterOptions}
-              payrollOptions={payrollOptions}
-              setPayrollOptions={setPayrollOptions}
-              statutoryConfig={statutoryConfig || enrichedReportData?.statutoryConfig}
-              onSaveOptionsToDatabase={handleSaveOptionsToDatabase}
-              onOpenExportModal={() => setIsExportOpen(true)}
-            />
+            {activeReport === 'employee-events' || activeReport === 'employee-events-report' ? (
+              <EmployeeEventsReportView
+                companyId={activeCompanyId}
+                activeCompany={activeCompany}
+                filterOptions={filterOptions}
+                onToast={(msg) => setToastMessage(msg)}
+              />
+            ) : (
+              <ReportBody
+                activeReport={activeReport}
+                searchTerm={searchTerm}
+                filters={filters}
+                filterOptions={filterOptions}
+                setFilter={(key, value) => {
+                  if (key === 'activeReport') {
+                    if (value) navigate(`${panelPrefix}/reports?tab=${value}`);
+                    else handleBackToReports();
+                  } else if (key === 'searchTerm') {
+                    setSearchTerm(value);
+                  } else {
+                    updateFilter(key, value);
+                  }
+                }}
+                reportData={enrichedReportData}
+                isLoading={isLoading}
+                onGenerateReport={handleGenerateReport}
+                onViewReport={handleViewReport}
+                onDownloadFormat={handleDirectDownload}
+                downloadingFormat={downloadingFormat}
+                onResetFilters={handleResetFilters}
+                isExporting={isExportingPdf}
+                activeCompany={activeCompany}
+                isReportGenerated={isReportGenerated}
+                isViewingReport={isViewingReport}
+                salarySheet1Options={salarySheet1Options}
+                setSalarySheet1Options={setSalarySheet1Options}
+                salarySheet2Options={salarySheet2Options}
+                setSalarySheet2Options={setSalarySheet2Options}
+                payslipOptions={payslipOptions}
+                setPayslipOptions={setPayslipOptions}
+                employeeMasterOptions={employeeMasterOptions}
+                setEmployeeMasterOptions={setEmployeeMasterOptions}
+                payrollOptions={payrollOptions}
+                setPayrollOptions={setPayrollOptions}
+                statutoryConfig={statutoryConfig || enrichedReportData?.statutoryConfig}
+                onSaveOptionsToDatabase={handleSaveOptionsToDatabase}
+                onOpenExportModal={() => setIsExportOpen(true)}
+              />
+            )}
           </>
         )}
 

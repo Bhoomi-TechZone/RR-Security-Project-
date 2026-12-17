@@ -89,7 +89,6 @@ const NAV_GROUPS = [
           { path: '/admin/hr-management/requests', name: 'Requests' },
           { path: '/admin/employees/transfer', name: 'Employee Transfer' },
           { path: '/admin/greetings', name: 'Greetings' },
-          { path: '/admin/upcoming-events', name: 'Events' },
           { path: '/admin/notifications?tab=announcements', name: 'Announcements' },
           { path: '/admin/letter-management', name: 'Letter Management' },
         ]
@@ -187,7 +186,6 @@ const NAV_GROUPS = [
         hasDropdown: true,
         subItems: [
           { path: '/admin/leave?tab=balances', name: 'Employee Balances' },
-          { path: '/admin/leave?tab=master', name: 'Leave Master' },
           { path: '/admin/leave?tab=calendar', name: 'Roster & Calendar' },
           { path: '/admin/leave?tab=encashment', name: 'Leave Encashment' },
         ]

@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { X, Loader2, ChevronLeft, ChevronRight, Image, ChevronDown, Search, Check, Save, Users, CreditCard } from 'lucide-react';
+import { X, Loader2, ChevronLeft, ChevronRight, Image, ChevronDown, Search, Check, Save, Users, CreditCard, Key, Eye, EyeOff, Sparkles, Copy, Mail, Send, ShieldCheck, Lock, AlertCircle } from 'lucide-react';
 import { useCompany } from '../../context/CompanyContext';
+import authService from '../../services/authService';
 import clientService from '../../services/clientService';
 import employeeService from '../../services/employeeService';
 import masterService from '../../services/masterService';
 import storageService from '../../services/storageService';
 import styles from './CompanyForm.module.css';
+import credStyles from './ClientCredentialsModal.module.css';
 import ClientSummaryStep from './ClientSummaryStep';
 import { INVOICE_TYPES, INDIAN_STATES } from '../billing/billingConstants';
 
@@ -66,9 +68,14 @@ function CompanyForm({
     name: '',
     logo: null,
     gstin: '',
+    panNumber: '',
     clientType: 'Regular',
     contactPerson: '',
     contactNumber: '',
+    email: '',
+    password: '',
+    enablePortalAccess: true,
+    recipientEmail: '',
     contractStartDate: '',
     contractEndDate: '',
     status: 'active',
@@ -98,6 +105,10 @@ function CompanyForm({
   const [assignedEmployees, setAssignedEmployees] = useState([]);
   const [loadingEmployees, setLoadingEmployees] = useState(false);
   const [clientInvoices, setClientInvoices] = useState([]);
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
+  const [copiedLoginId, setCopiedLoginId] = useState(false);
+  const [isSendingLoginEmail, setIsSendingLoginEmail] = useState(false);
+  const [loginStatusMsg, setLoginStatusMsg] = useState({ text: '', type: '' });
 
   useEffect(() => {
     let isMounted = true;
@@ -182,9 +193,14 @@ function CompanyForm({
         name: company.name || '',
         logo: company.logo || null,
         gstin: company.gstin || '',
+        panNumber: company.panNumber || company.pan || '',
         clientType: company.clientType || company.invoiceType || 'Regular',
         contactPerson: company.contactPerson || '',
         contactNumber: company.contactNumber || '',
+        email: company.email || '',
+        password: company.savedPassword || company.password || '',
+        enablePortalAccess: company.enablePortalAccess !== false && company.enablePortalAccess !== 'false',
+        recipientEmail: (company.email || company.authorizedSignatoryEmail || company.contactPersonEmail || '').trim(),
         contractStartDate: company.contractStartDate || '',
         contractEndDate: company.contractEndDate || '',
         status: company.status || 'active',
@@ -217,9 +233,14 @@ function CompanyForm({
         name: '',
         logo: null,
         gstin: '',
+        panNumber: '',
         clientType: 'Regular',
         contactPerson: '',
         contactNumber: '',
+        email: '',
+        password: '',
+        enablePortalAccess: true,
+        recipientEmail: '',
         contractStartDate: '',
         contractEndDate: '',
         status: 'active',
@@ -519,7 +540,11 @@ function CompanyForm({
       services: serviceArray,
       logo: formData.logo || null,
       initials,
-      gstin: (formData.gstin || '').toUpperCase()
+      email: (formData.email || formData.recipientEmail || '').trim(),
+      gstin: (formData.gstin || '').trim().toUpperCase(),
+      panNumber: (formData.panNumber || '').trim().toUpperCase(),
+      ...(formData.password ? { password: formData.password } : {}),
+      enablePortalAccess: Boolean(formData.enablePortalAccess)
     };
 
     try {
@@ -1173,7 +1198,8 @@ function CompanyForm({
       { id: 'section-basic', number: '02', label: 'Basic Details' },
       { id: 'section-address', number: '03', label: 'Address' },
       { id: 'section-employees', number: '04', label: 'Employees' },
-      { id: 'section-billing', number: '05', label: 'Billing' }
+      { id: 'section-billing', number: '05', label: 'Billing' },
+      { id: 'section-login', number: '06', label: 'Login Access' }
     ];
 
     return (
@@ -1368,8 +1394,8 @@ function CompanyForm({
                   </div>
                 </div>
 
-                {/* Row 2: Contact Person, Contact Number */}
-                <div className={styles.empTwoColRow}>
+                {/* Row 2: Contact Person, Contact Number, Email */}
+                <div className={styles.empThreeColRow}>
                   <div className={styles.formGroup}>
                     <label htmlFor="contactPerson" className={styles.label}>
                       Contact Person
@@ -1396,6 +1422,21 @@ function CompanyForm({
                       className={styles.input}
                       placeholder="Enter contact number"
                       value={formData.contactNumber || ''}
+                      onChange={handleChange}
+                    />
+                  </div>
+
+                  <div className={styles.formGroup}>
+                    <label htmlFor="email" className={styles.label}>
+                      Email
+                    </label>
+                    <input
+                      id="email"
+                      name="email"
+                      type="email"
+                      className={styles.input}
+                      placeholder="e.g. contact@clientcompany.com"
+                      value={formData.email || ''}
                       onChange={handleChange}
                     />
                   </div>
@@ -1610,7 +1651,7 @@ function CompanyForm({
                   </div>
                 </div>
 
-                {/* Row 4: GSTIN Number, Contract Start Date */}
+                {/* Row 4: GSTIN Number, PAN Number */}
                 <div className={styles.empTwoColRow}>
                   <div className={styles.formGroup}>
                     <label htmlFor="gstin" className={styles.label}>
@@ -1629,6 +1670,25 @@ function CompanyForm({
                   </div>
 
                   <div className={styles.formGroup}>
+                    <label htmlFor="panNumber" className={styles.label}>
+                      PAN Number
+                    </label>
+                    <input
+                      id="panNumber"
+                      name="panNumber"
+                      type="text"
+                      maxLength={10}
+                      className={styles.input}
+                      placeholder="e.g. ABCDE1234F"
+                      value={formData.panNumber || ''}
+                      onChange={handleChange}
+                    />
+                  </div>
+                </div>
+
+                {/* Row 5: Contract Start Date, Contract End Date, Status */}
+                <div className={styles.empThreeColRow}>
+                  <div className={styles.formGroup}>
                     <label htmlFor="contractStartDate" className={styles.label}>
                       Contract Start Date
                     </label>
@@ -1644,10 +1704,7 @@ function CompanyForm({
                       <span className={styles.errorText}>{errors.contractStartDate}</span>
                     )}
                   </div>
-                </div>
 
-                {/* Row 5: Contract End Date, Status */}
-                <div className={styles.empTwoColRow}>
                   <div className={styles.formGroup}>
                     <label htmlFor="contractEndDate" className={styles.label}>
                       Contract End Date
@@ -2164,6 +2221,356 @@ function CompanyForm({
                   </table>
                 </div>
               )}
+            </section>
+
+            {/* 06. Login Access */}
+            <section
+              id="section-login"
+              className={styles.empSectionCard}
+              style={{ display: activeSection === 'section-login' ? 'block' : 'none' }}
+            >
+              {(() => {
+                const loginClientId = formData.clientId || autoClientId;
+                const loginClientName = formData.name || company?.name || 'New Client';
+                const loginInitial = (
+                  company?.initials ||
+                  loginClientName
+                    .split(' ')
+                    .filter(Boolean)
+                    .slice(0, 2)
+                    .map((w) => w[0])
+                    .join('') ||
+                  'CL'
+                ).toUpperCase();
+                const currentRecipientEmail = (formData.recipientEmail || formData.email || '').trim();
+                const hasEmailInput = currentRecipientEmail.length > 0;
+                const isEmailValid = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(currentRecipientEmail);
+                const showEmailError = hasEmailInput && !isEmailValid;
+
+                const saveCredentialsAction = async (sendWelcomeEmail) => {
+                  const pwd = formData.password || '';
+                  if (pwd && pwd.length < 6) {
+                    setLoginStatusMsg({ text: 'Please enter a secure password with at least 6 characters.', type: 'error' });
+                    return;
+                  }
+                  if (!pwd && formData.enablePortalAccess && !company?.password && !company?.savedPassword) {
+                    setLoginStatusMsg({
+                      text: 'Please set an account password for this client to enable portal login access.',
+                      type: 'error'
+                    });
+                    return;
+                  }
+                  if (sendWelcomeEmail && !isEmailValid) {
+                    setLoginStatusMsg({ text: 'Please enter a valid recipient email address first.', type: 'error' });
+                    return;
+                  }
+                  if (hasEmailInput && !isEmailValid) {
+                    setLoginStatusMsg({ text: 'Please enter a valid email address (e.g. client@company.com).', type: 'error' });
+                    return;
+                  }
+
+                  const targetId = company?._id || company?.id || company?.clientId;
+                  const token = authService.getToken();
+                  if (!token || !targetId) return;
+
+                  setIsSendingLoginEmail(true);
+                  setLoginStatusMsg({ text: '', type: '' });
+                  try {
+                    const API_BASE = import.meta.env.VITE_API_URL;
+                    const res = await fetch(`${API_BASE}/clients/${targetId}`, {
+                      method: 'PUT',
+                      headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`,
+                        'x-company-id': currentCompanyId
+                      },
+                      body: JSON.stringify({
+                        ...(pwd ? { password: pwd } : {}),
+                        ...(currentRecipientEmail ? { email: currentRecipientEmail } : {}),
+                        enablePortalAccess: Boolean(formData.enablePortalAccess),
+                        sendWelcomeEmail,
+                        recipientEmail: currentRecipientEmail
+                      })
+                    });
+                    const data = await res.json();
+                    if (!res.ok) throw new Error(data.message || 'Failed to save client credentials.');
+                    window.dispatchEvent(new CustomEvent('clients-updated'));
+                    setLoginStatusMsg({
+                      text: sendWelcomeEmail
+                        ? `✓ Credentials updated and Welcome Email dispatched to ${currentRecipientEmail}!`
+                        : '✓ Client login credentials saved successfully.',
+                      type: 'success'
+                    });
+                  } catch (err) {
+                    setLoginStatusMsg({
+                      text: err.message || 'Failed to save client credentials.',
+                      type: 'error'
+                    });
+                  } finally {
+                    setIsSendingLoginEmail(false);
+                  }
+                };
+
+                return (
+                  <>
+                    <div className={styles.empSectionHeader}>
+                      <div className={styles.empSectionHeaderLeft}>
+                        <div className={credStyles.iconWrap}>
+                          <Key size={18} strokeWidth={2.2} />
+                        </div>
+                        <div>
+                          <h2 className={styles.empSectionTitle}>Client Login Credentials</h2>
+                          <p className={styles.empSectionSubtitle}>
+                            View, set password and manage client portal login access
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Client Summary Card */}
+                    <div className={credStyles.clientCard} style={{ marginBottom: '18px' }}>
+                      <div className={credStyles.avatarBox}>
+                        <span>{loginInitial}</span>
+                      </div>
+                      <div className={credStyles.clientMeta}>
+                        <div className={credStyles.clientNameRow}>
+                          <span className={credStyles.clientName}>{loginClientName}</span>
+                          <span className={credStyles.clientIdBadge}>{loginClientId}</span>
+                        </div>
+                        <div className={credStyles.clientSub}>
+                          Contact: {formData.contactPerson || 'Authorized Representative'}{' '}
+                          {formData.contactNumber ? `• ${formData.contactNumber}` : ''}
+                        </div>
+                      </div>
+                    </div>
+
+                    {loginStatusMsg.text && (
+                      <div
+                        className={credStyles.errorAlert}
+                        style={{
+                          marginBottom: '16px',
+                          ...(loginStatusMsg.type === 'success'
+                            ? { background: '#f0fdf4', color: '#15803d', borderColor: '#bbf7d0' }
+                            : {})
+                        }}
+                      >
+                        {loginStatusMsg.text}
+                      </div>
+                    )}
+
+                    {/* 2-Column Form Grid */}
+                    <div className={credStyles.formGrid}>
+                      {/* Left Column: Client Login ID */}
+                      <div className={credStyles.field}>
+                        <div className={credStyles.fieldLabelRow}>
+                          <label htmlFor="cred-client-id" className={credStyles.fieldLabel}>
+                            Client Login ID / Username
+                          </label>
+                          <button
+                            type="button"
+                            className={credStyles.quickGenBtn}
+                            onClick={() => {
+                              if (loginClientId) {
+                                navigator.clipboard.writeText(loginClientId);
+                                setCopiedLoginId(true);
+                                setTimeout(() => setCopiedLoginId(false), 2000);
+                              }
+                            }}
+                          >
+                            {copiedLoginId ? <Check size={12} color="#16a34a" /> : <Copy size={12} />}
+                            <span>{copiedLoginId ? 'Copied' : 'Copy ID'}</span>
+                          </button>
+                        </div>
+                        <div className={credStyles.inputWrapper}>
+                          <input
+                            id="cred-client-id"
+                            type="text"
+                            className={`${credStyles.input} ${credStyles.readOnlyInput}`}
+                            value={loginClientId}
+                            readOnly
+                            disabled
+                            tabIndex="-1"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Right Column: Account Password */}
+                      <div className={credStyles.field}>
+                        <div className={credStyles.fieldLabelRow}>
+                          <label htmlFor="cred-password" className={credStyles.fieldLabel}>
+                            Account Password *
+                          </label>
+                          <button
+                            type="button"
+                            className={credStyles.quickGenBtn}
+                            onClick={() => {
+                              const cleanName = (loginClientName.trim().split(' ')[0] || 'Client').replace(/[^a-zA-Z]/g, '') || 'Client';
+                              const cleanPrefix = cleanName.charAt(0).toUpperCase() + cleanName.slice(1).toLowerCase();
+                              const cleanCode = (loginClientId || '001').replace(/[^a-zA-Z0-9]/g, '');
+                              setFormData((prev) => ({ ...prev, password: `${cleanPrefix}@${cleanCode || '2026'}` }));
+                              setShowLoginPassword(true);
+                              setLoginStatusMsg({ text: '', type: '' });
+                            }}
+                          >
+                            <Sparkles size={12} />
+                            <span>Generate New</span>
+                          </button>
+                        </div>
+                        <div className={credStyles.inputWrapper}>
+                          <input
+                            id="cred-password"
+                            type={showLoginPassword ? 'text' : 'password'}
+                            className={`${credStyles.input} ${credStyles.inputWithBtn}`}
+                            placeholder="Enter or generate password (min 6 chars)"
+                            value={formData.password || ''}
+                            onChange={(e) => {
+                              setFormData((prev) => ({ ...prev, password: e.target.value }));
+                              setLoginStatusMsg({ text: '', type: '' });
+                            }}
+                            autoComplete="new-password"
+                          />
+                          <button
+                            type="button"
+                            className={credStyles.inputActionBtn}
+                            onClick={() => setShowLoginPassword((prev) => !prev)}
+                            aria-label={showLoginPassword ? 'Hide password' : 'View password'}
+                          >
+                            {showLoginPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Left Column: Portal Access Status */}
+                      <div className={credStyles.field}>
+                        <label htmlFor="cred-portal-access" className={credStyles.fieldLabel}>
+                          Client Portal Login Access
+                        </label>
+                        <select
+                          id="cred-portal-access"
+                          className={credStyles.select}
+                          value={formData.enablePortalAccess ? 'true' : 'false'}
+                          onChange={(e) =>
+                            setFormData((prev) => ({ ...prev, enablePortalAccess: e.target.value === 'true' }))
+                          }
+                        >
+                          <option value="true">Enabled (Client can login)</option>
+                          <option value="false">Disabled (Login blocked)</option>
+                        </select>
+                        <span className={credStyles.fieldHint}>
+                          Controls whether client can access deployed workforce &amp; billing portal.
+                        </span>
+                      </div>
+
+                      {/* Right Column: Recipient Email Address */}
+                      <div className={credStyles.field}>
+                        <div className={credStyles.fieldLabelRow}>
+                          <label htmlFor="cred-email" className={credStyles.fieldLabel}>
+                            Recipient Email Address *
+                          </label>
+                          {isEmailValid ? (
+                            <span className={credStyles.verifiedTag}>
+                              <Check size={11} strokeWidth={2.5} /> Valid Email
+                            </span>
+                          ) : showEmailError ? (
+                            <span className={credStyles.invalidTag}>
+                              <AlertCircle size={11} strokeWidth={2.5} /> Invalid Email
+                            </span>
+                          ) : null}
+                        </div>
+                        <div className={credStyles.inputWrapper}>
+                          <div
+                            className={`${credStyles.inputPrefixIcon} ${
+                              showEmailError
+                                ? credStyles.prefixIconError
+                                : isEmailValid
+                                  ? credStyles.prefixIconSuccess
+                                  : ''
+                            }`}
+                          >
+                            <Mail size={15} />
+                          </div>
+                          <input
+                            id="cred-email"
+                            type="email"
+                            className={`${credStyles.input} ${credStyles.inputWithPrefix} ${
+                              showEmailError
+                                ? credStyles.inputError
+                                : isEmailValid
+                                  ? credStyles.inputSuccess
+                                  : ''
+                            }`}
+                            placeholder="Enter recipient email"
+                            value={formData.recipientEmail || formData.email || ''}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setFormData((prev) => ({ ...prev, recipientEmail: val, email: prev.email || val }));
+                              setLoginStatusMsg({ text: '', type: '' });
+                            }}
+                            autoComplete="email"
+                            spellCheck="false"
+                          />
+                        </div>
+                        {showEmailError ? (
+                          <span className={credStyles.fieldErrorHint}>
+                            Please enter a valid email address (e.g. name@company.com)
+                          </span>
+                        ) : isEmailValid ? (
+                          <span className={credStyles.fieldSuccessHint}>
+                            ✓ Ready to dispatch credentials to {currentRecipientEmail}
+                          </span>
+                        ) : (
+                          <span className={credStyles.fieldHint}>
+                            Please enter valid email to send credentials.
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Login Guideline Banner */}
+                    <div className={credStyles.infoBanner} style={{ marginTop: '18px' }}>
+                      <ShieldCheck size={18} style={{ flexShrink: 0, marginTop: '1px', color: '#2563eb' }} />
+                      <div>
+                        The client representative can log into the client portal at <strong>/login</strong> using their{' '}
+                        <strong>Client ID ({loginClientId})</strong> or{' '}
+                        <strong>Email ({currentRecipientEmail || 'specified email'})</strong> with this password.
+                      </div>
+                    </div>
+
+                    {/* Credential Actions in Edit Mode */}
+                    {company && (
+                      <div className={credStyles.actions} style={{ marginTop: '18px' }}>
+                        <button
+                          type="button"
+                          className={credStyles.saveOnlyBtn}
+                          onClick={() => saveCredentialsAction(false)}
+                          disabled={isSendingLoginEmail}
+                        >
+                          <Lock size={14} />
+                          <span>Save Only</span>
+                        </button>
+                        <button
+                          type="button"
+                          className={credStyles.sendEmailBtn}
+                          onClick={() => saveCredentialsAction(true)}
+                          disabled={isSendingLoginEmail || !isEmailValid}
+                        >
+                          {isSendingLoginEmail ? (
+                            <>
+                              <Loader2 size={14} className={credStyles.spinner} />
+                              <span>Sending Mail...</span>
+                            </>
+                          ) : (
+                            <>
+                              <Send size={14} />
+                              <span>Send Notification</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
             </section>
 
             {/* Bottom Save / Cancel Bar */}
