@@ -71,6 +71,25 @@ function MasterTable({
     return `${String(hour).padStart(2, '0')}:${String(minutes).padStart(2, '0')} ${suffix}`;
   };
 
+  const formatWorkingHours = (item) => {
+    if (item?.workingHours !== undefined && item?.workingHours !== null && item?.workingHours !== '') {
+      const val = String(item.workingHours).trim();
+      return /[a-zA-Z]/.test(val) ? val : `${val} hrs`;
+    }
+    if (!item?.startTime || !item?.endTime) return '—';
+    const [sh, sm] = String(item.startTime).split(':').map(Number);
+    const [eh, em] = String(item.endTime).split(':').map(Number);
+    if (isNaN(sh) || isNaN(sm) || isNaN(eh) || isNaN(em)) return '—';
+    const startMins = sh * 60 + sm;
+    let endMins = eh * 60 + em;
+    if (endMins <= startMins) endMins += 24 * 60;
+    const breakMins = Number(item.breakDuration || 0);
+    const netMins = Math.max(0, endMins - startMins - (isNaN(breakMins) ? 0 : breakMins));
+    const hrs = Math.floor(netMins / 60);
+    const mins = netMins % 60;
+    return mins === 0 ? `${hrs} hrs` : `${hrs}h ${mins}m`;
+  };
+
   if (loading) {
     return (
       <div className={styles.tableWrapper}>
@@ -196,6 +215,7 @@ function MasterTable({
                   <th>Code</th>
                   <th>Timings</th>
                   <th>Break</th>
+                  <th>Working Hours</th>
                   <th>Description</th>
                 </>
               )}
@@ -352,6 +372,7 @@ function MasterTable({
                       </span>
                     </td>
                     <td><span className={styles.countText}>{item.breakDuration || 0} mins</span></td>
+                    <td><span className={styles.countText}>{formatWorkingHours(item)}</span></td>
                     <td><span className={styles.descText}>{item.description || '—'}</span></td>
                   </>
                 )}

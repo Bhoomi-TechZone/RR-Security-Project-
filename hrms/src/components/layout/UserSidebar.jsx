@@ -238,7 +238,6 @@ const USER_NAV_GROUPS = [
         hasDropdown: true,
         subItems: [
           { path: '/user/leave?tab=balances', name: 'Employee Balances' },
-          { path: '/user/leave?tab=master', name: 'Leave Master' },
           { path: '/user/leave?tab=calendar', name: 'Roster & Calendar' },
           { path: '/user/leave?tab=encashment', name: 'Leave Encashment' },
         ]

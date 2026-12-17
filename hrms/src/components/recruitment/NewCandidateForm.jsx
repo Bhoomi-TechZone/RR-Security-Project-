@@ -141,8 +141,8 @@ function NewCandidateForm({
       <form onSubmit={onSubmit} className={styles.formGrid}>
         {/* LEFT COLUMN */}
         <div className={styles.leftColumn}>
-          {/* Candidate ID + Candidate Name */}
-          <div className={styles.twoColRow}>
+          <div className={styles.twoColRow} style={{ alignItems: 'start' }}>
+            {/* Candidate ID */}
             <div className={styles.fieldGroup}>
               <label className={styles.fieldLabel}>Candidate ID</label>
               <input
@@ -155,25 +155,110 @@ function NewCandidateForm({
               <p className={styles.helperText}>Will be auto-generated</p>
             </div>
 
-            <div className={styles.fieldGroup}>
-              <label className={styles.fieldLabel}>
-                Candidate Name <span className={styles.required}>*</span>
-              </label>
-              <input
-                type="text"
-                name="name"
-                className={styles.inputField}
-                placeholder="Enter full name"
-                value={formData.name}
-                onChange={onChange}
-                required
-              />
-              {errors.name && <span style={{ fontSize: '11.5px', color: '#dc2626' }}>{errors.name}</span>}
+            {/* Candidate Photo */}
+            <div className={styles.fieldGroup} style={{ alignItems: 'flex-start' }}>
+              <label className={styles.fieldLabel}>Candidate Photo</label>
+              {formData.photo ? (
+                <div className={companyStyles.passportLogoPreview}>
+                  <img
+                    src={formData.photo}
+                    alt="Candidate"
+                    className={companyStyles.logoPreviewImage}
+                  />
+                  <button
+                    type="button"
+                    className={companyStyles.logoRemoveBtn}
+                    onClick={() => setFormData((p) => ({ ...p, photo: '', photoName: '' }))}
+                    title="Remove Photo"
+                  >
+                    <X size={12} />
+                  </button>
+                </div>
+              ) : (
+                <label className={companyStyles.passportLogoPlaceholder}>
+                  <input
+                    type="file"
+                    accept="image/png, image/jpeg, image/jpg"
+                    className={companyStyles.hiddenFileInput}
+                    onChange={onPhotoUpload}
+                  />
+                  <Image size={22} color="#2563eb" />
+                  <span>Choose Photo</span>
+                </label>
+              )}
             </div>
-          </div>
 
-          {/* Mobile Number + WhatsApp Number */}
-          <div className={styles.twoColRow}>
+            {/* Candidate Name (First, Middle, Last with individual labels) */}
+            <div className={styles.nameRow} style={{ gridColumn: '1 / -1' }}>
+              <div className={styles.fieldGroup}>
+                <label className={styles.fieldLabel}>
+                  First Name <span className={styles.required}>*</span>
+                </label>
+                <input
+                  type="text"
+                  name="firstName"
+                  className={styles.inputField}
+                  placeholder="First Name"
+                  value={formData.firstName || ''}
+                  onChange={(e) => {
+                    const first = e.target.value;
+                    setFormData((prev) => ({
+                      ...prev,
+                      firstName: first,
+                      name: [first.trim(), (prev.middleName || '').trim(), (prev.lastName || '').trim()]
+                        .filter(Boolean)
+                        .join(' ')
+                    }));
+                  }}
+                  required
+                />
+                {errors.name && <span style={{ fontSize: '11.5px', color: '#dc2626' }}>{errors.name}</span>}
+              </div>
+
+              <div className={styles.fieldGroup}>
+                <label className={styles.fieldLabel}>Middle Name</label>
+                <input
+                  type="text"
+                  name="middleName"
+                  className={styles.inputField}
+                  placeholder="Middle Name"
+                  value={formData.middleName || ''}
+                  onChange={(e) => {
+                    const middle = e.target.value;
+                    setFormData((prev) => ({
+                      ...prev,
+                      middleName: middle,
+                      name: [(prev.firstName || '').trim(), middle.trim(), (prev.lastName || '').trim()]
+                        .filter(Boolean)
+                        .join(' ')
+                    }));
+                  }}
+                />
+              </div>
+
+              <div className={styles.fieldGroup}>
+                <label className={styles.fieldLabel}>Last Name</label>
+                <input
+                  type="text"
+                  name="lastName"
+                  className={styles.inputField}
+                  placeholder="Last Name"
+                  value={formData.lastName || ''}
+                  onChange={(e) => {
+                    const last = e.target.value;
+                    setFormData((prev) => ({
+                      ...prev,
+                      lastName: last,
+                      name: [(prev.firstName || '').trim(), (prev.middleName || '').trim(), last.trim()]
+                        .filter(Boolean)
+                        .join(' ')
+                    }));
+                  }}
+                />
+              </div>
+            </div>
+
+            {/* Mobile Number */}
             <div className={styles.fieldGroup}>
               <label className={styles.fieldLabel}>
                 Mobile Number <span className={styles.required}>*</span>
@@ -220,10 +305,8 @@ function NewCandidateForm({
                 onChange={onChange}
               />
             </div>
-          </div>
 
-          {/* Alternate Mobile + Email ID */}
-          <div className={styles.twoColRow}>
+            {/* Alternate Mobile */}
             <div className={styles.fieldGroup}>
               <label className={styles.fieldLabel}>Alternate Mobile</label>
               <input
@@ -248,10 +331,8 @@ function NewCandidateForm({
                 onChange={onChange}
               />
             </div>
-          </div>
 
-          {/* Departments + Applied For (Job Designation) */}
-          <div className={styles.twoColRow}>
+            {/* Departments */}
             <div className={styles.fieldGroup} ref={deptDropdownRef}>
               <label className={styles.fieldLabel}>
                 Departments
@@ -557,10 +638,8 @@ function NewCandidateForm({
                 <span style={{ fontSize: '11.5px', color: '#dc2626' }}>{errors.appliedFor}</span>
               )}
             </div>
-          </div>
 
-          {/* Source + Candidate Status */}
-          <div className={styles.twoColRow}>
+            {/* Source */}
             <div className={styles.fieldGroup}>
               <label className={styles.fieldLabel}>Source</label>
               <div className={styles.selectWrapper}>
@@ -597,10 +676,8 @@ function NewCandidateForm({
                 <ChevronDown size={14} className={styles.selectArrow} />
               </div>
             </div>
-          </div>
 
-          {/* Registration Date + Preferred Location */}
-          <div className={styles.twoColRow}>
+            {/* Registration Date */}
             <div className={styles.fieldGroup}>
               <label className={styles.fieldLabel}>Registration Date</label>
               <input
@@ -622,6 +699,53 @@ function NewCandidateForm({
                 value={formData.preferredLocation}
                 onChange={onChange}
               />
+            </div>
+
+            {/* Upload Resume */}
+            <div className={styles.fieldGroup} style={{ alignItems: 'flex-start' }}>
+              <label className={styles.fieldLabel}>Upload Resume</label>
+              {formData.resumeName ? (
+                <div
+                  className={companyStyles.passportLogoPreview}
+                  style={{ flexDirection: 'column', gap: '6px', padding: '10px', textAlign: 'center' }}
+                >
+                  <FileText size={22} color="#2563eb" />
+                  <span
+                    style={{
+                      fontSize: '11px',
+                      color: '#1e293b',
+                      fontWeight: 600,
+                      wordBreak: 'break-word',
+                      maxHeight: '54px',
+                      overflow: 'hidden'
+                    }}
+                    title={formData.resumeName}
+                  >
+                    {formData.resumeName}
+                  </span>
+                  <button
+                    type="button"
+                    className={companyStyles.logoRemoveBtn}
+                    onClick={() =>
+                      setFormData((p) => ({ ...p, resumeUrl: '', resumeName: '', resumeSize: '' }))
+                    }
+                    title="Remove Resume"
+                  >
+                    <X size={12} />
+                  </button>
+                </div>
+              ) : (
+                <label className={companyStyles.passportLogoPlaceholder}>
+                  <input
+                    type="file"
+                    accept=".pdf, .doc, .docx"
+                    className={companyStyles.hiddenFileInput}
+                    onChange={onResumeUpload}
+                  />
+                  <FileText size={22} color="#2563eb" />
+                  <span>Choose File</span>
+                </label>
+              )}
             </div>
           </div>
 
@@ -672,7 +796,7 @@ function NewCandidateForm({
         </div>
 
         {/* RIGHT COLUMN: Experience & Salary + Address & Uploads */}
-        <div className={styles.rightColumn}>
+        <div className={styles.rightCard}>
           {/* Experience & Salary Card */}
           <div className={styles.cardSection}>
             <div className={styles.cardSectionHeader}>
@@ -777,12 +901,12 @@ function NewCandidateForm({
             )}
           </div>
 
-          {/* Address & Documents Card */}
+          {/* Address Card */}
           <div className={styles.cardSection}>
             <div className={styles.cardSectionHeader}>
-              <h3 className={styles.cardSectionTitle}>Address &amp; Documents</h3>
+              <h3 className={styles.cardSectionTitle}>Address</h3>
               <p className={styles.cardSectionDesc}>
-                Add present address, candidate photo, and resume.
+                Add present address details for this candidate.
               </p>
             </div>
 
@@ -797,90 +921,6 @@ function NewCandidateForm({
                 value={formattedAddress}
                 onClick={openAddressModal}
               />
-            </div>
-
-            <div className={styles.twoColRow}>
-              <div className={styles.dropdownGroup} style={{ alignItems: 'center' }}>
-                <label className={styles.dropdownLabel} style={{ textAlign: 'center', width: '100%' }}>
-                  Candidate Photo
-                </label>
-                {formData.photo ? (
-                  <div className={companyStyles.passportLogoPreview}>
-                    <img
-                      src={formData.photo}
-                      alt="Candidate"
-                      className={companyStyles.logoPreviewImage}
-                    />
-                    <button
-                      type="button"
-                      className={companyStyles.logoRemoveBtn}
-                      onClick={() => setFormData((p) => ({ ...p, photo: '', photoName: '' }))}
-                      title="Remove Photo"
-                    >
-                      <X size={12} />
-                    </button>
-                  </div>
-                ) : (
-                  <label className={companyStyles.passportLogoPlaceholder}>
-                    <input
-                      type="file"
-                      accept="image/png, image/jpeg, image/jpg"
-                      className={companyStyles.hiddenFileInput}
-                      onChange={onPhotoUpload}
-                    />
-                    <Image size={22} color="#2563eb" />
-                    <span>Choose Photo</span>
-                  </label>
-                )}
-              </div>
-
-              <div className={styles.dropdownGroup} style={{ alignItems: 'center' }}>
-                <label className={styles.dropdownLabel} style={{ textAlign: 'center', width: '100%' }}>
-                  Upload Resume
-                </label>
-                {formData.resumeName ? (
-                  <div
-                    className={companyStyles.passportLogoPreview}
-                    style={{ flexDirection: 'column', gap: '6px', padding: '10px', textAlign: 'center' }}
-                  >
-                    <FileText size={22} color="#2563eb" />
-                    <span
-                      style={{
-                        fontSize: '11px',
-                        color: '#1e293b',
-                        fontWeight: 600,
-                        wordBreak: 'break-word',
-                        maxHeight: '54px',
-                        overflow: 'hidden'
-                      }}
-                      title={formData.resumeName}
-                    >
-                      {formData.resumeName}
-                    </span>
-                    <button
-                      type="button"
-                      className={companyStyles.logoRemoveBtn}
-                      onClick={() =>
-                        setFormData((p) => ({ ...p, resumeUrl: '', resumeName: '', resumeSize: '' }))
-                      }
-                      title="Remove Resume"
-                    >
-                      <X size={12} />
-                    </button>
-                  </div>
-                ) : (
-                  <label className={companyStyles.passportLogoPlaceholder}>
-                    <input
-                      type="file"
-                      accept=".pdf, .doc, .docx"
-                      className={companyStyles.hiddenFileInput}
-                      onChange={onResumeUpload}
-                    />
-                    <FileText size={22} color="#2563eb" />
-                    <span>Choose File</span>
-                  </label>
-                )}
-              </div>
             </div>
           </div>
         </div>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Power, ChevronDown, Key, Trash2 } from 'lucide-react';
+import { Power, ChevronDown, Trash2 } from 'lucide-react';
 import Dropdown from '../common/Dropdown';
 import styles from './CompanyActionMenu.module.css';
 import { usePermissions } from '../../context/PermissionContext';
@@ -26,14 +26,6 @@ function CompanyActionMenu({ company, onAction }) {
       }
     >
       <ul className={styles.menuList}>
-        {allowEdit && (
-          <li>
-            <button className={styles.menuItem} onClick={() => onAction('credentials', company)}>
-              <Key size={14} />
-              <span>Credentials</span>
-            </button>
-          </li>
-        )}
         {(allowEdit || allowDelete) && (
           <li>
             <button 

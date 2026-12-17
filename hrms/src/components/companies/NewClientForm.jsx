@@ -49,8 +49,10 @@ function NewClientForm({ onSubmit, onClose, onSwitchToDetailed }) {
   const [name, setName] = useState('');
   const [contactPerson, setContactPerson] = useState('');
   const [contactNumber, setContactNumber] = useState('');
+  const [email, setEmail] = useState('');
   const [clientType, setClientType] = useState('Regular');
   const [gstin, setGstin] = useState('');
+  const [panNumber, setPanNumber] = useState('');
   const [contractStartDate, setContractStartDate] = useState('');
   const [contractEndDate, setContractEndDate] = useState('');
   const [status, setStatus] = useState('active');
@@ -226,8 +228,10 @@ function NewClientForm({ onSubmit, onClose, onSwitchToDetailed }) {
       name: name.trim(),
       contactPerson: contactPerson.trim(),
       contactNumber: contactNumber.trim(),
+      email: email.trim(),
       clientType,
       gstin: gstin.trim().toUpperCase(),
+      panNumber: panNumber.trim().toUpperCase(),
       contractStartDate,
       contractEndDate,
       status,
@@ -291,10 +295,10 @@ function NewClientForm({ onSubmit, onClose, onSwitchToDetailed }) {
       <form onSubmit={handleSubmit} className={styles.formGrid}>
         {/* LEFT COLUMN: Core Client Details */}
         <div className={styles.leftColumn}>
-          {/* Client Logo (Passport Preview) */}
-          <div className={styles.fieldGroup}>
-            <label className={styles.fieldLabel}>Client Logo</label>
-            <div className={companyStyles.logoUploadRow}>
+          {/* Row 1: Client Logo + Client Code */}
+          <div className={styles.twoColRow} style={{ alignItems: 'start' }}>
+            <div className={styles.fieldGroup} style={{ alignItems: 'flex-start' }}>
+              <label className={styles.fieldLabel}>Client Logo</label>
               {logo ? (
                 <div className={companyStyles.passportLogoPreview}>
                   <img
@@ -313,26 +317,23 @@ function NewClientForm({ onSubmit, onClose, onSwitchToDetailed }) {
                   </button>
                 </div>
               ) : (
-                <label className={companyStyles.logoUploadBox}>
+                <label className={companyStyles.passportLogoPlaceholder}>
                   <input
                     type="file"
                     accept="image/png,image/jpeg,image/jpg,image/svg+xml,image/webp"
                     className={companyStyles.hiddenFileInput}
                     onChange={handleLogoChange}
                   />
-                  <Image size={15} color="#2563eb" />
+                  <Image size={24} color="#2563eb" />
                   <span>Choose Logo</span>
                 </label>
               )}
-              <span className={companyStyles.fileHint}>
-                Passport preview (PNG, JPG, SVG up to 3MB)
+              <span className={companyStyles.fileHint} style={{ lineHeight: '1.35' }}>
+                PNG, JPG, SVG up to 3MB
               </span>
+              {logoError && <span style={{ fontSize: '11.5px', color: '#dc2626' }}>{logoError}</span>}
             </div>
-            {logoError && <span style={{ fontSize: '11.5px', color: '#dc2626' }}>{logoError}</span>}
-          </div>
 
-          {/* Client Code + Client Name */}
-          <div className={styles.twoColRow}>
             <div className={styles.fieldGroup}>
               <label className={styles.fieldLabel}>Client Code</label>
               <input
@@ -344,7 +345,10 @@ function NewClientForm({ onSubmit, onClose, onSwitchToDetailed }) {
               />
               <p className={styles.helperText}>Will be auto-generated</p>
             </div>
+          </div>
 
+          {/* Row 2: Client Name + Contact Person */}
+          <div className={styles.twoColRow}>
             <div className={styles.fieldGroup}>
               <label className={styles.fieldLabel}>
                 Client Name <span className={styles.required}>*</span>
@@ -358,10 +362,7 @@ function NewClientForm({ onSubmit, onClose, onSwitchToDetailed }) {
                 required
               />
             </div>
-          </div>
 
-          {/* Contact Person + Contact Number */}
-          <div className={styles.twoColRow}>
             <div className={styles.fieldGroup}>
               <label className={styles.fieldLabel}>Contact Person</label>
               <input
@@ -372,7 +373,10 @@ function NewClientForm({ onSubmit, onClose, onSwitchToDetailed }) {
                 onChange={(e) => setContactPerson(e.target.value)}
               />
             </div>
+          </div>
 
+          {/* Row 3: Contact Number + Email */}
+          <div className={styles.twoColRow}>
             <div className={styles.fieldGroup}>
               <label className={styles.fieldLabel}>Contact Number</label>
               <input
@@ -381,6 +385,17 @@ function NewClientForm({ onSubmit, onClose, onSwitchToDetailed }) {
                 placeholder="Enter contact number"
                 value={contactNumber}
                 onChange={(e) => setContactNumber(e.target.value)}
+              />
+            </div>
+
+            <div className={styles.fieldGroup}>
+              <label className={styles.fieldLabel}>Email</label>
+              <input
+                type="email"
+                className={styles.inputField}
+                placeholder="e.g. contact@clientcompany.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
               />
             </div>
           </div>
@@ -581,7 +596,7 @@ function NewClientForm({ onSubmit, onClose, onSwitchToDetailed }) {
         </div>
 
         {/* RIGHT COLUMN: Optional Cards (Matching NewEmployeeForm) */}
-        <div className={styles.rightColumn}>
+        <div className={styles.rightCard}>
           {/* Tax & Documents Card */}
           <div className={styles.cardSection}>
             <div className={styles.cardSectionHeader}>
@@ -617,6 +632,18 @@ function NewClientForm({ onSubmit, onClose, onSwitchToDetailed }) {
                 placeholder="e.g. 09ABCDE1234F1Z5"
                 value={gstin}
                 onChange={(e) => setGstin(e.target.value)}
+              />
+            </div>
+
+            <div className={styles.dropdownGroup}>
+              <label className={styles.dropdownLabel}>PAN Number</label>
+              <input
+                type="text"
+                maxLength={10}
+                className={styles.inputField}
+                placeholder="e.g. ABCDE1234F"
+                value={panNumber}
+                onChange={(e) => setPanNumber(e.target.value)}
               />
             </div>
 

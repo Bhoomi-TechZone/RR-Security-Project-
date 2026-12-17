@@ -1215,7 +1215,7 @@ function CompanySetup() {
               </div>
               <div className={styles.cardBody}>
                 <div className={styles.formGrid}>
-                  <div className={styles.fullWidth}>
+                  <div>
                     <FormInput
                       id="companyName"
                       name="companyName"
@@ -1591,20 +1591,6 @@ function CompanySetup() {
               </div>
               <div className={styles.cardBody}>
                 <div className={styles.formGrid}>
-                  <div className={styles.fullWidth}>
-                    <FormInput
-                      id="address"
-                      name="address"
-                      label="Address *"
-                      type="text"
-                      placeholder="Enter complete address"
-                      value={formData.address}
-                      onChange={handleChange}
-                      icon={MapPin}
-                      required
-                    />
-                  </div>
-
                   <FormInput
                     id="state"
                     name="state"
@@ -1634,6 +1620,18 @@ function CompanySetup() {
                     value={formData.pinCode}
                     onChange={handleChange}
                     maxLength="6"
+                  />
+
+                  <FormInput
+                    id="address"
+                    name="address"
+                    label="Address *"
+                    type="text"
+                    placeholder="Enter complete address"
+                    value={formData.address}
+                    onChange={handleChange}
+                    icon={MapPin}
+                    required
                   />
                 </div>
               </div>
@@ -1805,18 +1803,18 @@ function CompanySetup() {
               type="button"
               onClick={handleCancel}
               className={styles.cancelBtn}
+              style={{ height: '34px', padding: '0 16px', fontSize: '13px' }}
               disabled={isSaving}
             >
               Cancel
             </button>
-            <PrimaryButton
+            <button
               type="submit"
-              loading={isSaving}
-              loadingText="Saving..."
+              className={styles.saveBtn}
               disabled={isSaving}
             >
-              Save Changes
-            </PrimaryButton>
+              {isSaving ? 'Saving...' : 'Save Changes'}
+            </button>
           </div>
         </form>
       </>

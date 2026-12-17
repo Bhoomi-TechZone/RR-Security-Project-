@@ -557,7 +557,7 @@ function NewOnboardingForm({
         </div>
 
         {/* RIGHT COLUMN */}
-        <div className={styles.rightColumn}>
+        <div className={styles.rightCard}>
           {/* Joining & Compliance */}
           <div className={styles.cardSection}>
             <div className={styles.cardSectionHeader}>

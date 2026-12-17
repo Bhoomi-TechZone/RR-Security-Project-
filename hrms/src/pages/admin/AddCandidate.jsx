@@ -166,8 +166,11 @@ export default function AddCandidate() {
     // 1. Candidate ID (Auto Generated)
     id: autoCandidateId,
 
-    // 2. Candidate Name (Full Name)
+    // 2. Candidate Name (First, Middle, Last + Full Name)
     name: '',
+    firstName: '',
+    middleName: '',
+    lastName: '',
 
     // 3. Mobile Number (Primary & Alternate)
     mobile: '',
@@ -318,9 +321,16 @@ export default function AddCandidate() {
       const existing = candidates.find((c) => c.id === id);
       const populate = (data) => {
         if (!isMounted || !data) return;
+        const nameParts = (data.name || '').trim().split(/\s+/).filter(Boolean);
+        const fName = data.firstName ?? (nameParts[0] || '');
+        const mName = data.middleName ?? (nameParts.length > 2 ? nameParts.slice(1, -1).join(' ') : '');
+        const lName = data.lastName ?? (nameParts.length > 1 ? nameParts[nameParts.length - 1] : '');
         setFormData({
           id: data.id || id,
           name: data.name || '',
+          firstName: fName,
+          middleName: mName,
+          lastName: lName,
           mobile: data.mobile || '',
           altMobile: data.altMobile || '',
           whatsapp: data.whatsapp || '',
@@ -822,7 +832,7 @@ export default function AddCandidate() {
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 160px', gap: '24px', alignItems: 'start' }}>
                     {/* Left Side: 2-Column Fields */}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '18px', minWidth: 0 }}>
-                      {/* Row 1: Candidate ID, Candidate Name */}
+                      {/* Row 1: Candidate ID, First Name */}
                       <div className={companyStyles.empTwoColRow}>
                         <div className={companyStyles.formGroup}>
                           <label htmlFor="id" className={companyStyles.label}>Candidate ID</label>
@@ -838,20 +848,81 @@ export default function AddCandidate() {
                         </div>
 
                         <div className={companyStyles.formGroup}>
-                          <label htmlFor="name" className={companyStyles.label}>
-                            Candidate Name (Full Name) <span className={companyStyles.required}>*</span>
+                          <label htmlFor="firstName" className={companyStyles.label}>
+                            First Name <span className={companyStyles.required}>*</span>
                           </label>
                           <input
-                            id="name"
-                            name="name"
+                            id="firstName"
+                            name="firstName"
                             type="text"
                             className={`${companyStyles.input} ${errors.name ? companyStyles.inputError : ''}`}
-                            placeholder="Enter full name (e.g. Ramesh Kumar)"
-                            value={formData.name}
-                            onChange={handleChange}
+                            placeholder="First Name"
+                            value={formData.firstName || ''}
+                            onChange={(e) => {
+                              const first = e.target.value;
+                              setFormData((prev) => ({
+                                ...prev,
+                                firstName: first,
+                                name: [first.trim(), (prev.middleName || '').trim(), (prev.lastName || '').trim()]
+                                  .filter(Boolean)
+                                  .join(' ')
+                              }));
+                              if (errors.name) setErrors((prev) => ({ ...prev, name: '' }));
+                            }}
                             required
                           />
                           {errors.name && <span className={companyStyles.errorText}>{errors.name}</span>}
+                        </div>
+                      </div>
+
+                      {/* Row 1B: Middle Name, Last Name */}
+                      <div className={companyStyles.empTwoColRow}>
+                        <div className={companyStyles.formGroup}>
+                          <label htmlFor="middleName" className={companyStyles.label}>
+                            Middle Name
+                          </label>
+                          <input
+                            id="middleName"
+                            name="middleName"
+                            type="text"
+                            className={companyStyles.input}
+                            placeholder="Middle Name"
+                            value={formData.middleName || ''}
+                            onChange={(e) => {
+                              const middle = e.target.value;
+                              setFormData((prev) => ({
+                                ...prev,
+                                middleName: middle,
+                                name: [(prev.firstName || '').trim(), middle.trim(), (prev.lastName || '').trim()]
+                                  .filter(Boolean)
+                                  .join(' ')
+                              }));
+                            }}
+                          />
+                        </div>
+
+                        <div className={companyStyles.formGroup}>
+                          <label htmlFor="lastName" className={companyStyles.label}>
+                            Last Name
+                          </label>
+                          <input
+                            id="lastName"
+                            name="lastName"
+                            type="text"
+                            className={companyStyles.input}
+                            placeholder="Last Name"
+                            value={formData.lastName || ''}
+                            onChange={(e) => {
+                              const last = e.target.value;
+                              setFormData((prev) => ({
+                                ...prev,
+                                lastName: last,
+                                name: [(prev.firstName || '').trim(), (prev.middleName || '').trim(), last.trim()]
+                                  .filter(Boolean)
+                                  .join(' ')
+                              }));
+                            }}
+                          />
                         </div>
                       </div>
 
