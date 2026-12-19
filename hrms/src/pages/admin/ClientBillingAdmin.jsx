@@ -37,142 +37,12 @@ import ConfirmModal from '../../components/common/ConfirmModal';
 import Dropdown from '../../components/common/Dropdown';
 import InvoiceBuilder from '../../components/billing/InvoiceBuilder';
 import InvoicePreview from '../../components/billing/InvoicePreview';
-
-// Initial realistic billing records for client organizations
-const INITIAL_INVOICES = [
-  {
-    id: 'inv-nx-101',
-    invoiceNo: 'INV-2026-1001',
-    clientId: 'CL-NEXUS-01',
-    clientName: 'Nexus Corporate Towers',
-    gstin: '07AAACN1234D1Z5',
-    address: 'Plot 45, Sector 18, Commercial Belt, Cyber City',
-    billingPeriod: 'October 2026',
-    issueDate: '2026-10-01',
-    dueDate: '2026-10-15',
-    guardCount: 12,
-    ratePerGuard: 25000,
-    slaCharges: 10000,
-    baseAmount: 310000,
-    gstAmount: 55800,
-    grossAmount: 365800,
-    paidAmount: 365800,
-    pendingAmount: 0,
-    status: 'Paid',
-    notes: 'Standard 24x7 security personnel and perimeter patrol contract.',
-    paymentMode: 'NEFT / RTGS (UTR: HDFC874639201)'
-  },
-  {
-    id: 'inv-al-102',
-    invoiceNo: 'INV-2026-1002',
-    clientId: 'CL-ALPHA-02',
-    clientName: 'Alpha Logistics Hub',
-    gstin: '09AABCA9876E1Z2',
-    address: 'Warehouse Complex 12, Transport Nagar, Bareilly',
-    billingPeriod: 'October 2026',
-    issueDate: '2026-10-01',
-    dueDate: '2026-10-15',
-    guardCount: 16,
-    ratePerGuard: 24000,
-    slaCharges: 15000,
-    baseAmount: 399000,
-    gstAmount: 71820,
-    grossAmount: 470820,
-    paidAmount: 250000,
-    pendingAmount: 220820,
-    status: 'Partially Paid',
-    notes: 'Gate access control, loading bay supervisors and night surveillance.',
-    paymentMode: 'Partially settled via Bank Transfer'
-  },
-  {
-    id: 'inv-ap-103',
-    invoiceNo: 'INV-2026-1003',
-    clientId: 'CL-APEX-03',
-    clientName: 'Apex Healthcare & Multi-Specialty',
-    gstin: '07AAACA4455F1Z9',
-    address: 'Medical Enclave, Civil Lines, Bareilly, UP',
-    billingPeriod: 'October 2026',
-    issueDate: '2026-10-01',
-    dueDate: '2026-10-15',
-    guardCount: 10,
-    ratePerGuard: 26000,
-    slaCharges: 8000,
-    baseAmount: 268000,
-    gstAmount: 48240,
-    grossAmount: 316240,
-    paidAmount: 0,
-    pendingAmount: 316240,
-    status: 'Pending',
-    notes: 'Hospital triage security, emergency ward guards, and female marshals.',
-    paymentMode: 'Awaiting client approval'
-  },
-  {
-    id: 'inv-ms-104',
-    invoiceNo: 'INV-2026-0901',
-    clientId: 'CL-METRO-04',
-    clientName: 'Metro Smart City Infrastructure',
-    gstin: '09AAACM7788K1Z3',
-    address: 'Smart City Administrative Block, Phase 2, Bareilly',
-    billingPeriod: 'September 2026',
-    issueDate: '2026-09-01',
-    dueDate: '2026-09-15',
-    guardCount: 8,
-    ratePerGuard: 25000,
-    slaCharges: 5000,
-    baseAmount: 205000,
-    gstAmount: 36900,
-    grossAmount: 241900,
-    paidAmount: 0,
-    pendingAmount: 241900,
-    status: 'Overdue',
-    notes: 'Government municipal site monitoring & entry post security.',
-    paymentMode: 'Escalation reminder sent'
-  },
-  {
-    id: 'inv-hz-105',
-    invoiceNo: 'INV-2026-0902',
-    clientId: 'CL-HORIZON-05',
-    clientName: 'Horizon Industrial Estate',
-    gstin: '09AAACH5566L1Z4',
-    address: 'Parsakhera Industrial Zone, Bareilly, Uttar Pradesh',
-    billingPeriod: 'September 2026',
-    issueDate: '2026-09-01',
-    dueDate: '2026-09-15',
-    guardCount: 14,
-    ratePerGuard: 25000,
-    slaCharges: 12000,
-    baseAmount: 362000,
-    gstAmount: 65160,
-    grossAmount: 427160,
-    paidAmount: 427160,
-    pendingAmount: 0,
-    status: 'Paid',
-    notes: 'Heavy vehicle checkpoint guards and armed patrolling units.',
-    paymentMode: 'Direct RTGS settlement'
-  },
-  {
-    id: 'inv-nx-106',
-    invoiceNo: 'INV-2026-1101',
-    clientId: 'CL-NEXUS-01',
-    clientName: 'Nexus Corporate Towers',
-    gstin: '07AAACN1234D1Z5',
-    address: 'Plot 45, Sector 18, Commercial Belt, Cyber City',
-    billingPeriod: 'November 2026',
-    issueDate: '2026-11-01',
-    dueDate: '2026-11-15',
-    guardCount: 12,
-    ratePerGuard: 25000,
-    slaCharges: 10000,
-    baseAmount: 310000,
-    gstAmount: 55800,
-    grossAmount: 365800,
-    paidAmount: 0,
-    pendingAmount: 365800,
-    status: 'Draft',
-    notes: 'Draft monthly security deployment invoice awaiting final attendance sign-off.',
-    paymentMode: 'Draft - Not Issued'
-  }
-];
+import { useCompany } from '../../context/CompanyContext';
+import { usePermissions } from '../../context/PermissionContext';
+import invoiceService from '../../services/invoiceService';
+import clientService from '../../services/clientService';
+import masterService from '../../services/masterService';
+import storageService from '../../services/storageService';
 
 const formatDateDMY = (dateStr) => {
   if (!dateStr) return '-';
@@ -202,23 +72,17 @@ const getDueDays = (inv) => {
   return diffDays > 0 ? diffDays : '-';
 };
 
-const STORAGE_KEY = 'novaspark_admin_client_invoices';
-
 function ClientBillingAdmin() {
-  const [invoices, setInvoices] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch (e) {
-      console.warn('Could not parse saved admin invoices:', e);
-    }
-    return INITIAL_INVOICES;
-  });
+  const { activeCompany } = useCompany();
+  const { canAdd, canEdit, canDelete, canExport, canPrint } = usePermissions();
+  const companyId = activeCompany?.companyId || activeCompany?._id || activeCompany?.id || '';
 
-  const [loading, setLoading] = useState(false);
+  const [invoices, setInvoices] = useState([]);
+  const [clients, setClients] = useState([]);
+  const [banks, setBanks] = useState([]);
+  const [nextInvoiceSeqNo, setNextInvoiceSeqNo] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [clientFilter, setClientFilter] = useState('all');
@@ -240,18 +104,61 @@ function ClientBillingAdmin() {
   const [deleteConfirm, setDeleteConfirm] = useState({ isOpen: false, invoice: null });
   const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
 
-  // Persist to localStorage
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(invoices));
-    } catch (e) {
-      console.warn('Could not save invoices to localStorage:', e);
-    }
-  }, [invoices]);
-
   const showToast = (message, type = 'success') => {
     setToast({ show: true, message, type });
   };
+
+  // Load isolated company invoices, clients, banks, and next invoice sequence from backend DB
+  const fetchBillingData = async (showSyncToast = false) => {
+    if (!companyId) {
+      setInvoices([]);
+      setClients([]);
+      setBanks([]);
+      setLoading(false);
+      return;
+    }
+    try {
+      setLoading(true);
+      const [invRes, nextNoRes, clientsRes, banksRes] = await Promise.allSettled([
+        invoiceService.getInvoices(companyId),
+        invoiceService.getNextInvoiceNumber(companyId),
+        clientService.getClients(companyId),
+        masterService.getMasters('banks', companyId)
+      ]);
+
+      if (invRes.status === 'fulfilled') {
+        setInvoices(Array.isArray(invRes.value) ? invRes.value : []);
+      } else {
+        setInvoices([]);
+      }
+      if (nextNoRes.status === 'fulfilled' && nextNoRes.value) {
+        setNextInvoiceSeqNo(nextNoRes.value);
+      }
+      if (clientsRes.status === 'fulfilled') {
+        setClients(Array.isArray(clientsRes.value) ? clientsRes.value : []);
+      }
+      if (banksRes.status === 'fulfilled') {
+        setBanks(Array.isArray(banksRes.value) ? banksRes.value : []);
+      }
+
+      if (showSyncToast) {
+        showToast('Billing data synced with database.', 'success');
+      }
+    } catch (err) {
+      console.error('Error loading billing data:', err);
+      showToast(err?.message || 'Failed to load company billing data.', 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    setViewMode('list');
+    setSelectedInvoice(null);
+    setEditingInvoice(null);
+    fetchBillingData(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [companyId]);
 
   // Distinct lists for filters
   const uniqueClients = useMemo(() => {
@@ -355,65 +262,101 @@ function ClientBillingAdmin() {
   };
 
   const nextInvoiceNo = useMemo(() => {
+    if (nextInvoiceSeqNo) return nextInvoiceSeqNo;
     const year = new Date().getFullYear();
     const seq = 1001 + invoices.length;
     return `INV-${year}-${seq}`;
-  }, [invoices.length]);
+  }, [nextInvoiceSeqNo, invoices.length]);
 
-  const handleBuilderSave = (payload, { saveAndNew } = {}) => {
-    setInvoices((prev) => {
-      const exists = prev.some((inv) => inv.id === payload.id);
-      if (exists) {
-        return prev.map((inv) => (inv.id === payload.id ? payload : inv));
+  const handleBuilderSave = async (payload, { saveAndNew } = {}) => {
+    if (!companyId) {
+      showToast('Please select an active company first.', 'error');
+      return;
+    }
+
+    try {
+      setIsSaving(true);
+      // Upload any pending supporting attachments on Save
+      let finalAttachments = [];
+      if (Array.isArray(payload.attachments) && payload.attachments.length > 0) {
+        finalAttachments = await Promise.all(
+          payload.attachments.map(async (att) => {
+            if (att?._pendingFile instanceof File) {
+              const uploaded = await storageService.uploadFile(att._pendingFile, 'invoices', companyId);
+              return {
+                name: att.name,
+                size: att.size,
+                url: uploaded.url,
+                key: uploaded.key,
+                contentType: uploaded.contentType
+              };
+            }
+            const clean = { ...att };
+            delete clean._pendingFile;
+            return clean;
+          })
+        );
       }
-      return [payload, ...prev];
-    });
 
-    showToast(
-      editingInvoice
-        ? `Invoice ${payload.invoiceNo} updated successfully!`
-        : `Invoice ${payload.invoiceNo} saved successfully!`,
-      'success'
-    );
+      const apiPayload = {
+        ...payload,
+        companyId,
+        attachments: finalAttachments
+      };
 
-    if (saveAndNew) {
-      setEditingInvoice(null);
-    } else {
-      setEditingInvoice(null);
-      setSelectedInvoice(payload);
-      setViewMode('preview');
+      const savedInvoice = editingInvoice?.id
+        ? await invoiceService.updateInvoice(companyId, editingInvoice.id, {
+            ...apiPayload,
+            pdfUrl: '' // Force fresh PDF archive in preview after edits
+          })
+        : await invoiceService.createInvoice(companyId, apiPayload);
+
+      setInvoices((prev) => {
+        const exists = prev.some((inv) => inv.id === savedInvoice.id);
+        if (exists) {
+          return prev.map((inv) => (inv.id === savedInvoice.id ? savedInvoice : inv));
+        }
+        return [savedInvoice, ...prev];
+      });
+
+      invoiceService.getNextInvoiceNumber(companyId).then((n) => {
+        if (n) setNextInvoiceSeqNo(n);
+      }).catch(() => {});
+
+      showToast(
+        editingInvoice
+          ? `Invoice ${savedInvoice.invoiceNo} updated successfully!`
+          : `Invoice ${savedInvoice.invoiceNo} saved successfully!`,
+        'success'
+      );
+
+      if (saveAndNew) {
+        setEditingInvoice(null);
+      } else {
+        setEditingInvoice(null);
+        setSelectedInvoice(savedInvoice);
+        setViewMode('preview');
+      }
+    } catch (err) {
+      console.error('Failed to save invoice:', err);
+      showToast(err?.message || 'Failed to save invoice to database.', 'error');
+    } finally {
+      setIsSaving(false);
     }
   };
 
-  const handleStatusChange = (invoiceId, newStatus) => {
-    setInvoices((prev) =>
-      prev.map((inv) => {
-        if (inv.id !== invoiceId) return inv;
-        if (newStatus === 'Paid') {
-          return {
-            ...inv,
-            status: 'Paid',
-            paidAmount: inv.grossAmount,
-            pendingAmount: 0,
-            paymentMode: 'Marked Paid by Admin'
-          };
-        }
-        if (newStatus === 'Cancelled') {
-          return {
-            ...inv,
-            status: 'Cancelled',
-            pendingAmount: 0,
-            paymentMode: 'Cancelled by Admin'
-          };
-        }
-        return {
-          ...inv,
-          status: newStatus,
-          paymentMode: newStatus === 'Draft' ? 'Draft - Not Issued' : 'Pending Client Settlement'
-        };
-      })
-    );
-    showToast(`Invoice status updated to ${newStatus === 'Pending' ? 'Open' : newStatus}.`, 'success');
+  const handleStatusChange = async (invoiceId, newStatus) => {
+    try {
+      const updated = await invoiceService.updateStatus(companyId, invoiceId, newStatus);
+      setInvoices((prev) => prev.map((inv) => (inv.id === invoiceId ? updated : inv)));
+      if (selectedInvoice && selectedInvoice.id === invoiceId) {
+        setSelectedInvoice(updated);
+      }
+      showToast(`Invoice status updated to ${newStatus === 'Pending' ? 'Open' : newStatus}.`, 'success');
+    } catch (err) {
+      console.error('Status update failed:', err);
+      showToast(err?.message || 'Failed to update invoice status.', 'error');
+    }
   };
 
   const openPaymentModal = (inv) => {
@@ -434,7 +377,7 @@ function ClientBillingAdmin() {
   };
 
   // Handle Record Payment
-  const handleRecordPaymentSubmit = (e) => {
+  const handleRecordPaymentSubmit = async (e) => {
     e.preventDefault();
     if (!paymentModalInvoice) return;
 
@@ -453,46 +396,50 @@ function ClientBillingAdmin() {
       return;
     }
 
-    const currentPaid = paymentModalInvoice.paidAmount || 0;
-    const newPaid = Math.min(paymentModalInvoice.grossAmount, currentPaid + totalSettled);
-    const newPending = Math.max(0, paymentModalInvoice.grossAmount - newPaid);
-    const newStatus = newPending === 0 ? 'Paid' : 'Partially Paid';
-    const trimmedRef = paymentRef.trim();
-    const trimmedBank = receiverBank.trim();
-    const modeSummary = `${paymentMode}${trimmedRef ? ` (Ref: ${trimmedRef})` : ''}${trimmedBank ? ` • ${trimmedBank}` : ''}`;
+    try {
+      const updated = await invoiceService.recordPayment(companyId, paymentModalInvoice.id, {
+        receivedAmount: receivedVal,
+        tdsAmount: tdsVal,
+        paymentMode,
+        paymentRef: paymentRef.trim(),
+        receiverBank: receiverBank.trim()
+      });
 
-    const applyUpdate = (inv) => ({
-      ...inv,
-      paidAmount: newPaid,
-      receivedAmount: (inv.receivedAmount || 0) + receivedVal,
-      tdsAmount: (inv.tdsAmount || 0) + tdsVal,
-      pendingAmount: newPending,
-      status: newStatus,
-      paymentRef: trimmedRef || inv.paymentRef,
-      receiverBank: trimmedBank || inv.receiverBank,
-      paymentMode: modeSummary
-    });
+      setInvoices((prev) =>
+        prev.map((inv) => (inv.id === paymentModalInvoice.id ? updated : inv))
+      );
+      if (selectedInvoice && selectedInvoice.id === paymentModalInvoice.id) {
+        setSelectedInvoice(updated);
+      }
 
-    setInvoices((prev) =>
-      prev.map((inv) => (inv.id === paymentModalInvoice.id ? applyUpdate(inv) : inv))
-    );
-    if (selectedInvoice && selectedInvoice.id === paymentModalInvoice.id) {
-      setSelectedInvoice((prev) => (prev ? applyUpdate(prev) : prev));
+      const invNo = paymentModalInvoice.invoiceNo;
+      closePaymentModal();
+      showToast(
+        `Receipt of ₹${receivedVal.toLocaleString('en-IN')}${tdsVal > 0 ? ` + TDS ₹${tdsVal.toLocaleString('en-IN')}` : ''} recorded for ${invNo}.`,
+        'success'
+      );
+    } catch (err) {
+      console.error('Payment recording failed:', err);
+      showToast(err?.message || 'Failed to record payment.', 'error');
     }
-
-    closePaymentModal();
-    showToast(
-      `Receipt of ₹${receivedVal.toLocaleString('en-IN')}${tdsVal > 0 ? ` + TDS ₹${tdsVal.toLocaleString('en-IN')}` : ''} recorded for ${paymentModalInvoice.invoiceNo}.`,
-      'success'
-    );
   };
 
   // Handle Delete/Void Invoice
-  const handleDeleteInvoice = () => {
+  const handleDeleteInvoice = async () => {
     if (!deleteConfirm.invoice) return;
-    setInvoices((prev) => prev.filter((i) => i.id !== deleteConfirm.invoice.id));
-    showToast(`Invoice ${deleteConfirm.invoice.invoiceNo} voided successfully.`, 'success');
-    setDeleteConfirm({ isOpen: false, invoice: null });
+    try {
+      await invoiceService.deleteInvoice(companyId, deleteConfirm.invoice.id);
+      setInvoices((prev) => prev.filter((i) => i.id !== deleteConfirm.invoice.id));
+      if (selectedInvoice && selectedInvoice.id === deleteConfirm.invoice.id) {
+        setSelectedInvoice(null);
+        setViewMode('list');
+      }
+      showToast(`Invoice ${deleteConfirm.invoice.invoiceNo} deleted successfully.`, 'success');
+      setDeleteConfirm({ isOpen: false, invoice: null });
+    } catch (err) {
+      console.error('Delete invoice failed:', err);
+      showToast(err?.message || 'Failed to delete invoice.', 'error');
+    }
   };
 
   // Export Summary to CSV
@@ -535,15 +482,6 @@ function ClientBillingAdmin() {
     }
   };
 
-  // Quick Client Selector Presets
-  const CLIENT_PRESETS = [
-    { name: 'Nexus Corporate Towers', id: 'CL-NEXUS-01', gstin: '07AAACN1234D1Z5', address: 'Plot 45, Sector 18, Commercial Belt, Cyber City' },
-    { name: 'Alpha Logistics Hub', id: 'CL-ALPHA-02', gstin: '09AABCA9876E1Z2', address: 'Warehouse Complex 12, Transport Nagar, Bareilly' },
-    { name: 'Apex Healthcare & Multi-Specialty', id: 'CL-APEX-03', gstin: '07AAACA4455F1Z9', address: 'Medical Enclave, Civil Lines, Bareilly, UP' },
-    { name: 'Metro Smart City Infrastructure', id: 'CL-METRO-04', gstin: '09AAACM7788K1Z3', address: 'Smart City Administrative Block, Phase 2, Bareilly' },
-    { name: 'Horizon Industrial Estate', id: 'CL-HORIZON-05', gstin: '09AAACH5566L1Z4', address: 'Parsakhera Industrial Zone, Bareilly, Uttar Pradesh' }
-  ];
-
   return (
     <AdminLayout>
       <div className={styles.container}>
@@ -559,7 +497,11 @@ function ClientBillingAdmin() {
           <InvoiceBuilder
             editingInvoice={editingInvoice}
             invoices={invoices}
+            clients={clients}
+            banks={banks}
+            companyName={activeCompany?.name || ''}
             nextInvoiceNo={nextInvoiceNo}
+            isSaving={isSaving}
             onSave={handleBuilderSave}
             onCancel={() => {
               setEditingInvoice(null);
@@ -570,20 +512,28 @@ function ClientBillingAdmin() {
           <InvoicePreview
             invoices={invoices}
             selectedInvoice={selectedInvoice}
+            companyId={companyId}
+            banks={banks}
+            canCreate={canAdd('clients')}
+            canEdit={canEdit('clients')}
+            canDelete={canDelete('clients')}
+            canExport={canExport('clients') || canPrint('clients')}
             onSelectInvoice={(inv) => setSelectedInvoice(inv)}
             onCreateNew={() => openCreateModal(null)}
             onEditInvoice={(inv) => openCreateModal(inv)}
             onRecordPayment={(inv) => openPaymentModal(inv)}
             onMarkStatus={(id, status) => {
               handleStatusChange(id, status);
-              setSelectedInvoice((prev) =>
-                prev && prev.id === id ? { ...prev, status } : prev
-              );
             }}
             onVoidInvoice={(inv) => setDeleteConfirm({ isOpen: true, invoice: inv })}
             onDownloadPdf={(inv) =>
               showToast(`Downloading Tax Invoice PDF: ${inv.invoiceNo}`, 'success')
             }
+            onInvoicePdfUploaded={(updatedInv) => {
+              if (!updatedInv) return;
+              setInvoices((prev) => prev.map((i) => (i.id === updatedInv.id ? updatedInv : i)));
+              setSelectedInvoice((prev) => (prev && prev.id === updatedInv.id ? updatedInv : prev));
+            }}
             onClose={() => {
               setSelectedInvoice(null);
               setViewMode('list');
@@ -607,38 +557,36 @@ function ClientBillingAdmin() {
             <button
               type="button"
               className={styles.refreshBtn}
-              onClick={() => {
-                setLoading(true);
-                setTimeout(() => {
-                  setLoading(false);
-                  showToast('Billing data synced with live client rosters.', 'success');
-                }, 500);
-              }}
+              onClick={() => fetchBillingData(true)}
               title="Refresh Billing Data"
               aria-label="Refresh Billing Data"
             >
               <RefreshCw size={13} className={loading ? styles.spinning : ''} />
             </button>
 
-            <button
-              type="button"
-              className={styles.exportBtn}
-              onClick={handleExportStatement}
-              title="Export all client invoices to Excel/CSV"
-            >
-              <FileSpreadsheet size={13} />
-              <span>Export Statement</span>
-            </button>
+            {canExport('clients') && (
+              <button
+                type="button"
+                className={styles.exportBtn}
+                onClick={handleExportStatement}
+                title="Export all client invoices to Excel/CSV"
+              >
+                <FileSpreadsheet size={13} />
+                <span>Export Statement</span>
+              </button>
+            )}
 
-            <button
-              type="button"
-              className={styles.newInvoiceBtn}
-              onClick={() => openCreateModal(null)}
-              title="Create new Tax Invoice for Client"
-            >
-              <Plus size={14} />
-              <span>New Invoice</span>
-            </button>
+            {canAdd('clients') && (
+              <button
+                type="button"
+                className={styles.newInvoiceBtn}
+                onClick={() => openCreateModal(null)}
+                title="Create new Tax Invoice for Client"
+              >
+                <Plus size={14} />
+                <span>New Invoice</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -853,10 +801,18 @@ function ClientBillingAdmin() {
                 </tr>
               </thead>
               <tbody>
-                {filteredInvoices.length === 0 ? (
+                {loading ? (
                   <tr>
                     <td colSpan="9" className={styles.emptyCell}>
-                      No client billing statements matched your search or filter criteria.
+                      Loading company invoices...
+                    </td>
+                  </tr>
+                ) : filteredInvoices.length === 0 ? (
+                  <tr>
+                    <td colSpan="9" className={styles.emptyCell}>
+                      {invoices.length === 0
+                        ? 'No invoices created for this company yet. Click "+ New Invoice" to create one.'
+                        : 'No client billing statements matched your search or filter criteria.'}
                     </td>
                   </tr>
                 ) : (
@@ -894,7 +850,7 @@ function ClientBillingAdmin() {
                           {dueDays}
                         </td>
                         <td className={styles.alignCenter} onClick={(e) => e.stopPropagation()}>
-                          {isDraft ? (
+                          {isDraft && canEdit('clients') ? (
                             <Dropdown
                               align="center"
                               trigger={
@@ -968,35 +924,39 @@ function ClientBillingAdmin() {
                             }
                           >
                             <ul className={styles.menuList}>
-                              <li>
-                                <button
-                                  type="button"
-                                  className={styles.menuItem}
-                                  onClick={() => {
-                                    if (isPaid || isCancelled || (inv.pendingAmount || 0) <= 0) {
-                                      showToast(
-                                        `Invoice ${inv.invoiceNo} has no pending balance.`,
-                                        'info'
-                                      );
-                                      return;
-                                    }
+                              {canEdit('clients') && (
+                                <li>
+                                  <button
+                                    type="button"
+                                    className={styles.menuItem}
+                                    onClick={() => {
+                                      if (isPaid || isCancelled || (inv.pendingAmount || 0) <= 0) {
+                                        showToast(
+                                          `Invoice ${inv.invoiceNo} has no pending balance.`,
+                                          'info'
+                                        );
+                                        return;
+                                      }
                                       openPaymentModal(inv);
                                     }}
-                                >
-                                  <CreditCard size={14} color="#059669" />
-                                  <span>Receipt</span>
-                                </button>
-                              </li>
-                              <li>
-                                <button
-                                  type="button"
-                                  className={styles.menuItem}
-                                  onClick={() => openCreateModal(inv)}
-                                >
-                                  <Edit3 size={14} />
-                                  <span>Edit</span>
-                                </button>
-                              </li>
+                                  >
+                                    <CreditCard size={14} color="#059669" />
+                                    <span>Receipt</span>
+                                  </button>
+                                </li>
+                              )}
+                              {canEdit('clients') && (
+                                <li>
+                                  <button
+                                    type="button"
+                                    className={styles.menuItem}
+                                    onClick={() => openCreateModal(inv)}
+                                  >
+                                    <Edit3 size={14} />
+                                    <span>Edit</span>
+                                  </button>
+                                </li>
+                              )}
                               <li>
                                 <button
                                   type="button"
@@ -1004,29 +964,33 @@ function ClientBillingAdmin() {
                                   onClick={() => openPreview(inv)}
                                 >
                                   <Printer size={14} />
-                                  <span>Print</span>
+                                  <span>{canPrint('clients') || canExport('clients') ? 'View / Print' : 'View'}</span>
                                 </button>
                               </li>
-                              <li>
-                                <button
-                                  type="button"
-                                  className={`${styles.menuItem} ${styles.deleteItem}`}
-                                  onClick={() => setDeleteConfirm({ isOpen: true, invoice: inv })}
-                                >
-                                  <Trash2 size={14} />
-                                  <span>Delete</span>
-                                </button>
-                              </li>
-                              <li>
-                                <button
-                                  type="button"
-                                  className={styles.menuItem}
-                                  onClick={() => handleStatusChange(inv.id, 'Cancelled')}
-                                >
-                                  <X size={14} />
-                                  <span>Cancel</span>
-                                </button>
-                              </li>
+                              {canDelete('clients') && (
+                                <li>
+                                  <button
+                                    type="button"
+                                    className={`${styles.menuItem} ${styles.deleteItem}`}
+                                    onClick={() => setDeleteConfirm({ isOpen: true, invoice: inv })}
+                                  >
+                                    <Trash2 size={14} />
+                                    <span>Delete</span>
+                                  </button>
+                                </li>
+                              )}
+                              {canEdit('clients') && (
+                                <li>
+                                  <button
+                                    type="button"
+                                    className={styles.menuItem}
+                                    onClick={() => handleStatusChange(inv.id, 'Cancelled')}
+                                  >
+                                    <X size={14} />
+                                    <span>Cancel</span>
+                                  </button>
+                                </li>
+                              )}
                             </ul>
                           </Dropdown>
                         </td>

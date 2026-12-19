@@ -33,7 +33,10 @@ function UsersTable({
   onSuspendUser,
   onResetAccess,
   onAddUser,
-  externalStatusFilter = 'all'
+  externalStatusFilter = 'all',
+  canAdd = true,
+  canEdit = true,
+  canDelete = true
 }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
@@ -281,15 +284,17 @@ function UsersTable({
                             <Eye size={15} />
                           </button>
 
-                          <button
-                            type="button"
-                            className={styles.btnEdit}
-                            onClick={() => onEditUser(user)}
-                            title="Edit user"
-                            aria-label="Edit user"
-                          >
-                            <Edit2 size={15} />
-                          </button>
+                          {canEdit && (
+                            <button
+                              type="button"
+                              className={styles.btnEdit}
+                              onClick={() => onEditUser(user)}
+                              title="Edit user"
+                              aria-label="Edit user"
+                            >
+                              <Edit2 size={15} />
+                            </button>
+                          )}
 
                           <Dropdown
                             align="right"
@@ -310,42 +315,46 @@ function UsersTable({
                                   <Eye size={14} /><span>View Details & Access</span>
                                 </button>
                               </li>
-                              <li className={styles.dropdownItem}>
-                                <button type="button" className={styles.dropdownBtn} onClick={() => onEditUser(user)}>
-                                  <Edit2 size={14} /><span>Edit User Info</span>
-                                </button>
-                              </li>
-                              <li className={styles.dropdownItem}>
-                                <button type="button" className={styles.dropdownBtn} onClick={() => onChangeRole(user)}>
-                                  <KeyRound size={14} /><span>Change Role</span>
-                                </button>
-                              </li>
-                              <li className={styles.dropdownDivider} />
-                              <li className={styles.dropdownItem}>
-                                <button
-                                  type="button"
-                                  className={`${styles.dropdownBtn} ${isActive ? styles.btnDeactivate : styles.btnActivate}`}
-                                  onClick={() => onToggleStatus(user)}
-                                >
-                                  {isActive ? <UserX size={14} /> : <UserCheck size={14} />}
-                                  <span>{isActive ? 'Deactivate User' : 'Activate User'}</span>
-                                </button>
-                              </li>
-                              <li className={styles.dropdownItem}>
-                                <button
-                                  type="button"
-                                  className={`${styles.dropdownBtn} ${styles.btnSuspend}`}
-                                  onClick={() => onSuspendUser(user)}
-                                >
-                                  <AlertOctagon size={14} />
-                                  <span>{isSuspended ? 'Unsuspend User' : 'Suspend Access'}</span>
-                                </button>
-                              </li>
-                              <li className={styles.dropdownItem}>
-                                <button type="button" className={styles.dropdownBtn} onClick={() => onResetAccess(user)}>
-                                  <Key size={14} /><span>Reset Login Access</span>
-                                </button>
-                              </li>
+                              {canEdit && (
+                                <>
+                                  <li className={styles.dropdownItem}>
+                                    <button type="button" className={styles.dropdownBtn} onClick={() => onEditUser(user)}>
+                                      <Edit2 size={14} /><span>Edit User Info</span>
+                                    </button>
+                                  </li>
+                                  <li className={styles.dropdownItem}>
+                                    <button type="button" className={styles.dropdownBtn} onClick={() => onChangeRole(user)}>
+                                      <KeyRound size={14} /><span>Change Role</span>
+                                    </button>
+                                  </li>
+                                  <li className={styles.dropdownDivider} />
+                                  <li className={styles.dropdownItem}>
+                                    <button
+                                      type="button"
+                                      className={`${styles.dropdownBtn} ${isActive ? styles.btnDeactivate : styles.btnActivate}`}
+                                      onClick={() => onToggleStatus(user)}
+                                    >
+                                      {isActive ? <UserX size={14} /> : <UserCheck size={14} />}
+                                      <span>{isActive ? 'Deactivate User' : 'Activate User'}</span>
+                                    </button>
+                                  </li>
+                                  <li className={styles.dropdownItem}>
+                                    <button
+                                      type="button"
+                                      className={`${styles.dropdownBtn} ${styles.btnSuspend}`}
+                                      onClick={() => onSuspendUser(user)}
+                                    >
+                                      <AlertOctagon size={14} />
+                                      <span>{isSuspended ? 'Unsuspend User' : 'Suspend Access'}</span>
+                                    </button>
+                                  </li>
+                                  <li className={styles.dropdownItem}>
+                                    <button type="button" className={styles.dropdownBtn} onClick={() => onResetAccess(user)}>
+                                      <Key size={14} /><span>Reset Login Access</span>
+                                    </button>
+                                  </li>
+                                </>
+                              )}
                             </ul>
                           </Dropdown>
                         </div>
@@ -411,9 +420,11 @@ function UsersTable({
                   <button type="button" className={styles.mobileBtnSecondary} onClick={() => onViewUser(user)}>
                     <Eye size={14} /><span>View</span>
                   </button>
-                  <button type="button" className={styles.mobileBtnPrimary} onClick={() => onEditUser(user)}>
-                    <Edit2 size={14} /><span>Edit</span>
-                  </button>
+                  {canEdit && (
+                    <button type="button" className={styles.mobileBtnPrimary} onClick={() => onEditUser(user)}>
+                      <Edit2 size={14} /><span>Edit</span>
+                    </button>
+                  )}
                 </div>
               </div>
             );

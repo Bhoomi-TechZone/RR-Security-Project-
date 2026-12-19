@@ -19,12 +19,13 @@ import {
   actionInventoryRequest,
   deleteInventoryRequest
 } from '../controllers/inventoryController.js';
-import { protect, adminOnly } from '../middleware/authMiddleware.js';
+import { protect, adminOnly, enforceUserPermissions } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
 
 // All inventory operations require authentication
 router.use(protect);
+router.use(enforceUserPermissions('inventory'));
 
 // Master Item Register (Uniforms & Assets)
 router.route('/items')

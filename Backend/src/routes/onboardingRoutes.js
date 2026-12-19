@@ -12,7 +12,7 @@ import {
   submitPublicOnboarding,
   sendOnboardingInvite
 } from '../controllers/onboardingController.js';
-import { protect } from '../middleware/authMiddleware.js';
+import { protect, adminOnly } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
 
@@ -22,6 +22,7 @@ router.post('/public/:id/submit', submitPublicOnboarding);
 
 // Protected Admin Routes
 router.use(protect);
+router.use(adminOnly);
 
 router.get('/next-id', getNextOnboardingId);
 router.get('/', getOnboardingList);

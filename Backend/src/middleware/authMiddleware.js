@@ -392,13 +392,23 @@ import Role from '../models/roleModel.js';
 
 // Route segment to standard permission module key mapping
 const ROUTE_MODULE_MAP = {
+  candidates: 'recruitment',
+  recruitment: 'recruitment',
+  onboarding: 'onboarding',
   clients: 'clients',
-  companies: 'clients',
+  invoices: 'clients',
   employees: 'employees',
   transfers: 'employees',
+  'hr-requests': 'hr_management',
+  greetings: 'hr_management',
+  letters: 'letter_management',
   attendance: 'attendance',
+  'biometric-attendance': 'attendance',
+  corrections: 'attendance',
   shifts: 'shifts',
   payroll: 'payroll',
+  separations: 'payroll',
+  'income-tax': 'payroll',
   'payroll-setup': 'payroll_setup',
   'statutory-setup': 'statutory_setup',
   'advances-loans': 'advances_loans',
@@ -406,6 +416,7 @@ const ROUTE_MODULE_MAP = {
   advances: 'advances_loans',
   reimbursements: 'reimbursements',
   overtime: 'overtime',
+  leaves: 'leave',
   leave: 'leave',
   inventory: 'inventory',
   reports: 'reports',
@@ -413,10 +424,13 @@ const ROUTE_MODULE_MAP = {
   'work-locations': 'work_locations',
   'company-setup': 'company_setup',
   company: 'company_setup',
+  companies: 'company_setup',
   preferences: 'preferences',
   templates: 'templates',
   'document-compliance': 'docs_compliance',
+  compliance: 'docs_compliance',
   notifications: 'notifications',
+  announcements: 'notifications',
   roles: 'roles_permissions',
   'roles-permissions': 'roles_permissions',
   'user-roles': 'user_management',
@@ -605,12 +619,134 @@ export const protect = async (req, res, next) => {
   }
 };
 
+const resolveUserModuleAction = (req, overrideModule = null) => {
+  const url = `${req.baseUrl || ''}${req.path || ''}` || req.originalUrl || '';
+  const cleanUrl = url.split('?')[0];
+  const segments = cleanUrl.split('/').filter(Boolean);
+
+  let targetModule = overrideModule;
+  if (!targetModule) {
+    for (const seg of segments) {
+      const lower = seg.toLowerCase();
+      if (ROUTE_MODULE_MAP[lower]) {
+        targetModule = ROUTE_MODULE_MAP[lower];
+        break;
+      }
+    }
+  }
+
+  let targetAction = 'view';
+  const method = req.method.toUpperCase();
+  const lowerUrl = cleanUrl.toLowerCase();
+
+  if (method === 'GET') {
+    if (lowerUrl.includes('/export') || lowerUrl.includes('/download')) {
+      targetAction = 'export';
+    } else {
+      targetAction = 'view';
+    }
+  } else if (method === 'POST') {
+    if (
+      lowerUrl.includes('/approve') ||
+      lowerUrl.includes('/reject') ||
+      lowerUrl.includes('/review') ||
+      lowerUrl.includes('/clearance') ||
+      lowerUrl.includes('/finalize') ||
+      lowerUrl.includes('/convert')
+    ) {
+      targetAction = 'approve';
+    } else if (lowerUrl.includes('/issued') || lowerUrl.includes('/issue')) {
+      targetAction = 'issue';
+    } else if (lowerUrl.includes('/returns') || lowerUrl.includes('/return')) {
+      targetAction = 'return';
+    } else if (
+      lowerUrl.includes('/payment') ||
+      lowerUrl.includes('/pay') ||
+      lowerUrl.includes('/send-credentials') ||
+      lowerUrl.includes('/send-invite') ||
+      lowerUrl.includes('/status') ||
+      lowerUrl.includes('/assign') ||
+      lowerUrl.includes('/change') ||
+      lowerUrl.includes('/pdf') ||
+      lowerUrl.includes('/rehire') ||
+      lowerUrl.includes('/deductions/record')
+    ) {
+      targetAction = 'edit';
+    } else {
+      targetAction = 'add';
+    }
+  } else if (method === 'PUT' || method === 'PATCH') {
+    if (
+      lowerUrl.includes('/approve') ||
+      lowerUrl.includes('/reject') ||
+      lowerUrl.includes('/review') ||
+      lowerUrl.includes('/authorize') ||
+      lowerUrl.includes('/action')
+    ) {
+      targetAction = 'approve';
+    } else {
+      targetAction = 'edit';
+    }
+  } else if (method === 'DELETE') {
+    targetAction = 'delete';
+  }
+
+  return { targetModule, targetAction };
+};
+
+const evaluateUserModulePermission = (req, res, next, overrideModule = null) => {
+  const permissions = req.user.permissions || {};
+  const { targetModule, targetAction } = resolveUserModuleAction(req, overrideModule);
+
+  if (targetModule) {
+    const legacyFallback = targetModule === 'clients' ? permissions.companies : undefined;
+    const allowedActions = permissions[targetModule] || legacyFallback || [];
+    if (Array.isArray(allowedActions) && (allowedActions.includes(targetAction) || allowedActions.includes('*'))) {
+      return next();
+    }
+    return res.status(403).json({
+      success: false,
+      message: `Access denied. You do not have '${targetAction}' permission for '${targetModule}'.`
+    });
+  }
+
+  return next();
+};
+
+/**
+ * Enforce assigned module & action permissions strictly for role-based 'user' accounts,
+ * while permitting admin, employee, and client portal roles through to route/controller checks.
+ */
+export const enforceUserPermissions = (moduleKey = null) => {
+  return (req, res, next) => {
+    if (!req.user) {
+      return res.status(401).json({
+        success: false,
+        message: 'Not authorized, please log in.'
+      });
+    }
+    if (req.user.role === 'user') {
+      return evaluateUserModulePermission(req, res, next, moduleKey);
+    }
+    return next();
+  };
+};
+
 /**
  * Restrict access to specified roles or permissions
  */
 export const authorizeRoles = (...roles) => {
   return (req, res, next) => {
-    if (!req.user || !roles.includes(req.user.role)) {
+    if (!req.user) {
+      return res.status(403).json({
+        success: false,
+        message: 'Role (Guest) is not allowed to access this resource.'
+      });
+    }
+    if (req.user.role === 'user' && roles.some((r) => ['admin', 'superadmin', 'hr', 'manager'].includes(r))) {
+      return evaluateUserModulePermission(req, res, next);
+    }
+    if (!roles.includes(req.user.role)) {
       return res.status(403).json({
         success: false,
         message: `Role (${req.user?.role || 'Guest'}) is not allowed to access this resource.`
@@ -640,66 +776,7 @@ export const adminOnly = (req, res, next) => {
 
   // Role-based user dynamic permission evaluation
   if (req.user.role === 'user') {
-    const permissions = req.user.permissions || {};
-
-    // Determine module key from URL
-    const url = req.baseUrl || req.originalUrl || req.path || '';
-    const cleanUrl = url.split('?')[0];
-    const segments = cleanUrl.split('/').filter(Boolean);
-
-    let targetModule = null;
-    for (const seg of segments) {
-      const lower = seg.toLowerCase();
-      if (ROUTE_MODULE_MAP[lower]) {
-        targetModule = ROUTE_MODULE_MAP[lower];
-        break;
-      }
-    }
-
-    // Determine target action
-    let targetAction = 'view';
-    const method = req.method.toUpperCase();
-    const lowerUrl = cleanUrl.toLowerCase();
-
-    if (method === 'GET') {
-      if (lowerUrl.includes('export') || lowerUrl.includes('download')) {
-        targetAction = 'export';
-      } else {
-        targetAction = 'view';
-      }
-    } else if (method === 'POST') {
-      if (lowerUrl.includes('approve') || lowerUrl.includes('review') || lowerUrl.includes('clearance')) {
-        targetAction = 'approve';
-      } else if (lowerUrl.includes('issue')) {
-        targetAction = 'issue';
-      } else if (lowerUrl.includes('return')) {
-        targetAction = 'return';
-      } else {
-        targetAction = 'add';
-      }
-    } else if (method === 'PUT' || method === 'PATCH') {
-      if (lowerUrl.includes('approve') || lowerUrl.includes('review') || lowerUrl.includes('authorize')) {
-        targetAction = 'approve';
-      } else {
-        targetAction = 'edit';
-      }
-    } else if (method === 'DELETE') {
-      targetAction = 'delete';
-    }
-
-    if (targetModule) {
-      const allowedActions = permissions[targetModule] || [];
-      if (Array.isArray(allowedActions) && (allowedActions.includes(targetAction) || allowedActions.includes('*'))) {
-        return next();
-      }
-      return res.status(403).json({
-        success: false,
-        message: `Access denied. You do not have '${targetAction}' permission for '${targetModule}'.`
-      });
-    }
-
-    // If module is not explicitly mapped, grant access to role user
-    return next();
+    return evaluateUserModulePermission(req, res, next);
   }
 
   return res.status(403).json({

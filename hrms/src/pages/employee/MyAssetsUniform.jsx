@@ -37,6 +37,7 @@ import { useCompany } from '../../context/CompanyContext';
 import authService from '../../services/authService';
 import preferenceService from '../../services/preferenceService';
 import inventoryService from '../../services/inventoryService';
+import employeeService from '../../services/employeeService';
 
 const STANDARD_SIZES = [
   'Free Size', 'S', 'M', 'L', 'XL', 'XXL', '3XL',
@@ -176,7 +177,7 @@ export default function MyAssetsUniform() {
       // Load Issued items strictly for this employee
       let items = [];
       try {
-        items = await inventoryService.getIssuedItems(companyId, { 
+        items = await inventoryService.getIssuedItems(companyId, {
           employeeId,
           employeeName,
           employeeEmail
@@ -185,22 +186,92 @@ export default function MyAssetsUniform() {
         console.warn('Could not load issued items from backend:', e);
       }
 
+      const normCode = (val) => String(val || '').replace(/[^a-z0-9]/gi, '').toLowerCase();
+      const curEmpIds = [
+        employeeId,
+        currentUser?.employeeId,
+        currentUser?.employeeCode,
+        currentUser?.id,
+        currentUser?._id
+      ]
+        .filter(Boolean)
+        .map(normCode);
+
       // Extra safeguard: Only keep records assigned to this employee
       const myIssuedItems = (items || []).filter((item) => {
-        const itemEmpId = String(item.employeeId || item.employeeCode || '').trim().toLowerCase();
-        const curEmpId = String(employeeId || '').trim().toLowerCase();
-        const curEmpCode = String(currentUser?.employeeCode || '').trim().toLowerCase();
+        const itemEmpIdNorm = normCode(item.employeeId || item.employeeCode);
         const itemEmpName = String(item.employeeName || '').trim().toLowerCase();
         const curEmpName = String(employeeName || '').trim().toLowerCase();
         const itemEmail = String(item.employeeEmail || item.email || '').trim().toLowerCase();
         const curEmail = String(employeeEmail || '').trim().toLowerCase();
 
-        const matchId = (curEmpId && itemEmpId && (itemEmpId === curEmpId || itemEmpId === curEmpCode)) || false;
-        const matchName = (curEmpName && itemEmpName && itemEmpName === curEmpName) || false;
-        const matchEmail = (curEmail && itemEmail && itemEmail === curEmail) || false;
+        const matchId = Boolean(itemEmpIdNorm && curEmpIds.includes(itemEmpIdNorm));
+        const matchName = Boolean(curEmpName && itemEmpName && itemEmpName === curEmpName);
+        const matchEmail = Boolean(curEmail && itemEmail && itemEmail === curEmail);
 
         return matchId || matchName || matchEmail;
       });
+
+      // Fallback/merge: also check employee.assets / employee.assetList on the Employee document
+      try {
+        const empLookupId = currentUser?._id || employeeId;
+        if (empLookupId) {
+          const empRes = await employeeService.getEmployeeById(companyId, empLookupId, { section: 'assets' });
+          const empDoc = empRes?.employee || empRes;
+          const profileAssets = Array.isArray(empDoc?.assets) && empDoc.assets.length > 0
+            ? empDoc.assets
+            : (Array.isArray(empDoc?.assetList) ? empDoc.assetList : []);
+
+          const seenKeys = new Set(
+            myIssuedItems.map((row) =>
+              `${String(row.itemName || '').trim().toLowerCase()}|${String(row.serialNumber || row.itemCode || '').trim().toLowerCase()}`
+            )
+          );
+          const seenIds = new Set(
+            myIssuedItems.flatMap((row) => [row.id, row.issueId, row._id].filter(Boolean).map(String))
+          );
+
+          profileAssets.forEach((asset, idx) => {
+            if (!asset || typeof asset !== 'object') return;
+            const assetName = asset.assetName || asset.itemName || '';
+            const serial = asset.serialNumber || asset.itemCode || '';
+            if (!assetName) return;
+            const assetId = String(asset.id || asset.issueId || `emp_asset_${idx}`);
+            const key = `${assetName.trim().toLowerCase()}|${String(serial).trim().toLowerCase()}`;
+            if (seenIds.has(assetId) || seenKeys.has(key)) return;
+
+            const rateVal = Number(asset.estValue || asset.rate || 0);
+            myIssuedItems.push({
+              id: assetId,
+              issueId: assetId,
+              issueType: 'asset',
+              companyId,
+              employeeId,
+              employeeName,
+              itemId: asset.inventoryItemId || assetId,
+              itemCode: asset.itemCode || serial || 'AST',
+              itemName: assetName,
+              category: asset.assetType || asset.category || 'Equipment',
+              brand: asset.brand || assetName,
+              serialNumber: serial,
+              quantity: 1,
+              returnedQuantity: 0,
+              pendingQuantity: 1,
+              unit: 'Pcs',
+              rate: rateVal,
+              issueRate: rateVal,
+              totalAmount: rateVal,
+              issueDate: asset.issueDate || '',
+              expectedReturnDate: asset.warrantyExpires && asset.warrantyExpires !== 'Not Specified' ? asset.warrantyExpires : null,
+              status: 'Issued',
+              condition: 'Issued',
+              remarks: asset.remarks || ''
+            });
+          });
+        }
+      } catch (empAssetErr) {
+        console.warn('Could not load employee profile assets fallback:', empAssetErr);
+      }
 
       // Load Return Records strictly for this employee
       let returns = [];

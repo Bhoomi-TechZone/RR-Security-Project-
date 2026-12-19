@@ -18,6 +18,7 @@ import {
   HelpCircle
 } from 'lucide-react';
 import styles from './PermissionMatrix.module.css';
+import { usePermissions } from '../../context/PermissionContext';
 import { PERMISSION_MODULES, normalizePermissions, createFullPermissions, createEmptyPermissions } from '../../data/rolesPermissionsData';
 
 // Standard action keys aligned in fixed table columns
@@ -45,6 +46,9 @@ function PermissionMatrix({
   onSavePermissions,
   onBack
 }) {
+  const { canEdit } = usePermissions();
+  const allowEditPerms = canEdit('roles_permissions');
+
   // Determine active role from direct prop or roles list
   const activeRole = useMemo(() => {
     if (directRole) return directRole;
@@ -108,6 +112,7 @@ function PermissionMatrix({
 
   // Toggle single action permission
   const handleToggleAction = (moduleKey, actionKey) => {
+    if (!allowEditPerms) return;
     setWorkingPerms(prev => {
       const currentModulePerms = prev[moduleKey] || [];
       const isGranted = currentModulePerms.includes(actionKey);
@@ -138,6 +143,7 @@ function PermissionMatrix({
 
   // Module-level Select All toggle
   const handleToggleModuleSelectAll = (module) => {
+    if (!allowEditPerms) return;
     setWorkingPerms(prev => {
       const current = prev[module.key] || [];
       const allActionKeys = module.actions.map(a => a.key);
@@ -152,11 +158,13 @@ function PermissionMatrix({
 
   // Global Select All
   const handleGlobalSelectAll = () => {
+    if (!allowEditPerms) return;
     setWorkingPerms(createFullPermissions());
   };
 
   // Global Clear All
   const handleGlobalClearAll = () => {
+    if (!allowEditPerms) return;
     setWorkingPerms(createEmptyPermissions());
   };
 
@@ -182,6 +190,7 @@ function PermissionMatrix({
   };
 
   const handleSave = () => {
+    if (!allowEditPerms) return;
     if (currentRole && onSavePermissions) {
       onSavePermissions(currentRole.id || currentRole.roleId, workingPerms);
     }
@@ -289,26 +298,28 @@ function PermissionMatrix({
         </div>
 
         {/* Bulk Action Controls */}
-        <div className={styles.bulkActions}>
-          <button
-            type="button"
-            className={`${styles.btnBulk} ${styles.btnSelectAll}`}
-            onClick={handleGlobalSelectAll}
-            title="Enable all permissions for all modules"
-          >
-            <CheckCheck size={14} />
-            <span>Select All</span>
-          </button>
-          <button
-            type="button"
-            className={`${styles.btnBulk} ${styles.btnClearAll}`}
-            onClick={handleGlobalClearAll}
-            title="Clear all permissions"
-          >
-            <XCircle size={14} />
-            <span>Clear All</span>
-          </button>
-        </div>
+        {allowEditPerms && (
+          <div className={styles.bulkActions}>
+            <button
+              type="button"
+              className={`${styles.btnBulk} ${styles.btnSelectAll}`}
+              onClick={handleGlobalSelectAll}
+              title="Enable all permissions for all modules"
+            >
+              <CheckCheck size={14} />
+              <span>Select All</span>
+            </button>
+            <button
+              type="button"
+              className={`${styles.btnBulk} ${styles.btnClearAll}`}
+              onClick={handleGlobalClearAll}
+              title="Clear all permissions"
+            >
+              <XCircle size={14} />
+              <span>Clear All</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Permission Matrix Table Card */}
@@ -352,14 +363,15 @@ function PermissionMatrix({
 
                     {/* Row-level Select All Checkbox */}
                     <td className={styles.tdSelectAll}>
-                      <label className={styles.checkboxLabel} title={`Select all actions for ${module.name}`}>
+                      <label className={`${styles.checkboxLabel} ${!allowEditPerms ? styles.disabledLabel : ''}`} title={`Select all actions for ${module.name}`}>
                         <input
                           type="checkbox"
                           className={styles.hiddenCheckbox}
                           checked={isAllSelected}
+                          disabled={!allowEditPerms}
                           onChange={() => handleToggleModuleSelectAll(module)}
                         />
-                        <span className={`${styles.customCheckbox} ${isAllSelected ? styles.checkedBox : ''}`}>
+                        <span className={`${styles.customCheckbox} ${isAllSelected ? styles.checkedBox : ''} ${!allowEditPerms ? styles.disabledBox : ''}`}>
                           {isAllSelected && '✓'}
                         </span>
                       </label>
@@ -372,7 +384,7 @@ function PermissionMatrix({
                       const isChecked = assignedActions.includes(stdAct.key);
                       
                       // Dependency logic: View is required for Add/Edit/Delete/Approve
-                      const isDisabled = !isSupported || (stdAct.key !== 'view' && !hasView);
+                      const isDisabled = !allowEditPerms || !isSupported || (stdAct.key !== 'view' && !hasView);
 
                       if (!isSupported) {
                         return (
@@ -415,7 +427,7 @@ function PermissionMatrix({
                         <div className={styles.specialActionsList}>
                           {specialActions.map(specAct => {
                             const isChecked = assignedActions.includes(specAct.key);
-                            const isDisabled = !hasView;
+                            const isDisabled = !allowEditPerms || !hasView;
 
                             return (
                               <label
@@ -471,7 +483,7 @@ function PermissionMatrix({
             Cancel
           </button>
 
-          {isDirty && (
+          {allowEditPerms && isDirty && (
             <button
               type="button"
               className={styles.btnFooterReset}
@@ -483,15 +495,17 @@ function PermissionMatrix({
             </button>
           )}
 
-          <button
-            type="button"
-            className={styles.btnFooterSave}
-            onClick={handleSave}
-            disabled={!isDirty}
-          >
-            <Check size={16} />
-            <span>Save Permissions</span>
-          </button>
+          {allowEditPerms && (
+            <button
+              type="button"
+              className={styles.btnFooterSave}
+              onClick={handleSave}
+              disabled={!isDirty}
+            >
+              <Check size={16} />
+              <span>Save Permissions</span>
+            </button>
+          )}
         </div>
       </div>
 

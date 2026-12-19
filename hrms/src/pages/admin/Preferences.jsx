@@ -13,6 +13,7 @@ import StatusBadge from '../../components/common/StatusBadge';
 import Toast from '../../components/common/Toast';
 import ConfirmModal from '../../components/common/ConfirmModal';
 import { useCompany } from '../../context/CompanyContext';
+import { usePermissions } from '../../context/PermissionContext';
 import preferenceService from '../../services/preferenceService';
 
 // Initial Mock data
@@ -72,6 +73,7 @@ function Preferences() {
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const { activeCompany } = useCompany();
+  const { canEdit } = usePermissions();
   const companyId = activeCompany?.companyId || activeCompany?.id || 'RRS8392014SEC';
   const isFromOrgSettings = location.state?.fromOrganisationSettings === true;
 
@@ -704,21 +706,23 @@ function Preferences() {
                 </div>
               </div>
 
-              <div className={styles.cardFooter}>
-                <div className={styles.footerLeft}>
-                  Last updated: <strong>{employeePortal.lastUpdated || 'Not configured'}</strong>
+              {canEdit('preferences') && (
+                <div className={styles.cardFooter}>
+                  <div className={styles.footerLeft}>
+                    Last updated: <strong>{employeePortal.lastUpdated || 'Not configured'}</strong>
+                  </div>
+                  <div className={styles.footerActions}>
+                    <button type="button" className={styles.btnSecondary} onClick={resetEmployeePortal}>
+                      <RotateCcw size={14} />
+                      <span>Reset</span>
+                    </button>
+                    <button type="button" className={styles.btnPrimary} onClick={saveEmployeePortal}>
+                      <Save size={14} />
+                      <span>Save Changes</span>
+                    </button>
+                  </div>
                 </div>
-                <div className={styles.footerActions}>
-                  <button type="button" className={styles.btnSecondary} onClick={resetEmployeePortal}>
-                    <RotateCcw size={14} />
-                    <span>Reset</span>
-                  </button>
-                  <button type="button" className={styles.btnPrimary} onClick={saveEmployeePortal}>
-                    <Save size={14} />
-                    <span>Save Changes</span>
-                  </button>
-                </div>
-              </div>
+              )}
             </div>
           )}
 
@@ -866,29 +870,31 @@ function Preferences() {
                   </div>
                 </div>
 
-                <div className={styles.cardFooter}>
-                  <div className={styles.footerLeft}>
-                    Last updated: <strong>{emailConfig.lastUpdated || 'Not configured'}</strong>
+                {canEdit('preferences') && (
+                  <div className={styles.cardFooter}>
+                    <div className={styles.footerLeft}>
+                      Last updated: <strong>{emailConfig.lastUpdated || 'Not configured'}</strong>
+                    </div>
+                    <div className={styles.footerActions}>
+                      <button 
+                        type="button" 
+                        className={styles.btnSecondary} 
+                        onClick={() => setIsTestEmailOpen(true)}
+                      >
+                        <Send size={14} />
+                        <span>Test Email</span>
+                      </button>
+                      <button type="button" className={styles.btnSecondary} onClick={resetEmailConfig}>
+                        <RotateCcw size={14} />
+                        <span>Reset</span>
+                      </button>
+                      <button type="submit" className={styles.btnPrimary}>
+                        <Save size={14} />
+                        <span>Save Settings</span>
+                      </button>
+                    </div>
                   </div>
-                  <div className={styles.footerActions}>
-                    <button 
-                      type="button" 
-                      className={styles.btnSecondary} 
-                      onClick={() => setIsTestEmailOpen(true)}
-                    >
-                      <Send size={14} />
-                      <span>Test Email</span>
-                    </button>
-                    <button type="button" className={styles.btnSecondary} onClick={resetEmailConfig}>
-                      <RotateCcw size={14} />
-                      <span>Reset</span>
-                    </button>
-                    <button type="submit" className={styles.btnPrimary}>
-                      <Save size={14} />
-                      <span>Save Settings</span>
-                    </button>
-                  </div>
-                </div>
+                )}
               </form>
 
               {/* Test Email Modal */}
@@ -1054,21 +1060,23 @@ function Preferences() {
                 </div>
               </div>
 
-              <div className={styles.cardFooter}>
-                <div className={styles.footerLeft}>
-                  Last updated: <strong>{notificationConfig.lastUpdated || 'Not configured'}</strong>
+              {canEdit('preferences') && (
+                <div className={styles.cardFooter}>
+                  <div className={styles.footerLeft}>
+                    Last updated: <strong>{notificationConfig.lastUpdated || 'Not configured'}</strong>
+                  </div>
+                  <div className={styles.footerActions}>
+                    <button type="button" className={styles.btnSecondary} onClick={resetNotificationConfig}>
+                      <RotateCcw size={14} />
+                      <span>Reset</span>
+                    </button>
+                    <button type="button" className={styles.btnPrimary} onClick={saveNotificationConfig}>
+                      <Save size={14} />
+                      <span>Save Settings</span>
+                    </button>
+                  </div>
                 </div>
-                <div className={styles.footerActions}>
-                  <button type="button" className={styles.btnSecondary} onClick={resetNotificationConfig}>
-                    <RotateCcw size={14} />
-                    <span>Reset</span>
-                  </button>
-                  <button type="button" className={styles.btnPrimary} onClick={saveNotificationConfig}>
-                    <Save size={14} />
-                    <span>Save Settings</span>
-                  </button>
-                </div>
-              </div>
+              )}
             </div>
           )}
 
@@ -1104,6 +1112,7 @@ function Preferences() {
                         <button 
                           type="button" 
                           className={styles.addLevelBtn}
+                          disabled={!canEdit('preferences')}
                           onClick={() => handleAddApprovalLevel('reimbursement')}
                         >
                           <Plus size={14} />
@@ -1277,6 +1286,7 @@ function Preferences() {
                         <button 
                           type="button" 
                           className={styles.addLevelBtn}
+                          disabled={!canEdit('preferences')}
                           onClick={() => handleAddApprovalLevel('overtime')}
                         >
                           <Plus size={14} />
@@ -1361,6 +1371,7 @@ function Preferences() {
                         <button 
                           type="button" 
                           className={styles.addLevelBtn}
+                          disabled={!canEdit('preferences')}
                           onClick={() => handleAddApprovalLevel('employeeRequests')}
                         >
                           <Plus size={14} />
@@ -1473,7 +1484,7 @@ function Preferences() {
                   <strong>Note:</strong> When Manual Attendance is enabled, attendance is maintained manually instead of being automatically captured through employee punches. If an employee marks a punch, update the monthly attendance manually from{' '}
                   <button
                     type="button"
-                    onClick={() => navigate('/admin/attendance')}
+                    onClick={() => navigate(`${location.pathname.startsWith('/user') ? '/user' : '/admin'}/attendance`)}
                     style={{ background: 'none', border: 'none', color: '#1d4ed8', fontWeight: 700, textDecoration: 'underline', cursor: 'pointer', padding: 0 }}
                   >
                     Attendance &gt; Manual Attendance
@@ -1481,22 +1492,24 @@ function Preferences() {
                 </div>
               </div>
 
-              <div className={styles.cardFooter}>
-                <div className={styles.footerLeft}>
-                  Last updated: <strong>{attendanceSettings.lastUpdated || 'Not configured'}</strong>
+              {canEdit('preferences') && (
+                <div className={styles.cardFooter}>
+                  <div className={styles.footerLeft}>
+                    Last updated: <strong>{attendanceSettings.lastUpdated || 'Not configured'}</strong>
+                  </div>
+                  <div className={styles.footerActions}>
+                    <button
+                      type="button"
+                      className={styles.btnPrimary}
+                      onClick={saveAttendanceSettings}
+                      disabled={isSaving}
+                    >
+                      {isSaving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+                      <span>{isSaving ? 'Saving...' : 'Save Changes'}</span>
+                    </button>
+                  </div>
                 </div>
-                <div className={styles.footerActions}>
-                  <button
-                    type="button"
-                    className={styles.btnPrimary}
-                    onClick={saveAttendanceSettings}
-                    disabled={isSaving}
-                  >
-                    {isSaving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-                    <span>{isSaving ? 'Saving...' : 'Save Changes'}</span>
-                  </button>
-                </div>
-              </div>
+              )}
             </div>
           )}
 

@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 import {
@@ -15,6 +15,9 @@ import {
 import styles from './InvoicePreview.module.css';
 import rrLogo from '../../assets/rrlogo.png';
 import Dropdown from '../common/Dropdown';
+import { useCompany } from '../../context/CompanyContext';
+import { resolveFileUrl } from '../../services/storageService';
+import invoiceService from '../../services/invoiceService';
 import {
   COMPANY_PROFILE,
   BANK_ACCOUNTS,
@@ -31,6 +34,12 @@ import {
 function InvoicePreview({
   invoices = [],
   selectedInvoice,
+  companyId = '',
+  banks = [],
+  canCreate = true,
+  canEdit = true,
+  canDelete = true,
+  canExport = true,
   onSelectInvoice,
   onCreateNew,
   onEditInvoice,
@@ -38,11 +47,31 @@ function InvoicePreview({
   onMarkStatus,
   onVoidInvoice,
   onDownloadPdf,
+  onInvoicePdfUploaded,
   onClose
 }) {
+  const { activeCompany, brandLogo } = useCompany();
   const [printCopyLabel, setPrintCopyLabel] = useState('ORIGINAL');
+  const uploadedPdfAttemptRef = useRef(new Set());
 
   const activeInv = selectedInvoice || invoices[0];
+
+  const sellerProfile = useMemo(() => {
+    const comp = activeCompany || {};
+    return {
+      name: comp.name || COMPANY_PROFILE.name,
+      addressLine1: comp.address || comp.registeredAddress || COMPANY_PROFILE.addressLine1,
+      cityStatePin: comp.cityStatePin || [comp.city, comp.state, comp.pincode].filter(Boolean).join(', ') || COMPANY_PROFILE.cityStatePin,
+      gstin: comp.gstin || COMPANY_PROFILE.gstin,
+      pan: comp.pan || (comp.gstin && comp.gstin.length >= 12 ? comp.gstin.slice(2, 12) : COMPANY_PROFILE.pan),
+      phone: comp.phone || comp.contactNumber || comp.mobile || COMPANY_PROFILE.phone,
+      email: comp.email || comp.officialEmail || COMPANY_PROFILE.email,
+      website: comp.website || COMPANY_PROFILE.website,
+      stateCode: comp.stateCode || (comp.gstin && comp.gstin.length >= 2 ? comp.gstin.slice(0, 2) : COMPANY_PROFILE.stateCode),
+      stateName: comp.stateName || comp.state || COMPANY_PROFILE.stateName,
+      logo: resolveFileUrl(brandLogo || comp.logo || '') || rrLogo
+    };
+  }, [activeCompany, brandLogo]);
 
   const { items, totals, bank } = useMemo(() => {
     if (!activeInv) {
@@ -58,9 +87,12 @@ function InvoicePreview({
       invoiceType: activeInv.invoiceType || 'Regular'
     });
     const matchedBank =
-      BANK_ACCOUNTS.find((b) => b.id === activeInv.bankId) || BANK_ACCOUNTS[0];
+      activeInv.bankDetails ||
+      (banks || []).find((b) => (b._id || b.id) === activeInv.bankId) ||
+      BANK_ACCOUNTS.find((b) => b.id === activeInv.bankId) ||
+      BANK_ACCOUNTS[0];
     return { items: lineItems, totals: computedTotals, bank: matchedBank };
-  }, [activeInv]);
+  }, [activeInv, banks]);
 
   if (!activeInv) return null;
 
@@ -79,8 +111,8 @@ function InvoicePreview({
   };
 
   const sellerState = {
-    code: COMPANY_PROFILE.stateCode || '09',
-    name: COMPANY_PROFILE.stateName || 'Uttar Pradesh'
+    code: sellerProfile.stateCode || '09',
+    name: sellerProfile.stateName || 'Uttar Pradesh'
   };
   const buyerState = parseStateParts(activeInv.placeOfSupply);
 
@@ -281,87 +313,143 @@ function InvoicePreview({
     setTimeout(printOnce, 1200);
   };
 
-  const handleDownloadPdf = async () => {
+  const buildInvoicePdfDocument = async () => {
     const sheetEl = document.getElementById('printable-tax-invoice');
-    if (!sheetEl) return;
+    if (!sheetEl) return null;
 
     const sheetWidth = sheetEl.offsetWidth || 820;
-    try {
-      const canvas = await html2canvas(sheetEl, {
-        scale: 2,
-        useCORS: true,
-        allowTaint: true,
-        logging: false,
-        backgroundColor: '#ffffff',
-        scrollX: 0,
-        scrollY: 0,
-        width: sheetWidth,
-        windowWidth: sheetWidth + 40,
-        onclone: (_doc, clonedEl) => {
-          clonedEl.style.border = 'none';
-          clonedEl.style.boxShadow = 'none';
-          clonedEl.style.margin = '0';
-          clonedEl.style.width = `${sheetWidth}px`;
-          clonedEl.style.maxWidth = 'none';
-          clonedEl.style.background = '#ffffff';
-          const copyEl = clonedEl.querySelector('[data-copy-tag="true"]');
-          if (copyEl) copyEl.textContent = printCopyLabel;
+    const canvas = await html2canvas(sheetEl, {
+      scale: 2,
+      useCORS: true,
+      allowTaint: true,
+      logging: false,
+      backgroundColor: '#ffffff',
+      scrollX: 0,
+      scrollY: 0,
+      width: sheetWidth,
+      windowWidth: sheetWidth + 40,
+      onclone: (_doc, clonedEl) => {
+        clonedEl.style.border = 'none';
+        clonedEl.style.boxShadow = 'none';
+        clonedEl.style.margin = '0';
+        clonedEl.style.width = `${sheetWidth}px`;
+        clonedEl.style.maxWidth = 'none';
+        clonedEl.style.background = '#ffffff';
+        const copyEl = clonedEl.querySelector('[data-copy-tag="true"]');
+        if (copyEl) copyEl.textContent = printCopyLabel;
+      }
+    });
+
+    const doc = new jsPDF({
+      orientation: 'portrait',
+      unit: 'pt',
+      format: 'a4'
+    });
+
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
+    const margin = 16;
+    const maxW = pageWidth - margin * 2;
+    const maxH = pageHeight - margin * 2;
+
+    const imgData = canvas.toDataURL('image/png');
+    const renderW = maxW;
+    const renderH = (canvas.height * renderW) / canvas.width;
+
+    if (renderH <= maxH) {
+      doc.addImage(imgData, 'PNG', margin, margin, renderW, renderH, undefined, 'FAST');
+    } else {
+      let remainingHeight = canvas.height;
+      let sourceY = 0;
+      const pageSlicePx = Math.floor((maxH * canvas.width) / maxW);
+
+      while (remainingHeight > 0) {
+        const sliceHeight = Math.min(pageSlicePx, remainingHeight);
+        const sliceCanvas = document.createElement('canvas');
+        sliceCanvas.width = canvas.width;
+        sliceCanvas.height = sliceHeight;
+        const ctx = sliceCanvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, sliceCanvas.width, sliceCanvas.height);
+        ctx.drawImage(
+          canvas,
+          0,
+          sourceY,
+          canvas.width,
+          sliceHeight,
+          0,
+          0,
+          canvas.width,
+          sliceHeight
+        );
+        const sliceImg = sliceCanvas.toDataURL('image/png');
+        const sliceRenderH = (sliceHeight * maxW) / canvas.width;
+        if (sourceY > 0) doc.addPage();
+        doc.addImage(sliceImg, 'PNG', margin, margin, maxW, sliceRenderH, undefined, 'FAST');
+        sourceY += sliceHeight;
+        remainingHeight -= sliceHeight;
+      }
+    }
+
+    return doc;
+  };
+
+  // Automatically archive the rendered Tax Invoice PDF to R2 when missing
+  useEffect(() => {
+    const invKey = activeInv?.id || activeInv?.invoiceId || activeInv?._id;
+    const effCompanyId = companyId || activeInv?.companyId || activeCompany?.companyId || activeCompany?._id || '';
+    if (!invKey || !effCompanyId || activeInv?.pdfUrl) return;
+    if (uploadedPdfAttemptRef.current.has(invKey)) return;
+
+    uploadedPdfAttemptRef.current.add(invKey);
+    const timer = setTimeout(async () => {
+      try {
+        const doc = await buildInvoicePdfDocument();
+        if (!doc) return;
+        const pdfBlob = doc.output('blob');
+        const res = await invoiceService.uploadInvoicePdf(
+          effCompanyId,
+          invKey,
+          pdfBlob,
+          `${activeInv.invoiceNo || invKey}_Tax_Invoice.pdf`
+        );
+        if (res?.invoice && onInvoicePdfUploaded) {
+          onInvoicePdfUploaded(res.invoice);
         }
-      });
+      } catch (err) {
+        console.warn('Invoice PDF archive notice:', err?.message);
+      }
+    }, 350);
 
-      const doc = new jsPDF({
-        orientation: 'portrait',
-        unit: 'pt',
-        format: 'a4'
-      });
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeInv?.id, activeInv?.pdfUrl, companyId]);
 
-      const pageWidth = doc.internal.pageSize.getWidth();
-      const pageHeight = doc.internal.pageSize.getHeight();
-      const margin = 16;
-      const maxW = pageWidth - margin * 2;
-      const maxH = pageHeight - margin * 2;
+  const handleDownloadPdf = async () => {
+    try {
+      const doc = await buildInvoicePdfDocument();
+      if (!doc) return;
+      doc.save(`${activeInv.invoiceNo}_Tax_Invoice.pdf`);
 
-      const imgData = canvas.toDataURL('image/png');
-      let renderW = maxW;
-      let renderH = (canvas.height * renderW) / canvas.width;
-
-      if (renderH <= maxH) {
-        doc.addImage(imgData, 'PNG', margin, margin, renderW, renderH, undefined, 'FAST');
-      } else {
-        // Multi-page slice if invoice has many line items
-        let remainingHeight = canvas.height;
-        let sourceY = 0;
-        const pageSlicePx = Math.floor((maxH * canvas.width) / maxW);
-
-        while (remainingHeight > 0) {
-          const sliceHeight = Math.min(pageSlicePx, remainingHeight);
-          const sliceCanvas = document.createElement('canvas');
-          sliceCanvas.width = canvas.width;
-          sliceCanvas.height = sliceHeight;
-          const ctx = sliceCanvas.getContext('2d');
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(0, 0, sliceCanvas.width, sliceCanvas.height);
-          ctx.drawImage(
-            canvas,
-            0,
-            sourceY,
-            canvas.width,
-            sliceHeight,
-            0,
-            0,
-            canvas.width,
-            sliceHeight
+      const invKey = activeInv?.id || activeInv?.invoiceId || activeInv?._id;
+      const effCompanyId = companyId || activeInv?.companyId || activeCompany?.companyId || activeCompany?._id || '';
+      if (invKey && effCompanyId && !activeInv?.pdfUrl) {
+        try {
+          const pdfBlob = doc.output('blob');
+          const res = await invoiceService.uploadInvoicePdf(
+            effCompanyId,
+            invKey,
+            pdfBlob,
+            `${activeInv.invoiceNo}_Tax_Invoice.pdf`
           );
-          const sliceImg = sliceCanvas.toDataURL('image/png');
-          const sliceRenderH = (sliceHeight * maxW) / canvas.width;
-          if (sourceY > 0) doc.addPage();
-          doc.addImage(sliceImg, 'PNG', margin, margin, maxW, sliceRenderH, undefined, 'FAST');
-          sourceY += sliceHeight;
-          remainingHeight -= sliceHeight;
+          if (res?.invoice && onInvoicePdfUploaded) {
+            onInvoicePdfUploaded(res.invoice);
+          }
+        } catch (upErr) {
+          console.warn('Invoice PDF archive upload warning:', upErr?.message);
         }
       }
 
-      doc.save(`${activeInv.invoiceNo}_Tax_Invoice.pdf`);
       if (onDownloadPdf) onDownloadPdf(activeInv);
     } catch (err) {
       console.error('Failed to generate invoice PDF:', err);
@@ -380,14 +468,16 @@ function InvoicePreview({
       <aside className={styles.leftSidebar}>
         <div className={styles.sidebarHeader}>
           <span className={styles.sidebarTitle}>All Invoices</span>
-          <button
-            type="button"
-            className={styles.sidebarAddBtn}
-            onClick={onCreateNew}
-            title="New Invoice"
-          >
-            <Plus size={14} />
-          </button>
+          {canCreate && (
+            <button
+              type="button"
+              className={styles.sidebarAddBtn}
+              onClick={onCreateNew}
+              title="New Invoice"
+            >
+              <Plus size={14} />
+            </button>
+          )}
         </div>
 
         <div className={styles.sidebarList}>
@@ -438,60 +528,62 @@ function InvoicePreview({
 
           <div className={styles.toolbarActions}>
             {/* Print Split Dropdown */}
-            <div className={styles.printSplitGroup}>
-              <button
-                type="button"
-                className={styles.printMainBtn}
-                onClick={() => handlePrint('ORIGINAL')}
-              >
-                <Printer size={13} />
-                <span>Print</span>
-              </button>
-              <Dropdown
-                align="right"
-                trigger={
-                  <button
-                    type="button"
-                    className={styles.printCaretBtn}
-                    aria-label="Print options"
-                  >
-                    <ChevronDown size={13} />
-                  </button>
-                }
-              >
-                <ul className={styles.menuList}>
-                  <li>
+            {canExport && (
+              <div className={styles.printSplitGroup}>
+                <button
+                  type="button"
+                  className={styles.printMainBtn}
+                  onClick={() => handlePrint('ORIGINAL')}
+                >
+                  <Printer size={13} />
+                  <span>Print</span>
+                </button>
+                <Dropdown
+                  align="right"
+                  trigger={
                     <button
                       type="button"
-                      className={styles.menuItem}
-                      onClick={() => handlePrint('ORIGINAL')}
+                      className={styles.printCaretBtn}
+                      aria-label="Print options"
                     >
-                      Print Original
+                      <ChevronDown size={13} />
                     </button>
-                  </li>
-                  <li>
-                    <button
-                      type="button"
-                      className={styles.menuItem}
-                      onClick={() => handlePrint('DUPLICATE')}
-                    >
-                      Print Duplicate
-                    </button>
-                  </li>
-                  <li>
-                    <button
-                      type="button"
-                      className={styles.menuItem}
-                      onClick={() => handlePrint('TRIPLICATE')}
-                    >
-                      Print Triplicate
-                    </button>
-                  </li>
-                </ul>
-              </Dropdown>
-            </div>
+                  }
+                >
+                  <ul className={styles.menuList}>
+                    <li>
+                      <button
+                        type="button"
+                        className={styles.menuItem}
+                        onClick={() => handlePrint('ORIGINAL')}
+                      >
+                        Print Original
+                      </button>
+                    </li>
+                    <li>
+                      <button
+                        type="button"
+                        className={styles.menuItem}
+                        onClick={() => handlePrint('DUPLICATE')}
+                      >
+                        Print Duplicate
+                      </button>
+                    </li>
+                    <li>
+                      <button
+                        type="button"
+                        className={styles.menuItem}
+                        onClick={() => handlePrint('TRIPLICATE')}
+                      >
+                        Print Triplicate
+                      </button>
+                    </li>
+                  </ul>
+                </Dropdown>
+              </div>
+            )}
 
-            {!isPaid && (
+            {!isPaid && canEdit && (
               <button
                 type="button"
                 className={styles.editGreenBtn}
@@ -502,63 +594,69 @@ function InvoicePreview({
               </button>
             )}
 
-            <Dropdown
-              align="right"
-              trigger={
-                <button type="button" className={styles.actionGrayBtn}>
-                  <span>Action</span>
-                  <ChevronDown size={13} />
-                </button>
-              }
-            >
-              <ul className={styles.menuList}>
-                {isDraft && (
-                  <li>
-                    <button
-                      type="button"
-                      className={styles.menuItem}
-                      onClick={() => onMarkStatus(activeInv.id, 'Pending')}
-                    >
-                      <Send size={13} />
-                      <span>Mark as Open</span>
-                    </button>
-                  </li>
-                )}
-                {!isPaid && !isDraft && (
-                  <li>
-                    <button
-                      type="button"
-                      className={styles.menuItem}
-                      onClick={() => onRecordPayment(activeInv)}
-                      style={{ color: '#059669' }}
-                    >
-                      <CreditCard size={13} color="#059669" />
-                      <span>Record Payment</span>
-                    </button>
-                  </li>
-                )}
-                <li>
-                  <button
-                    type="button"
-                    className={styles.menuItem}
-                    onClick={() => handleDownloadPdf()}
-                  >
-                    <Download size={13} />
-                    <span>Download PDF</span>
+            {(canEdit || canExport || canDelete) && (
+              <Dropdown
+                align="right"
+                trigger={
+                  <button type="button" className={styles.actionGrayBtn}>
+                    <span>Action</span>
+                    <ChevronDown size={13} />
                   </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    className={`${styles.menuItem} ${styles.deleteItem}`}
-                    onClick={() => onVoidInvoice(activeInv)}
-                  >
-                    <Trash2 size={13} />
-                    <span>Void Invoice</span>
-                  </button>
-                </li>
-              </ul>
-            </Dropdown>
+                }
+              >
+                <ul className={styles.menuList}>
+                  {isDraft && canEdit && (
+                    <li>
+                      <button
+                        type="button"
+                        className={styles.menuItem}
+                        onClick={() => onMarkStatus(activeInv.id, 'Pending')}
+                      >
+                        <Send size={13} />
+                        <span>Mark as Open</span>
+                      </button>
+                    </li>
+                  )}
+                  {!isPaid && !isDraft && canEdit && (
+                    <li>
+                      <button
+                        type="button"
+                        className={styles.menuItem}
+                        onClick={() => onRecordPayment(activeInv)}
+                        style={{ color: '#059669' }}
+                      >
+                        <CreditCard size={13} color="#059669" />
+                        <span>Record Payment</span>
+                      </button>
+                    </li>
+                  )}
+                  {canExport && (
+                    <li>
+                      <button
+                        type="button"
+                        className={styles.menuItem}
+                        onClick={() => handleDownloadPdf()}
+                      >
+                        <Download size={13} />
+                        <span>Download PDF</span>
+                      </button>
+                    </li>
+                  )}
+                  {canDelete && (
+                    <li>
+                      <button
+                        type="button"
+                        className={`${styles.menuItem} ${styles.deleteItem}`}
+                        onClick={() => onVoidInvoice(activeInv)}
+                      >
+                        <Trash2 size={13} />
+                        <span>Void Invoice</span>
+                      </button>
+                    </li>
+                  )}
+                </ul>
+              </Dropdown>
+            )}
 
             <button
               type="button"
@@ -588,23 +686,23 @@ function InvoicePreview({
                 <div className={styles.sellerBox}>
                   <div className={styles.brandLogoCircle}>
                     <img
-                      src={rrLogo}
-                      alt="RR Security & Facilities"
+                      src={sellerProfile.logo}
+                      alt={sellerProfile.name}
                       className={styles.brandLogoImg}
                     />
                   </div>
                   <div>
-                    <h2 className={styles.companyName}>{COMPANY_PROFILE.name}</h2>
-                    <p className={styles.infoLine}>{COMPANY_PROFILE.addressLine1}</p>
-                    <p className={styles.infoLine}>{COMPANY_PROFILE.cityStatePin}</p>
-                    <p className={styles.infoLine}>GSTIN/UIN: {COMPANY_PROFILE.gstin}</p>
+                    <h2 className={styles.companyName}>{sellerProfile.name}</h2>
+                    <p className={styles.infoLine}>{sellerProfile.addressLine1}</p>
+                    <p className={styles.infoLine}>{sellerProfile.cityStatePin}</p>
+                    <p className={styles.infoLine}>GSTIN/UIN: {sellerProfile.gstin}</p>
                     <p className={styles.infoLine}>
                       State Name : {sellerState.name}, Code : {sellerState.code}
                     </p>
-                    <p className={styles.infoLine}>Contact : {COMPANY_PROFILE.phone}</p>
-                    <p className={styles.infoLine}>E-Mail : {COMPANY_PROFILE.email}</p>
-                    {COMPANY_PROFILE.website && (
-                      <p className={styles.infoLine}>{COMPANY_PROFILE.website}</p>
+                    <p className={styles.infoLine}>Contact : {sellerProfile.phone}</p>
+                    <p className={styles.infoLine}>E-Mail : {sellerProfile.email}</p>
+                    {sellerProfile.website && (
+                      <p className={styles.infoLine}>{sellerProfile.website}</p>
                     )}
                   </div>
                 </div>
@@ -1032,7 +1130,7 @@ function InvoicePreview({
                 <div className={styles.panRow}>
                   <span>Company&apos;s PAN</span>
                   <span>
-                    : <strong>{COMPANY_PROFILE.pan}</strong>
+                    : <strong>{sellerProfile.pan}</strong>
                   </span>
                 </div>
 
@@ -1079,7 +1177,7 @@ function InvoicePreview({
                 </div>
 
                 <div className={styles.signatoryBox}>
-                  <div className={styles.signForCompany}>for {COMPANY_PROFILE.name}</div>
+                  <div className={styles.signForCompany}>for {sellerProfile.name}</div>
                   <div className={styles.signAuthLabel}>Authorised Signatory</div>
                 </div>
               </div>

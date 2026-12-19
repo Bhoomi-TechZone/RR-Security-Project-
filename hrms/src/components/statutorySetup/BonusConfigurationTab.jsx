@@ -7,6 +7,7 @@ import styles from '../../pages/admin/StatutorySetup.module.css';
 import BonusRateModal from './BonusRateModal';
 import BonusRulesModal from './BonusRulesModal';
 import { useCompany } from '../../context/CompanyContext';
+import { usePermissions } from '../../context/PermissionContext';
 import masterService from '../../services/masterService';
 import statutoryService from '../../services/statutoryService';
 
@@ -32,6 +33,10 @@ const DEFAULT_BONUS_RATES = [
  */
 function BonusConfigurationTab({ showToast, bonusConfig, setBonusConfig, compId }) {
   const { activeCompany } = useCompany();
+  const { canAdd, canEdit, canDelete } = usePermissions();
+  const allowAddBonus = canAdd('statutory_setup');
+  const allowEditBonus = canEdit('statutory_setup');
+  const allowDeleteBonus = canDelete('statutory_setup');
   const companyId = compId || activeCompany?.companyId || activeCompany?.id || 'RRS8392014SEC';
 
   // Dynamic raw salary components from MongoDB Masters
@@ -427,16 +432,18 @@ function BonusConfigurationTab({ showToast, bonusConfig, setBonusConfig, compId 
                 </h3>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <button
-                  type="button"
-                  className={styles.pfAddNewBtn}
-                  onClick={handleOpenAddRate}
-                >
-                  <Plus size={15} />
-                  <span>Add Bonus Rule</span>
-                </button>
-              </div>
+              {allowAddBonus && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <button
+                    type="button"
+                    className={styles.pfAddNewBtn}
+                    onClick={handleOpenAddRate}
+                  >
+                    <Plus size={15} />
+                    <span>Add Bonus Rule</span>
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Rates Table */}
@@ -501,22 +508,26 @@ function BonusConfigurationTab({ showToast, bonusConfig, setBonusConfig, compId 
                           </td>
                           <td style={{ textAlign: 'right' }}>
                             <div style={{ display: 'inline-flex', gap: '6px' }}>
-                              <button
-                                type="button"
-                                className={styles.editIconBtn}
-                                title="Edit Bonus Rule"
-                                onClick={() => handleOpenEditRate(rate)}
-                              >
-                                <Edit2 size={13} />
-                              </button>
-                              <button
-                                type="button"
-                                className={styles.deleteIconBtn}
-                                title="Delete Bonus Rule"
-                                onClick={() => handleDeleteRate(rate.id || rate._id)}
-                              >
-                                <Trash2 size={13} />
-                              </button>
+                              {allowEditBonus && (
+                                <button
+                                  type="button"
+                                  className={styles.editIconBtn}
+                                  title="Edit Bonus Rule"
+                                  onClick={() => handleOpenEditRate(rate)}
+                                >
+                                  <Edit2 size={13} />
+                                </button>
+                              )}
+                              {allowDeleteBonus && (
+                                <button
+                                  type="button"
+                                  className={styles.deleteIconBtn}
+                                  title="Delete Bonus Rule"
+                                  onClick={() => handleDeleteRate(rate.id || rate._id)}
+                                >
+                                  <Trash2 size={13} />
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -566,37 +577,39 @@ function BonusConfigurationTab({ showToast, bonusConfig, setBonusConfig, compId 
               </div>
 
               {/* Colorful Vibrant Bonus Rules & Settings Button */}
-              <button
-                type="button"
-                onClick={() => setIsRulesModalOpen(true)}
-                style={{
-                  background: '#c14436',
-                  color: '#ffffff',
-                  border: 'none',
-                  fontSize: '12.5px',
-                  fontWeight: 600,
-                  padding: '8px 18px',
-                  borderRadius: '7px',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '7px',
-                  cursor: 'pointer',
-                  transition: 'all 0.2s ease',
-                  whiteSpace: 'nowrap',
-                  letterSpacing: '0.01em'
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.transform = 'translateY(-1px)';
-                  e.currentTarget.style.filter = 'brightness(1.08)';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.transform = 'translateY(0)';
-                  e.currentTarget.style.filter = 'brightness(1)';
-                }}
-              >
-                <SlidersHorizontal size={14} color="#ffffff" strokeWidth={2.4} />
-                <span>Bonus Rules &amp; Settings</span>
-              </button>
+              {allowEditBonus && (
+                <button
+                  type="button"
+                  onClick={() => setIsRulesModalOpen(true)}
+                  style={{
+                    background: '#c14436',
+                    color: '#ffffff',
+                    border: 'none',
+                    fontSize: '12.5px',
+                    fontWeight: 600,
+                    padding: '8px 18px',
+                    borderRadius: '7px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '7px',
+                    cursor: 'pointer',
+                    transition: 'all 0.2s ease',
+                    whiteSpace: 'nowrap',
+                    letterSpacing: '0.01em'
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.transform = 'translateY(-1px)';
+                    e.currentTarget.style.filter = 'brightness(1.08)';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.transform = 'translateY(0)';
+                    e.currentTarget.style.filter = 'brightness(1)';
+                  }}
+                >
+                  <SlidersHorizontal size={14} color="#ffffff" strokeWidth={2.4} />
+                  <span>Bonus Rules &amp; Settings</span>
+                </button>
+              )}
             </div>
           </div>
         </div>

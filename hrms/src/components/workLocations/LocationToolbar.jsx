@@ -6,7 +6,7 @@ import styles from './LocationToolbar.module.css';
  * LocationToolbar Component
  * Search bar and Add Location button
  */
-function LocationToolbar({ searchTerm, onSearchChange, onAddNew, onFilterToggle, showFilters }) {
+function LocationToolbar({ searchTerm, onSearchChange, onAddNew, onFilterToggle, showFilters, canAdd = true }) {
   return (
     <div className={styles.toolbar}>
       <div className={styles.searchWrapper}>
@@ -31,15 +31,17 @@ function LocationToolbar({ searchTerm, onSearchChange, onAddNew, onFilterToggle,
           <Filter size={16} />
           Filters
         </button>
-        <button
-          type="button"
-          onClick={onAddNew}
-          className={styles.addBtn}
-          aria-label="Add new work location"
-        >
-          <Plus size={18} strokeWidth={2.5} />
-          Add Location
-        </button>
+        {canAdd && (
+          <button
+            type="button"
+            onClick={onAddNew}
+            className={styles.addBtn}
+            aria-label="Add new work location"
+          >
+            <Plus size={18} strokeWidth={2.5} />
+            Add Location
+          </button>
+        )}
       </div>
     </div>
   );

@@ -18,6 +18,7 @@ import AdminLayout from '../../components/layout/AdminLayout';
 import RequestBackButton from '../../components/common/RequestBackButton';
 import Toast from '../../components/common/Toast';
 import { useCompany } from '../../context/CompanyContext';
+import { usePermissions } from '../../context/PermissionContext';
 import { advanceLoanService } from '../../services/advanceLoanService';
 import { employeeService } from '../../services/employeeService';
 import styles from './LoanManagement.module.css';
@@ -246,6 +247,7 @@ const mapRequestToLoan = (r, idx = 0) => {
 
 export default function LoanManagement() {
   const { activeCompanyId, activeCompany } = useCompany();
+  const { canAdd, canEdit, canDelete } = usePermissions();
   const companyId = activeCompanyId || activeCompany?.companyId || activeCompany?.id || 'RRS8392014SEC';
   const [employees, setEmployees] = useState([]);
   const [viewMode, setViewMode] = useState('list'); // 'list' | 'add' | 'edit'
@@ -967,14 +969,16 @@ export default function LoanManagement() {
             </div>
 
             <div className={styles.headerActions}>
-              <button
-                type="button"
-                className={styles.addNewBtn}
-                onClick={handleOpenAdd}
-              >
-                <PlusCircle size={13} />
-                <span>Add New Loan</span>
-              </button>
+              {canAdd('advances_loans') && (
+                <button
+                  type="button"
+                  className={styles.addNewBtn}
+                  onClick={handleOpenAdd}
+                >
+                  <PlusCircle size={13} />
+                  <span>Add New Loan</span>
+                </button>
+              )}
             </div>
           </header>
 
@@ -1071,24 +1075,28 @@ export default function LoanManagement() {
                         </td>
                         <td>
                           <div className={styles.circleActions}>
-                            <button
-                              type="button"
-                              className={styles.editCircleBtn}
-                              onClick={() => handleOpenEdit(loan)}
-                              title="View or Edit Loan"
-                              aria-label="View or Edit Loan"
-                            >
-                              <Pencil size={13} />
-                            </button>
-                            <button
-                              type="button"
-                              className={styles.deleteCircleBtn}
-                              onClick={() => handleDeleteLoan(loan)}
-                              title="Delete Loan"
-                              aria-label="Delete Loan"
-                            >
-                              <Trash2 size={13} />
-                            </button>
+                            {canEdit('advances_loans') && (
+                              <button
+                                type="button"
+                                className={styles.editCircleBtn}
+                                onClick={() => handleOpenEdit(loan)}
+                                title="View or Edit Loan"
+                                aria-label="View or Edit Loan"
+                              >
+                                <Pencil size={13} />
+                              </button>
+                            )}
+                            {canDelete('advances_loans') && (
+                              <button
+                                type="button"
+                                className={styles.deleteCircleBtn}
+                                onClick={() => handleDeleteLoan(loan)}
+                                title="Delete Loan"
+                                aria-label="Delete Loan"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            )}
                             {isEmployeeInactive(loan.employeeId) && (
                               <button
                                 type="button"

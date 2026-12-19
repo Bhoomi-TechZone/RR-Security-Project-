@@ -19,6 +19,7 @@ import autoTable from 'jspdf-autotable';
 import AdminLayout from '../../components/layout/AdminLayout';
 import Toast from '../../components/common/Toast';
 import { useCompany } from '../../context/CompanyContext';
+import { usePermissions } from '../../context/PermissionContext';
 import authService from '../../services/authService';
 import { workLocationService } from '../../services/workLocationService';
 import leaveService from '../../services/leaveService';
@@ -72,6 +73,9 @@ export default function HRRequestCategory() {
   const currentUser = authService.getCurrentUser() || {};
   const adminName = currentUser?.name || currentUser?.employeeName || 'Administrator';
   const { activeCompanyId, activeCompany } = useCompany();
+  const { canDelete, canApprove } = usePermissions();
+  const allowDeleteReq = canDelete('hr_management');
+  const allowApproveReq = canApprove('hr_management');
   const compId = activeCompanyId || activeCompany?.companyId || activeCompany?.id || currentUser?.companyId || 'RRS8392014SEC';
 
   const category = useMemo(
@@ -632,14 +636,16 @@ export default function HRRequestCategory() {
                     <Eye size={14} />
                     <span>View Details</span>
                   </button>
-                  <button
-                    type="button"
-                    className={styles.deleteBtn}
-                    onClick={() => handleDeleteRequest(req)}
-                  >
-                    <XCircle size={14} />
-                    <span>Delete</span>
-                  </button>
+                  {allowDeleteReq && (
+                    <button
+                      type="button"
+                      className={styles.deleteBtn}
+                      onClick={() => handleDeleteRequest(req)}
+                    >
+                      <XCircle size={14} />
+                      <span>Delete</span>
+                    </button>
+                  )}
                 </div>
               </div>
             ))
@@ -752,24 +758,28 @@ export default function HRRequestCategory() {
                           className={styles.cancelTextBtn}
                           onClick={() => setSelectedRequest(null)}
                         >
-                          Cancel
+                          {allowApproveReq ? 'Cancel' : 'Close'}
                         </button>
-                        <button
-                          type="button"
-                          className={styles.modalRejectBtn}
-                          onClick={() => handleModalAction('Rejected')}
-                        >
-                          <XCircle size={14} />
-                          <span>Reject</span>
-                        </button>
-                        <button
-                          type="button"
-                          className={styles.modalApproveBtn}
-                          onClick={() => handleModalAction('Approved')}
-                        >
-                          <CheckCircle2 size={14} />
-                          <span>Approve</span>
-                        </button>
+                        {allowApproveReq && (
+                          <>
+                            <button
+                              type="button"
+                              className={styles.modalRejectBtn}
+                              onClick={() => handleModalAction('Rejected')}
+                            >
+                              <XCircle size={14} />
+                              <span>Reject</span>
+                            </button>
+                            <button
+                              type="button"
+                              className={styles.modalApproveBtn}
+                              onClick={() => handleModalAction('Approved')}
+                            >
+                              <CheckCircle2 size={14} />
+                              <span>Approve</span>
+                            </button>
+                          </>
+                        )}
                       </div>
                     </div>
                   ) : (

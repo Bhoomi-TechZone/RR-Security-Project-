@@ -7,6 +7,7 @@ import styles from '../../pages/admin/StatutorySetup.module.css';
 import LWFStateModal from './LWFStateModal';
 import LWFRulesModal from './LWFRulesModal';
 import { useCompany } from '../../context/CompanyContext';
+import { usePermissions } from '../../context/PermissionContext';
 import masterService from '../../services/masterService';
 import statutoryService from '../../services/statutoryService';
 
@@ -86,6 +87,10 @@ const DEFAULT_LWF_RULES = [
  */
 function LWFConfigurationTab({ showToast, lwfConfig, setLWFConfig, lwfRules: parentLWFRules = [], setLWFRules: setParentLWFRules, compId }) {
   const { activeCompany } = useCompany();
+  const { canAdd, canEdit, canDelete } = usePermissions();
+  const allowAddLWF = canAdd('statutory_setup');
+  const allowEditLWF = canEdit('statutory_setup');
+  const allowDeleteLWF = canDelete('statutory_setup');
   const companyId = compId || activeCompany?.companyId || activeCompany?.id || 'RRS8392014SEC';
 
   // Dynamic raw salary components from MongoDB Masters
@@ -520,14 +525,16 @@ function LWFConfigurationTab({ showToast, lwfConfig, setLWFConfig, lwfRules: par
                   ))}
                 </select>
 
-                <button
-                  type="button"
-                  className={styles.pfAddNewBtn}
-                  onClick={handleOpenAddRule}
-                >
-                  <Plus size={15} />
-                  <span>Add State LWF Rule</span>
-                </button>
+                {allowAddLWF && (
+                  <button
+                    type="button"
+                    className={styles.pfAddNewBtn}
+                    onClick={handleOpenAddRule}
+                  >
+                    <Plus size={15} />
+                    <span>Add State LWF Rule</span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -605,22 +612,26 @@ function LWFConfigurationTab({ showToast, lwfConfig, setLWFConfig, lwfRules: par
                           </td>
                           <td style={{ textAlign: 'right' }}>
                             <div style={{ display: 'inline-flex', gap: '6px' }}>
-                              <button
-                                type="button"
-                                className={styles.editIconBtn}
-                                title="Edit LWF Rule"
-                                onClick={() => handleOpenEditRule(rule)}
-                              >
-                                <Edit2 size={13} />
-                              </button>
-                              <button
-                                type="button"
-                                className={styles.deleteIconBtn}
-                                title="Delete LWF Rule"
-                                onClick={() => handleDeleteRule(rule.id || rule._id)}
-                              >
-                                <Trash2 size={13} />
-                              </button>
+                              {allowEditLWF && (
+                                <button
+                                  type="button"
+                                  className={styles.editIconBtn}
+                                  title="Edit LWF Rule"
+                                  onClick={() => handleOpenEditRule(rule)}
+                                >
+                                  <Edit2 size={13} />
+                                </button>
+                              )}
+                              {allowDeleteLWF && (
+                                <button
+                                  type="button"
+                                  className={styles.deleteIconBtn}
+                                  title="Delete LWF Rule"
+                                  onClick={() => handleDeleteRule(rule.id || rule._id)}
+                                >
+                                  <Trash2 size={13} />
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -666,58 +677,62 @@ function LWFConfigurationTab({ showToast, lwfConfig, setLWFConfig, lwfRules: par
               </div>
 
               {/* Consistent Color LWF Rules & Settings Button (#c14436) */}
-              <button
-                type="button"
-                onClick={() => setIsRulesModalOpen(true)}
-                style={{
-                  background: '#c14436',
-                  color: '#ffffff',
-                  border: 'none',
-                  fontSize: '12.5px',
-                  fontWeight: 600,
-                  padding: '8px 18px',
-                  borderRadius: '7px',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '7px',
-                  cursor: 'pointer',
-                  transition: 'all 0.2s ease',
-                  whiteSpace: 'nowrap',
-                  letterSpacing: '0.01em',
-                  boxShadow: '0 2px 4px rgba(193, 68, 54, 0.25)'
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.backgroundColor = '#a8382c';
-                  e.currentTarget.style.transform = 'translateY(-1px)';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.backgroundColor = '#c14436';
-                  e.currentTarget.style.transform = 'translateY(0)';
-                }}
-              >
-                <SlidersHorizontal size={14} color="#ffffff" strokeWidth={2.4} />
-                <span>LWF Rules &amp; Settings</span>
-              </button>
+              {allowEditLWF && (
+                <button
+                  type="button"
+                  onClick={() => setIsRulesModalOpen(true)}
+                  style={{
+                    background: '#c14436',
+                    color: '#ffffff',
+                    border: 'none',
+                    fontSize: '12.5px',
+                    fontWeight: 600,
+                    padding: '8px 18px',
+                    borderRadius: '7px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '7px',
+                    cursor: 'pointer',
+                    transition: 'all 0.2s ease',
+                    whiteSpace: 'nowrap',
+                    letterSpacing: '0.01em',
+                    boxShadow: '0 2px 4px rgba(193, 68, 54, 0.25)'
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.backgroundColor = '#a8382c';
+                    e.currentTarget.style.transform = 'translateY(-1px)';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.backgroundColor = '#c14436';
+                    e.currentTarget.style.transform = 'translateY(0)';
+                  }}
+                >
+                  <SlidersHorizontal size={14} color="#ffffff" strokeWidth={2.4} />
+                  <span>LWF Rules &amp; Settings</span>
+                </button>
+              )}
             </div>
 
-            <div style={{ marginTop: '10px', display: 'flex', justifyContent: 'flex-end' }}>
-              <button
-                type="button"
-                onClick={handleResetDefaultRules}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  color: '#64748b',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  textDecoration: 'underline',
-                  cursor: 'pointer',
-                  padding: '4px'
-                }}
-              >
-                Reset to Standard State LWF Statutory Defaults
-              </button>
-            </div>
+            {allowEditLWF && (
+              <div style={{ marginTop: '10px', display: 'flex', justifyContent: 'flex-end' }}>
+                <button
+                  type="button"
+                  onClick={handleResetDefaultRules}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: '#64748b',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    textDecoration: 'underline',
+                    cursor: 'pointer',
+                    padding: '4px'
+                  }}
+                >
+                  Reset to Standard State LWF Statutory Defaults
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>

@@ -7,6 +7,7 @@ import styles from '../../pages/admin/StatutorySetup.module.css';
 import TDSSlabModal from './TDSSlabModal';
 import TDSRulesModal from './TDSRulesModal';
 import { useCompany } from '../../context/CompanyContext';
+import { usePermissions } from '../../context/PermissionContext';
 import masterService from '../../services/masterService';
 import statutoryService from '../../services/statutoryService';
 
@@ -34,6 +35,10 @@ const DEFAULT_OLD_REGIME_SLABS = [
  */
 function TDSConfigurationTab({ showToast, tdsConfig, setTDSConfig, compId }) {
   const { activeCompany } = useCompany();
+  const { canAdd, canEdit, canDelete } = usePermissions();
+  const allowAddTDS = canAdd('statutory_setup');
+  const allowEditTDS = canEdit('statutory_setup');
+  const allowDeleteTDS = canDelete('statutory_setup');
   const companyId = compId || activeCompany?.companyId || activeCompany?.id || 'RRS8392014SEC';
 
   // Dynamic raw salary components from MongoDB Masters
@@ -504,16 +509,18 @@ function TDSConfigurationTab({ showToast, tdsConfig, setTDSConfig, compId }) {
                 </span>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <button
-                  type="button"
-                  className={styles.pfAddNewBtn}
-                  onClick={handleOpenAddSlab}
-                >
-                  <Plus size={15} />
-                  <span>Add Slab</span>
-                </button>
-              </div>
+              {allowAddTDS && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <button
+                    type="button"
+                    className={styles.pfAddNewBtn}
+                    onClick={handleOpenAddSlab}
+                  >
+                    <Plus size={15} />
+                    <span>Add Slab</span>
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Regime Tab Selector */}
@@ -627,22 +634,26 @@ function TDSConfigurationTab({ showToast, tdsConfig, setTDSConfig, compId }) {
                           </td>
                           <td style={{ textAlign: 'right' }}>
                             <div style={{ display: 'inline-flex', gap: '6px' }}>
-                              <button
-                                type="button"
-                                className={styles.editIconBtn}
-                                title="Edit Slab"
-                                onClick={() => handleOpenEditSlab(slab)}
-                              >
-                                <Edit2 size={13} />
-                              </button>
-                              <button
-                                type="button"
-                                className={styles.deleteIconBtn}
-                                title="Delete Slab"
-                                onClick={() => handleDeleteSlab(slab.id || slab._id)}
-                              >
-                                <Trash2 size={13} />
-                              </button>
+                              {allowEditTDS && (
+                                <button
+                                  type="button"
+                                  className={styles.editIconBtn}
+                                  title="Edit Slab"
+                                  onClick={() => handleOpenEditSlab(slab)}
+                                >
+                                  <Edit2 size={13} />
+                                </button>
+                              )}
+                              {allowDeleteTDS && (
+                                <button
+                                  type="button"
+                                  className={styles.deleteIconBtn}
+                                  title="Delete Slab"
+                                  onClick={() => handleDeleteSlab(slab.id || slab._id)}
+                                >
+                                  <Trash2 size={13} />
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -702,55 +713,59 @@ function TDSConfigurationTab({ showToast, tdsConfig, setTDSConfig, compId }) {
               </div>
 
               {/* Colorful Vibrant TDS Rules & Settings Button */}
-              <button
-                type="button"
-                onClick={() => setIsRulesModalOpen(true)}
-                style={{
-                  background: '#c14436',
-                  color: '#ffffff',
-                  border: 'none',
-                  fontSize: '12.5px',
-                  fontWeight: 600,
-                  padding: '8px 18px',
-                  borderRadius: '7px',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '7px',
-                  cursor: 'pointer',
-                  transition: 'all 0.2s ease',
-                  whiteSpace: 'nowrap',
-                  letterSpacing: '0.01em'
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.transform = 'translateY(-1px)';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.transform = 'translateY(0)';
-                }}
-              >
-                <SlidersHorizontal size={14} color="#ffffff" strokeWidth={2.4} />
-                <span>TDS Rules &amp; Settings</span>
-              </button>
+              {allowEditTDS && (
+                <button
+                  type="button"
+                  onClick={() => setIsRulesModalOpen(true)}
+                  style={{
+                    background: '#c14436',
+                    color: '#ffffff',
+                    border: 'none',
+                    fontSize: '12.5px',
+                    fontWeight: 600,
+                    padding: '8px 18px',
+                    borderRadius: '7px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '7px',
+                    cursor: 'pointer',
+                    transition: 'all 0.2s ease',
+                    whiteSpace: 'nowrap',
+                    letterSpacing: '0.01em'
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.transform = 'translateY(-1px)';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.transform = 'translateY(0)';
+                  }}
+                >
+                  <SlidersHorizontal size={14} color="#ffffff" strokeWidth={2.4} />
+                  <span>TDS Rules &amp; Settings</span>
+                </button>
+              )}
             </div>
 
-            <div style={{ marginTop: '10px', display: 'flex', justifyContent: 'flex-end' }}>
-              <button
-                type="button"
-                onClick={handleResetDefaultSlabs}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  color: '#64748b',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  textDecoration: 'underline',
-                  cursor: 'pointer',
-                  padding: '4px'
-                }}
-              >
-                Reset to Budget 2024 Statutory Default Slabs
-              </button>
-            </div>
+            {allowEditTDS && (
+              <div style={{ marginTop: '10px', display: 'flex', justifyContent: 'flex-end' }}>
+                <button
+                  type="button"
+                  onClick={handleResetDefaultSlabs}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: '#64748b',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    textDecoration: 'underline',
+                    cursor: 'pointer',
+                    padding: '4px'
+                  }}
+                >
+                  Reset to Budget 2024 Statutory Default Slabs
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>

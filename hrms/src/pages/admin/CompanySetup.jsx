@@ -17,6 +17,7 @@ import storageService from '../../services/storageService';
 import letterService from '../../services/letterService';
 
 import { useCompany } from '../../context/CompanyContext';
+import { usePermissions } from '../../context/PermissionContext';
 import { 
   SEPARATOR_OPTIONS, 
   YEAR_FORMAT_OPTIONS, 
@@ -416,6 +417,7 @@ function CompanySetup() {
   const panelPrefix = isUserPanel ? '/user' : '/admin';
   const [searchParams, setSearchParams] = useSearchParams();
   const { activeCompany, updateCompanyProfile } = useCompany();
+  const { canEdit } = usePermissions();
 
   const isFromOrgSettings = location.state?.fromOrganisationSettings === true;
   const rawSection = searchParams.get('section');
@@ -824,7 +826,7 @@ function CompanySetup() {
             setFormData(prev => ({ ...prev, logo: uploaded.url }));
             localStorage.setItem('novaspark_company_logo_preview', uploaded.url);
             localStorage.setItem(`novaspark_company_logo_${compId}`, uploaded.url);
-            showToast('✓ Logo uploaded to Cloudflare R2', 'success');
+            showToast('✓ Logo uploaded', 'success');
           }
         })
         .catch((err) => {
@@ -1808,13 +1810,15 @@ function CompanySetup() {
             >
               Cancel
             </button>
-            <button
-              type="submit"
-              className={styles.saveBtn}
-              disabled={isSaving}
-            >
-              {isSaving ? 'Saving...' : 'Save Changes'}
-            </button>
+            {canEdit('company_setup') && (
+              <button
+                type="submit"
+                className={styles.saveBtn}
+                disabled={isSaving}
+              >
+                {isSaving ? 'Saving...' : 'Save Changes'}
+              </button>
+            )}
           </div>
         </form>
       </>

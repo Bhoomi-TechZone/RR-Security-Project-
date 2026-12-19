@@ -3,6 +3,118 @@ import Employee from '../models/employeeModel.js';
 import Company from '../models/companyModel.js';
 import { sendEmployeeWelcomeEmail } from '../services/emailService.js';
 import { resolveClient, buildAssignedEmployeeFilter } from './clientPortalController.js';
+import { uploadBase64ToR2 } from '../services/r2StorageService.js';
+
+const isBase64DataUri = (val) =>
+  typeof val === 'string' && /^data:[^;]+;base64,/i.test(val.trim());
+
+/**
+ * Filter employee documents & licenses so employees only receive entries explicitly marked visible (isHidden === false).
+ */
+const filterVisibleDocumentsForEmployee = (docData = {}) => {
+  const visibleDocumentList = Array.isArray(docData.documentList)
+    ? docData.documentList.filter((d) => d && d.isHidden === false)
+    : [];
+
+  const visibleLicenseList = Array.isArray(docData.licenseList)
+    ? docData.licenseList.filter((l) => l && l.isHidden === false)
+    : [];
+
+  const visibleDocumentsMap = {};
+  if (docData.documents && typeof docData.documents === 'object' && !Array.isArray(docData.documents)) {
+    for (const [key, val] of Object.entries(docData.documents)) {
+      if (val && typeof val === 'object' && val.isHidden === false) {
+        visibleDocumentsMap[key] = val;
+      }
+    }
+  }
+
+  const hasVisibleLicenseFile = visibleLicenseList.some((l) => l.photo || l.file) ||
+    visibleDocumentsMap?.drivingLicense?.isHidden === false;
+
+  return {
+    documents: visibleDocumentsMap,
+    documentList: visibleDocumentList,
+    licenseList: visibleLicenseList,
+    drivingLicenseCopy: hasVisibleLicenseFile ? (docData.drivingLicenseCopy || '') : ''
+  };
+};
+
+/**
+ * Automatically upload any raw base64 data URI strings on employee media/document
+ * payloads to Cloudflare R2 so MongoDB always stores R2 object URLs instead of blobs.
+ */
+const ensureR2MediaForPayload = async (body, companyId = '', empHint = 'employee') => {
+  if (!body || typeof body !== 'object') return;
+  const safeEmp = String(empHint || 'employee').replace(/[^a-zA-Z0-9_-]/g, '_');
+
+  const toR2Url = async (val, filename, folder = 'documents') => {
+    if (!isBase64DataUri(val)) return val;
+    const uploaded = await uploadBase64ToR2(val.trim(), filename, folder, companyId || 'default');
+    return uploaded?.url || val;
+  };
+
+  if (body.employeePhoto !== undefined || body.photo !== undefined) {
+    let nextPhoto = body.employeePhoto !== undefined ? body.employeePhoto : body.photo;
+    if (isBase64DataUri(nextPhoto)) {
+      nextPhoto = await toR2Url(nextPhoto, `${safeEmp}_photo.jpg`, 'images');
+    }
+    const cleanPhoto = nextPhoto || '';
+    body.employeePhoto = cleanPhoto;
+    body.photo = cleanPhoto;
+  }
+
+  if (isBase64DataUri(body.drivingLicenseCopy)) {
+    body.drivingLicenseCopy = await toR2Url(body.drivingLicenseCopy, `${safeEmp}_driving_license.jpg`, 'documents');
+  }
+
+  if (Array.isArray(body.licenseList)) {
+    for (let i = 0; i < body.licenseList.length; i++) {
+      const lic = body.licenseList[i];
+      if (!lic || typeof lic !== 'object') continue;
+      const src = lic.photo || lic.file;
+      if (isBase64DataUri(src)) {
+        const url = await toR2Url(src, `${safeEmp}_license_${i}.jpg`, 'documents');
+        lic.photo = url;
+        lic.file = url;
+      }
+    }
+  }
+
+  if (Array.isArray(body.documentList)) {
+    for (let i = 0; i < body.documentList.length; i++) {
+      const doc = body.documentList[i];
+      if (!doc || typeof doc !== 'object') continue;
+      const src = doc.photo || doc.file;
+      if (isBase64DataUri(src)) {
+        const nameHint = doc.fileName || `${safeEmp}_${doc.name || 'document'}_${i}.png`;
+        const url = await toR2Url(src, nameHint, 'documents');
+        doc.photo = url;
+        doc.file = url;
+      }
+    }
+  }
+
+  if (Array.isArray(body.familyMembers)) {
+    for (let i = 0; i < body.familyMembers.length; i++) {
+      const fam = body.familyMembers[i];
+      if (fam && isBase64DataUri(fam.aadhaarPhoto)) {
+        fam.aadhaarPhoto = await toR2Url(fam.aadhaarPhoto, `${safeEmp}_family_aadhaar_${i}.jpg`, 'documents');
+      }
+    }
+  }
+
+  if (body.documents && typeof body.documents === 'object' && !Array.isArray(body.documents)) {
+    for (const [key, docVal] of Object.entries(body.documents)) {
+      if (!docVal || typeof docVal !== 'object') continue;
+      for (const field of ['file', 'photo', 'photoFront', 'photoBack']) {
+        if (isBase64DataUri(docVal[field])) {
+          docVal[field] = await toR2Url(docVal[field], `${safeEmp}_${key}_${field}.jpg`, 'documents');
+        }
+      }
+    }
+  }
+};
 
 // High-performance in-memory cache for employee listings (30-second TTL)
 const employeesCache = new Map();
@@ -416,6 +528,57 @@ export const getEmployeeById = async (req, res) => {
     const cleanId = String(id || '').trim();
     const isMongoId = mongoose.Types.ObjectId.isValid(cleanId);
 
+    // Employees may only view their own profile and only non-hidden documents
+    if (req.user && req.user.role === 'employee') {
+      const userObjId = String(req.user._id || '');
+      const userEmpId = String(req.user.employeeId || req.user.id || '').trim().toLowerCase();
+      if (cleanId !== 'me') {
+        const matchesSelf =
+          cleanId === userObjId ||
+          (userEmpId && cleanId.toLowerCase() === userEmpId);
+        if (!matchesSelf) {
+          return res.status(403).json({
+            success: false,
+            message: 'Access denied. You can only view your own employee record.'
+          });
+        }
+      }
+
+      let empQ = Employee.findById(req.user._id);
+      if (section && EMPLOYEE_SECTION_PROJECTIONS[section]) {
+        empQ = empQ.select(EMPLOYEE_SECTION_PROJECTIONS[section]);
+      } else if (!includeDocuments) {
+        empQ = empQ.select('-documents -documentList -drivingLicenseCopy');
+      }
+      const selfEmp = await empQ.lean();
+      if (!selfEmp) {
+        return res.status(404).json({ success: false, message: 'Employee not found.' });
+      }
+      if (section === 'documents' || includeDocuments) {
+        const filteredDocs = filterVisibleDocumentsForEmployee(selfEmp);
+        selfEmp.documents = filteredDocs.documents;
+        selfEmp.documentList = filteredDocs.documentList;
+        selfEmp.licenseList = filteredDocs.licenseList;
+        selfEmp.drivingLicenseCopy = filteredDocs.drivingLicenseCopy;
+      }
+      const formattedSelf = {
+        ...selfEmp,
+        id: selfEmp.employeeId || selfEmp._id.toString(),
+        photo: selfEmp.employeePhoto || selfEmp.photo || '',
+        employeePhoto: selfEmp.employeePhoto || selfEmp.photo || '',
+        companyName: selfEmp.companyName || selfEmp.clientName || '',
+        clientName: selfEmp.clientName || selfEmp.companyName || '',
+        siteLocation: selfEmp.siteLocation || selfEmp.site || '',
+        site: selfEmp.siteLocation || selfEmp.site || '',
+        contact: selfEmp.contact || selfEmp.mobile || '',
+        mobile: selfEmp.mobile || selfEmp.contact || '',
+        enablePortalAccess: selfEmp.enablePortalAccess !== false && selfEmp.enablePortalAccess !== 'false',
+        password: selfEmp.savedPassword || '',
+        savedPassword: selfEmp.savedPassword || ''
+      };
+      return res.status(200).json({ success: true, section: section || 'all', employee: formattedSelf });
+    }
+
     // High performance query: use exact index keys first without regex
     const orConditions = isMongoId
       ? [{ _id: cleanId }, { employeeId: cleanId }, { employeeCode: cleanId }]
@@ -491,18 +654,78 @@ export const getEmployeeById = async (req, res) => {
 export const getEmployeeDocuments = async (req, res) => {
   try {
     const { id } = req.params;
-    const adminEmail = req.user.email.toLowerCase();
+    const cleanId = String(id || '').trim();
 
-    let query = { adminEmail };
-    if (mongoose.Types.ObjectId.isValid(id)) {
-      query.$or = [{ _id: id }, { employeeId: id }, { employeeCode: id }];
-    } else {
-      query.$or = [{ employeeId: id }, { employeeCode: id }];
+    // Employee role: restrict to own record & strictly exclude hidden documents
+    if (req.user && req.user.role === 'employee') {
+      const userObjId = String(req.user._id || '');
+      const userEmpId = String(req.user.employeeId || req.user.id || '').trim().toLowerCase();
+
+      const selfEmp = await Employee.findOne({
+        $or: [
+          ...(mongoose.Types.ObjectId.isValid(userObjId) ? [{ _id: userObjId }] : []),
+          ...(req.user.employeeId ? [{ employeeId: req.user.employeeId }, { employeeCode: req.user.employeeId }] : [])
+        ]
+      })
+        .select('employeeId employeeCode name documents documentList drivingLicenseCopy licenseList')
+        .lean();
+
+      if (!selfEmp) {
+        return res.status(404).json({
+          success: false,
+          message: 'Employee not found.'
+        });
+      }
+
+      if (cleanId && cleanId !== 'me') {
+        const matchesSelf =
+          cleanId === String(selfEmp._id) ||
+          cleanId.toLowerCase() === String(selfEmp.employeeId || '').toLowerCase() ||
+          cleanId.toLowerCase() === String(selfEmp.employeeCode || '').toLowerCase() ||
+          (userEmpId && cleanId.toLowerCase() === userEmpId);
+        if (!matchesSelf) {
+          return res.status(403).json({
+            success: false,
+            message: 'Access denied. You can only view your own documents.'
+          });
+        }
+      }
+
+      const visible = filterVisibleDocumentsForEmployee(selfEmp);
+      return res.status(200).json({
+        success: true,
+        employeeId: selfEmp.employeeId || selfEmp.employeeCode || selfEmp._id,
+        name: selfEmp.name,
+        documents: visible.documents,
+        documentList: visible.documentList,
+        drivingLicenseCopy: visible.drivingLicenseCopy,
+        licenseList: visible.licenseList
+      });
     }
 
-    const employee = await Employee.findOne(query)
+    const adminEmail = req.user?.email?.toLowerCase();
+    const companyId = req.headers['x-company-id'] || '';
+
+    const idOr = mongoose.Types.ObjectId.isValid(cleanId)
+      ? [{ _id: cleanId }, { employeeId: cleanId }, { employeeCode: cleanId }]
+      : [{ employeeId: cleanId }, { employeeCode: cleanId }];
+
+    const baseScope = companyId
+      ? { $or: [{ adminEmail }, { companyId }] }
+      : { adminEmail };
+
+    let employee = await Employee.findOne({ $and: [baseScope, { $or: idOr }] })
       .select('employeeId employeeCode name documents documentList drivingLicenseCopy licenseList')
       .lean();
+
+    if (!employee) {
+      const idRegex = new RegExp(`^${cleanId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
+      employee = await Employee.findOne({
+        $and: [baseScope, { $or: [{ employeeId: idRegex }, { employeeCode: idRegex }] }]
+      })
+        .select('employeeId employeeCode name documents documentList drivingLicenseCopy licenseList')
+        .lean();
+    }
 
     if (!employee) {
       return res.status(404).json({
@@ -659,6 +882,7 @@ export const createEmployee = async (req, res) => {
     const computedGross = Number(req.body.grossSalary) || (numBasic + numVda + numHra + numConveyance + numOtherAllowance + numSpecialAllowance);
 
     const clientCompName = (req.body.clientName || req.body.companyName || '').trim();
+    await ensureR2MediaForPayload(req.body, companyId, resolvedEmpId);
     const photoUrl = req.body.employeePhoto || req.body.photo || '';
     const resolvedName = (req.body.name || [req.body.firstName, req.body.middleName, req.body.lastName].filter(Boolean).join(' ') || '').trim();
     const initialPassword = (req.body.password || `${resolvedEmpId}@123`).trim();
@@ -943,6 +1167,12 @@ export const updateEmployee = async (req, res) => {
       });
     }
 
+    await ensureR2MediaForPayload(
+      req.body,
+      companyId || employee.companyId,
+      employee.employeeCode || employee.employeeId || id
+    );
+
     if (req.body.clientId !== undefined) {
       employee.clientId = req.body.clientId;
     }
@@ -978,6 +1208,16 @@ export const updateEmployee = async (req, res) => {
     if (req.body.documentList !== undefined) {
       employee.documentList = Array.isArray(req.body.documentList) ? req.body.documentList : [];
       employee.markModified('documentList');
+    }
+
+    if (req.body.assets !== undefined) {
+      employee.assets = Array.isArray(req.body.assets) ? req.body.assets : [];
+      employee.markModified('assets');
+    }
+
+    if (req.body.assetList !== undefined) {
+      employee.assetList = Array.isArray(req.body.assetList) ? req.body.assetList : [];
+      employee.markModified('assetList');
     }
 
     if (req.body.familyMembers !== undefined) {

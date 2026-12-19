@@ -16,7 +16,9 @@ import ActivityLogsStep from './ActivityLogsStep';
 import LetterInboxStep from './LetterInboxStep';
 import AssetsStep from './AssetsStep';
 import { useCompany } from '../../context/CompanyContext';
+import { usePermissions } from '../../context/PermissionContext';
 import { employeeService } from '../../services/employeeService';
+import storageService from '../../services/storageService';
 import { generateSeriesPreview } from '../../data/numberSeriesData';
 
 const STEPS = [
@@ -255,39 +257,58 @@ const normalizeEmployeeForForm = (employee) => {
   };
 
   const documentList = Array.isArray(employee.documentList) && employee.documentList.length > 0
-    ? employee.documentList.map(d => ({
-        name: d.name ?? d.documentName ?? '',
-        photo: d.photo ?? d.fileName ?? ''
-      }))
-    : [
-        {
-          name: '',
-          photo: ''
-        }
-      ];
+    ? employee.documentList
+        .filter(d => d && (d.name || d.documentName || d.photo || d.file || d.url))
+        .map(d => ({
+          ...d,
+          name: d.name ?? d.documentName ?? '',
+          photo: d.photo ?? d.file ?? d.url ?? '',
+          file: d.file ?? d.photo ?? d.url ?? '',
+          fileName: d.fileName ?? '',
+          number: d.number ?? '',
+          date: d.date ?? '',
+          isHidden: d.isHidden !== false
+        }))
+    : [];
 
   const licenseList = Array.isArray(employee.licenseList) && employee.licenseList.length > 0
-    ? employee.licenseList.map(l => ({
-        licenseType: l.licenseType ?? l.type ?? 'Driving License',
-        licenseNo: l.licenseNo ?? l.number ?? '',
-        expiryDate: l.expiryDate ?? l.dlExpiryDate ?? '',
-        photo: l.photo ?? l.drivingLicenseCopy ?? ''
-      }))
+    ? employee.licenseList
+        .filter(l => l && (l.licenseNo || l.number || l.photo || l.file || l.drivingLicenseCopy))
+        .map(l => ({
+          ...l,
+          licenseType: l.licenseType ?? l.type ?? 'Driving License',
+          licenseNo: l.licenseNo ?? l.number ?? '',
+          expiryDate: l.expiryDate ?? l.dlExpiryDate ?? '',
+          photo: l.photo ?? l.file ?? l.drivingLicenseCopy ?? '',
+          file: l.file ?? l.photo ?? l.drivingLicenseCopy ?? '',
+          fileName: l.fileName ?? '',
+          isHidden: l.isHidden !== false
+        }))
     : Array.isArray(employee.licenses) && employee.licenses.length > 0
-    ? employee.licenses.map(l => ({
-        licenseType: l.licenseType ?? l.type ?? 'Driving License',
-        licenseNo: l.licenseNo ?? l.number ?? '',
-        expiryDate: l.expiryDate ?? l.dlExpiryDate ?? '',
-        photo: l.photo ?? l.drivingLicenseCopy ?? ''
-      }))
-    : [
+    ? employee.licenses
+        .filter(l => l && (l.licenseNo || l.number || l.photo || l.file || l.drivingLicenseCopy))
+        .map(l => ({
+          ...l,
+          licenseType: l.licenseType ?? l.type ?? 'Driving License',
+          licenseNo: l.licenseNo ?? l.number ?? '',
+          expiryDate: l.expiryDate ?? l.dlExpiryDate ?? '',
+          photo: l.photo ?? l.file ?? l.drivingLicenseCopy ?? '',
+          file: l.file ?? l.photo ?? l.drivingLicenseCopy ?? '',
+          fileName: l.fileName ?? '',
+          isHidden: l.isHidden !== false
+        }))
+    : (employee.drivingLicenseNo || employee.drivingLicenseCopy || employee.dlCopy || employee.drivingLicensePhoto)
+    ? [
         {
           licenseType: employee.licenseType ?? employee.drivingLicenseType ?? 'Driving License',
           licenseNo: employee.drivingLicenseNo ?? employee.dlNo ?? '',
           expiryDate: employee.dlExpiryDate ?? '',
-          photo: employee.drivingLicenseCopy ?? employee.dlCopy ?? employee.drivingLicensePhoto ?? ''
+          photo: employee.drivingLicenseCopy ?? employee.dlCopy ?? employee.drivingLicensePhoto ?? '',
+          file: employee.drivingLicenseCopy ?? employee.dlCopy ?? employee.drivingLicensePhoto ?? '',
+          isHidden: true
         }
-      ];
+      ]
+    : [];
 
   const familyMembers = Array.isArray(employee.familyMembers) && employee.familyMembers.length > 0
     ? employee.familyMembers.map(m => ({
@@ -352,6 +373,7 @@ const normalizeEmployeeForForm = (employee) => {
     religion: employee.religion ?? '',
     nationality: employee.nationality ?? 'Indian',
     employeePhoto: employee.employeePhoto ?? employee.photo ?? '',
+    photo: employee.photo ?? employee.employeePhoto ?? '',
     employeeType: employee.employeeType ?? '',
     clientId: employee.clientId ?? employee.companyId ?? '',
     clientName: employee.clientName ?? employee.companyName ?? '',
@@ -521,12 +543,15 @@ function EmployeeForm({
   hasNextEmployee = false
 }) {
   const { activeCompany } = useCompany();
+  const { canEdit, canAdd } = usePermissions();
   const [currentStep, setCurrentStep] = useState(0);
   const [formData, setFormData] = useState(DEFAULT_FORM_DATA);
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [activeNavBtn, setActiveNavBtn] = useState(null);
+  const [submitError, setSubmitError] = useState('');
   const modalRef = useRef(null);
+  const dirtySectionsRef = useRef({});
 
   const isEditMode = !!employee;
   const shouldShow = isPageMode || isOpen;
@@ -592,11 +617,12 @@ function EmployeeForm({
       });
     }
     setSectionLoading({});
+    dirtySectionsRef.current = {};
   }, [employee?._id, employee?.employeeId, employee?.id]);
 
   // On-demand fetch of specific section details with dedicated loading spinner
   const loadSectionData = useCallback(async (targetSection) => {
-    if (!targetSection || !isEditMode || sectionLoading[targetSection]) return;
+    if (!targetSection || !isEditMode || sectionLoading[targetSection] || dirtySectionsRef.current[targetSection]) return;
     const empId = employee?._id || employee?.employeeId || employee?.employeeCode || employee?.id || formData?._id || formData?.employeeId;
     if (!empId) return;
     const compId = activeCompany?.companyId || activeCompany?.id || activeCompany?._id || employee?.companyId || formData?.companyId;
@@ -617,14 +643,22 @@ function EmployeeForm({
               ...prev.documents,
               ...(res.documents || {})
             },
-            documentList: Array.isArray(res.documentList) && res.documentList.length > 0
-              ? res.documentList.map(d => ({
-                  name: d.name ?? d.documentName ?? '',
-                  photo: d.photo ?? d.fileName ?? ''
-                }))
+            documentList: Array.isArray(res.documentList)
+              ? res.documentList
+                  .filter(d => d && (d.name || d.documentName || d.photo || d.file || d.url))
+                  .map(d => ({
+                    ...d,
+                    name: d.name ?? d.documentName ?? '',
+                    photo: d.photo ?? d.file ?? d.url ?? '',
+                    file: d.file ?? d.photo ?? d.url ?? '',
+                    fileName: d.fileName ?? '',
+                    number: d.number ?? '',
+                    date: d.date ?? '',
+                    isHidden: d.isHidden !== false
+                  }))
               : prev.documentList,
-            drivingLicenseCopy: res.drivingLicenseCopy || prev.drivingLicenseCopy,
-            licenseList: res.licenseList || prev.licenseList
+            drivingLicenseCopy: res.drivingLicenseCopy !== undefined ? res.drivingLicenseCopy : prev.drivingLicenseCopy,
+            licenseList: Array.isArray(res.licenseList) ? res.licenseList : prev.licenseList
           }));
           setLoadedSections((prev) => ({ ...prev, documents: true }));
         }
@@ -793,13 +827,21 @@ function EmployeeForm({
   };
 
   const handleFormDataChange = (updated) => {
+    const activeSecKey = isPageMode
+      ? SECTION_KEY_MAP[activeSection]
+      : STEP_SECTION_MAP[currentStep];
+    if (activeSecKey) {
+      dirtySectionsRef.current[activeSecKey] = true;
+    }
     setFormData(updated);
   };
 
   const handleSubmit = async () => {
     if (isSubmitting) return;
+    setSubmitError('');
     try {
       setIsSubmitting(true);
+      const compId = formData.companyId || activeCompany?.companyId || activeCompany?._id || activeCompany?.id || '';
       const selClient = (clients || []).find(
         c => (c.clientId && c.clientId === formData.clientId) ||
              (c.id && c.id === formData.clientId) ||
@@ -809,8 +851,22 @@ function EmployeeForm({
       const resolvedAddress = selClient?.address ||
         ((formData.clientAddress && formData.clientAddress !== 'Branch Office' && formData.clientAddress !== 'Main Site') ? formData.clientAddress : '');
 
+      let resolvedPhoto = formData.employeePhoto !== undefined
+        ? formData.employeePhoto
+        : (formData.photo ?? '');
+
+      if (formData._pendingPhotoFile instanceof File) {
+        const uploadedPhoto = await storageService.uploadFile(formData._pendingPhotoFile, 'images', compId);
+        if (!uploadedPhoto?.url) {
+          throw new Error('Failed to upload profile photo.');
+        }
+        resolvedPhoto = uploadedPhoto.url;
+      }
+
       const payload = {
         ...formData,
+        employeePhoto: resolvedPhoto,
+        photo: resolvedPhoto,
         shift: formData.shiftPolicy || formData.shift || '',
         shiftPolicy: formData.shiftPolicy || formData.shift || '',
         weekOffPolicy: formData.weekOffPolicy || 'Sunday Fixed',
@@ -820,12 +876,105 @@ function EmployeeForm({
           site: resolvedAddress
         } : {})
       };
+      delete payload._pendingPhotoFile;
+
+      // Upload pending family Aadhaar files only at Save time
+      if (Array.isArray(payload.familyMembers)) {
+        payload.familyMembers = await Promise.all(
+          payload.familyMembers.map(async (fam) => {
+            if (!fam || typeof fam !== 'object') return fam;
+            const cleaned = { ...fam };
+            if (cleaned._pendingAadhaarFile instanceof File) {
+              const uploaded = await storageService.uploadFile(cleaned._pendingAadhaarFile, 'documents', compId);
+              if (!uploaded?.url) {
+                throw new Error(`Failed to upload family document for ${cleaned.name || 'member'}.`);
+              }
+              cleaned.aadhaarPhoto = uploaded.url;
+            }
+            delete cleaned._pendingAadhaarFile;
+            return cleaned;
+          })
+        );
+      }
+
+      // Prevent saving another tab in Edit mode from wiping unloaded documents/licenses in MongoDB
+      if (isEditMode && !loadedSections['documents'] && !dirtySectionsRef.current['documents']) {
+        delete payload.documents;
+        delete payload.documentList;
+        delete payload.licenseList;
+        delete payload.drivingLicenseCopy;
+        delete payload.licenseType;
+        delete payload.drivingLicenseType;
+        delete payload.drivingLicenseNo;
+        delete payload.dlExpiryDate;
+        delete payload.armedLicenseNo;
+        delete payload.alExpiryDate;
+      } else {
+        // Upload pending documents & licenses only at Save time
+        if (Array.isArray(payload.documentList)) {
+          const filteredDocs = payload.documentList.filter(
+            d => d && (d.name || d.photo || d.file || d._pendingFile)
+          );
+          payload.documentList = await Promise.all(
+            filteredDocs.map(async (doc) => {
+              const cleaned = { ...doc };
+              if (cleaned._pendingFile instanceof File) {
+                const uploaded = await storageService.uploadFile(cleaned._pendingFile, 'documents', compId);
+                if (!uploaded?.url) {
+                  throw new Error(`Failed to upload document "${cleaned.name || 'file'}".`);
+                }
+                cleaned.photo = uploaded.url;
+                cleaned.file = uploaded.url;
+              }
+              delete cleaned._pendingFile;
+              return cleaned;
+            })
+          );
+        }
+
+        if (Array.isArray(payload.licenseList)) {
+          payload.licenseList = await Promise.all(
+            payload.licenseList.map(async (lic) => {
+              if (!lic || typeof lic !== 'object') return lic;
+              const cleaned = { ...lic };
+              if (cleaned._pendingFile instanceof File) {
+                const uploaded = await storageService.uploadFile(cleaned._pendingFile, 'documents', compId);
+                if (!uploaded?.url) {
+                  throw new Error(`Failed to upload license "${cleaned.licenseType || 'file'}".`);
+                }
+                cleaned.photo = uploaded.url;
+                cleaned.file = uploaded.url;
+              }
+              delete cleaned._pendingFile;
+              return cleaned;
+            })
+          );
+          const firstLic = payload.licenseList[0];
+          if (firstLic && (firstLic.photo || firstLic.file)) {
+            payload.drivingLicenseCopy = firstLic.photo || firstLic.file;
+          }
+        }
+      }
+
+      // Reflect uploaded URLs in form state so re-saving does not re-upload
+      setFormData((prev) => ({
+        ...prev,
+        employeePhoto: resolvedPhoto,
+        photo: resolvedPhoto,
+        _pendingPhotoFile: null,
+        ...(payload.familyMembers ? { familyMembers: payload.familyMembers } : {}),
+        ...(payload.documentList ? { documentList: payload.documentList } : {}),
+        ...(payload.licenseList ? { licenseList: payload.licenseList } : {}),
+        ...(payload.drivingLicenseCopy !== undefined ? { drivingLicenseCopy: payload.drivingLicenseCopy } : {})
+      }));
+
       await onSubmit(payload);
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('employee-saved'));
       }
     } catch (err) {
       console.error('Error saving employee:', err);
+      setSubmitError(err?.message || 'Failed to save employee changes.');
     } finally {
       setIsSubmitting(false);
     }
@@ -1173,7 +1322,7 @@ function EmployeeForm({
                   />
                 )}
               </div>
-              {isEditMode && (
+              {isEditMode && canEdit('employees') && (
                 <div className={styles.sectionFooter}>
                   <button
                     type="button"
@@ -1211,8 +1360,13 @@ function EmployeeForm({
             </section>
 
             {/* Bottom Actions Bar in Page Mode (Shifted to bottom as requested) */}
-            {isPageMode && (
+            {isPageMode && (isEditMode ? canEdit('employees') : canAdd('employees')) && (
               <div className={styles.pageBottomBar}>
+                {submitError && (
+                  <div style={{ color: '#dc2626', fontSize: '13px', fontWeight: 500, marginRight: 'auto' }}>
+                    {submitError}
+                  </div>
+                )}
                 <button
                   type="button"
                   className={styles.submitBtn}

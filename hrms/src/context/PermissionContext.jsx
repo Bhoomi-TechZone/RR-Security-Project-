@@ -39,11 +39,21 @@ export function PermissionProvider({ children }) {
       setCurrentUser(e.detail || authService.getCurrentUser());
     };
 
+    const handleRolesUpdated = () => {
+      if (authService.getToken()) {
+        refreshPermissions();
+      }
+    };
+
     window.addEventListener('storage', handleStorageChange);
     window.addEventListener('auth-changed', handleAuthChange);
+    window.addEventListener('roles-updated', handleRolesUpdated);
+    window.addEventListener('focus', handleRolesUpdated);
     return () => {
       window.removeEventListener('storage', handleStorageChange);
       window.removeEventListener('auth-changed', handleAuthChange);
+      window.removeEventListener('roles-updated', handleRolesUpdated);
+      window.removeEventListener('focus', handleRolesUpdated);
     };
   }, [refreshPermissions]);
 

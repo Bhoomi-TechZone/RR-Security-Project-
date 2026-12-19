@@ -27,6 +27,7 @@ import AdminLayout from '../../components/layout/AdminLayout';
 import Pagination from '../../components/common/Pagination';
 import Toast from '../../components/common/Toast';
 import { useCompany } from '../../context/CompanyContext';
+import { usePermissions } from '../../context/PermissionContext';
 import { reportService } from '../../services/reportService';
 import employeeService from '../../services/employeeService';
 import payrollService from '../../services/payrollService';
@@ -2249,6 +2250,10 @@ function ReportFilters({
   }, [filteredEmployees, filters.employee, setFilter]);
 
   const reportFormats = getReportFormats(selectedReport);
+  const { canExport, canPrint } = usePermissions();
+  const visibleReportFormats = reportFormats.filter((fmt) =>
+    fmt === 'Print' ? canPrint('reports') : canExport('reports')
+  );
 
   const labelStyle = {
     fontSize: '12px',
@@ -2722,7 +2727,7 @@ function ReportFilters({
           <span>{isLoading && !downloadingFormat ? 'Loading...' : 'View'}</span>
         </button>
 
-        {reportFormats.map((fmt) => {
+        {visibleReportFormats.map((fmt) => {
           const isCurrentDownloading = downloadingFormat === fmt;
           const label =
             fmt === 'Excel'
@@ -5090,6 +5095,7 @@ function ExportReportModal({
   onStartExport,
   onEndExport
 }) {
+  const { canExport, canPrint } = usePermissions();
   const companyCtx = typeof useCompany === 'function' ? useCompany() : null;
   const activeCompany = companyCtx?.activeCompany || null;
   const effectiveCompany = useMemo(() => {
@@ -5515,9 +5521,11 @@ function ExportReportModal({
           <button type="button" className={styles.secondaryButton} onClick={onClose}>
             Cancel
           </button>
-          <button type="button" className={styles.primaryButton} onClick={handleExportSubmit}>
-            <Download size={16} /> Download {format === 'PDF' ? 'PDF' : 'Export'}
-          </button>
+          {(format === 'Print' ? canPrint('reports') : canExport('reports')) && (
+            <button type="button" className={styles.primaryButton} onClick={handleExportSubmit}>
+              <Download size={16} /> Download {format === 'PDF' ? 'PDF' : 'Export'}
+            </button>
+          )}
         </div>
       </div>
     </div>

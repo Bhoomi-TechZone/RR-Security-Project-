@@ -22,6 +22,7 @@ import {
 import AdminLayout from '../../components/layout/AdminLayout';
 import Toast from '../../components/common/Toast';
 import { useCompany } from '../../context/CompanyContext';
+import { usePermissions } from '../../context/PermissionContext';
 import greetingService from '../../services/greetingService';
 import styles from './Greetings.module.css';
 
@@ -151,6 +152,7 @@ export default function Greetings() {
   const location = useLocation();
   const isUserPanel = location.pathname.startsWith('/user');
   const { activeCompanyId, activeCompany } = useCompany();
+  const { canEdit, canAdd, canApprove } = usePermissions();
   const currentCompanyId =
     activeCompanyId || activeCompany?.companyId || activeCompany?.id || 'RRS8392014SEC';
 
@@ -660,15 +662,17 @@ export default function Greetings() {
                 ? `Auto-runs daily at ${schedule.sendTime} (${schedule.timezone})${lastAutoSentDate ? ` • Last sent: ${lastAutoSentDate}` : ''}`
                 : 'Manual dispatch only'}
             </span>
-            <button
-              type="button"
-              className={styles.btnSaveRed}
-              onClick={handleSave}
-              disabled={isSaving}
-            >
-              <Save size={13} />
-              <span>{isSaving ? 'Saving...' : 'Save Schedule'}</span>
-            </button>
+            {canEdit('hr_management') && (
+              <button
+                type="button"
+                className={styles.btnSaveRed}
+                onClick={handleSave}
+                disabled={isSaving}
+              >
+                <Save size={13} />
+                <span>{isSaving ? 'Saving...' : 'Save Schedule'}</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -786,28 +790,34 @@ export default function Greetings() {
         </div>
 
         {/* Action Row: Red Save & Blue Dispatch Buttons */}
-        <div className={styles.actionRow}>
-          <button
-            type="button"
-            className={styles.btnSaveRed}
-            onClick={handleSave}
-            disabled={isSaving}
-          >
-            <Save size={13} />
-            <span>{isSaving ? 'Saving...' : 'Save'}</span>
-          </button>
+        {(canEdit('hr_management') || canAdd('hr_management') || canApprove('hr_management')) && (
+          <div className={styles.actionRow}>
+            {canEdit('hr_management') && (
+              <button
+                type="button"
+                className={styles.btnSaveRed}
+                onClick={handleSave}
+                disabled={isSaving}
+              >
+                <Save size={13} />
+                <span>{isSaving ? 'Saving...' : 'Save'}</span>
+              </button>
+            )}
 
-          <button
-            type="button"
-            className={styles.btnDispatch}
-            onClick={handleDispatchNow}
-            disabled={isDispatching}
-            title="Immediately check today's celebrations and dispatch emails and panel notifications"
-          >
-            <Send size={13} />
-            <span>{isDispatching ? 'Dispatching...' : "Dispatch Today's Greetings Now"}</span>
-          </button>
-        </div>
+            {(canAdd('hr_management') || canApprove('hr_management')) && (
+              <button
+                type="button"
+                className={styles.btnDispatch}
+                onClick={handleDispatchNow}
+                disabled={isDispatching}
+                title="Immediately check today's celebrations and dispatch emails and panel notifications"
+              >
+                <Send size={13} />
+                <span>{isDispatching ? 'Dispatching...' : "Dispatch Today's Greetings Now"}</span>
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Instructions and Available Dynamic Fields Section matching Screenshot 2 */}
         <div className={styles.instructionsContainer}>

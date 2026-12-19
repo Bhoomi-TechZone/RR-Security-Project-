@@ -9,12 +9,13 @@ import {
   toggleClientStatus,
   deleteClient,
 } from '../controllers/clientController.js';
-import { protect, adminOnly } from '../middleware/authMiddleware.js';
+import { protect, adminOnly, enforceUserPermissions } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
 
 // Protected with JWT auth
 router.use(protect);
+router.use(enforceUserPermissions('clients'));
 
 router.get('/next-id', getNextClientId);
 

@@ -8,11 +8,12 @@ import {
   rehireSeparatedEmployee,
   cancelSeparation
 } from '../controllers/separationController.js';
-import { protect } from '../middleware/authMiddleware.js';
+import { protect, adminOnly } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
 
 router.use(protect);
+router.use(adminOnly);
 
 router.get('/', getSeparations);
 router.get('/analytics', getSeparationAnalytics);

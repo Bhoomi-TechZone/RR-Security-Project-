@@ -1,5 +1,5 @@
 import express from 'express';
-import { protect } from '../middleware/authMiddleware.js';
+import { protect, enforceUserPermissions } from '../middleware/authMiddleware.js';
 import {
   getNotifications,
   getUnreadNotificationCount,
@@ -13,6 +13,7 @@ import {
 const router = express.Router();
 
 router.use(protect);
+router.use(enforceUserPermissions('notifications'));
 
 router.get('/unread-count', getUnreadNotificationCount);
 router.put('/mark-all-read', markAllNotificationsAsRead);

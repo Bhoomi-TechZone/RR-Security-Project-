@@ -10,12 +10,13 @@ import {
   unassignEmployee,
   getShiftStats
 } from '../controllers/shiftController.js';
-import { protect, adminOnly } from '../middleware/authMiddleware.js';
+import { protect, adminOnly, enforceUserPermissions } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
 
 // All routes require authenticated user
 router.use(protect);
+router.use(enforceUserPermissions('shifts'));
 
 // Dynamic Summary Stats
 router.get('/stats', getShiftStats);

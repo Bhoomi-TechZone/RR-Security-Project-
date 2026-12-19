@@ -51,7 +51,7 @@ function BrandLogoModal({ isOpen, onClose, onSuccess }) {
       setSelectedFileName(file.name);
       setFeedback({
         type: 'success',
-        message: `Loaded "${file.name}". Click "Update Brand Logo" to upload to Cloudflare R2.`
+        message: `Loaded "${file.name}". Click "Update Brand Logo" to apply.`
       });
     };
     reader.readAsDataURL(file);
@@ -100,7 +100,7 @@ function BrandLogoModal({ isOpen, onClose, onSuccess }) {
 
       // If user selected a new file, upload to Cloudflare R2
       if (selectedFileObj) {
-        setFeedback({ type: 'info', message: 'Uploading brand logo to Cloudflare R2...' });
+        setFeedback({ type: 'info', message: 'Uploading brand logo...' });
         try {
           const uploaded = await storageService.uploadFile(selectedFileObj, 'images', activeCompany?.companyId || '');
           if (uploaded?.url) {

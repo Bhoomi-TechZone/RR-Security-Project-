@@ -1,5 +1,5 @@
 import express from 'express';
-import { protect } from '../middleware/authMiddleware.js';
+import { protect, adminOnly } from '../middleware/authMiddleware.js';
 import {
   getPayrollSetup,
   createPayGroup,
@@ -17,6 +17,7 @@ import {
 const router = express.Router();
 
 router.use(protect);
+router.use(adminOnly);
 
 // Get All Configurations
 router.get('/', getPayrollSetup);

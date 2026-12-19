@@ -10,6 +10,7 @@ const router = express.Router();
 
 // Protected with JWT auth
 router.use(protect);
+router.use(adminOnly);
 
 router.route('/')
   .get(getTransfers)

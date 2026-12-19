@@ -1,5 +1,5 @@
 import express from 'express';
-import { protect, authorize } from '../middleware/authMiddleware.js';
+import { protect, authorize, enforceUserPermissions } from '../middleware/authMiddleware.js';
 import {
   getPayrollRecords,
   saveSalaryStructure,
@@ -40,6 +40,7 @@ import {
 const router = express.Router();
 
 router.use(protect);
+router.use(enforceUserPermissions('payroll'));
 
 // Dynamic Payroll Records
 router.get('/', getPayrollRecords);

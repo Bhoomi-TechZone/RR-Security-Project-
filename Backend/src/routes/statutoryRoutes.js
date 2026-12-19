@@ -1,5 +1,5 @@
 import express from 'express';
-import { protect, authorize } from '../middleware/authMiddleware.js';
+import { protect, authorize, adminOnly } from '../middleware/authMiddleware.js';
 import {
   getStatutoryConfig,
   updateStatutoryModule,
@@ -21,6 +21,7 @@ const router = express.Router();
 
 // All statutory configuration endpoints require authentication
 router.use(protect);
+router.use(adminOnly);
 
 // GET full statutory configuration
 router.get('/', getStatutoryConfig);

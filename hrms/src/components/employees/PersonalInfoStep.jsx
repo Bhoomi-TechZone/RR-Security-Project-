@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Camera, Info, X, Plus, Download, HelpCircle, ExternalLink, Pencil, Clock, Loader2 } from 'lucide-react';
 import { downloadEmployeeProfile } from '../../utils/employeeProfileExport';
 import { useCompany } from '../../context/CompanyContext';
-import storageService from '../../services/storageService';
+import storageService, { resolveFileUrl } from '../../services/storageService';
 import styles from './PersonalInfoStep.module.css';
 
 /**
@@ -52,26 +52,24 @@ const compressImageFile = (file, maxWidth = 250, quality = 0.8) => {
 
 function PersonalInfoStep({ data, onChange, errors = {} }) {
   const { activeCompany } = useCompany();
-  const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
+  const [photoError, setPhotoError] = useState('');
+  const [failedPhotoUrl, setFailedPhotoUrl] = useState('');
 
-  const handlePhotoUpload = async (file) => {
+  const handlePhotoUpload = (file) => {
     if (!file) return;
-    setIsUploadingPhoto(true);
-    try {
-      const compId = data.companyId || activeCompany?.companyId || 'RRS8392014SEC';
-      const uploaded = await storageService.uploadFile(file, 'images', compId);
-      if (uploaded?.url) {
-        handleChange('employeePhoto', uploaded.url);
-        handleChange('photo', uploaded.url);
-      }
-    } catch (err) {
-      console.warn('R2 upload failed, fallback to compression:', err);
-      const compressed = await compressImageFile(file, 250, 0.8);
-      handleChange('employeePhoto', compressed);
-      handleChange('photo', compressed);
-    } finally {
-      setIsUploadingPhoto(false);
+    if (file.size > 10 * 1024 * 1024) {
+      setPhotoError('Photo size must be 10 MB or less.');
+      return;
     }
+    setPhotoError('');
+    setFailedPhotoUrl('');
+    const previewUrl = URL.createObjectURL(file);
+    onChange({
+      ...data,
+      employeePhoto: previewUrl,
+      photo: previewUrl,
+      _pendingPhotoFile: file
+    });
   };
   const [newTagInput, setNewTagInput] = useState('');
   const [showTagInput, setShowTagInput] = useState(false);
@@ -152,6 +150,8 @@ function PersonalInfoStep({ data, onChange, errors = {} }) {
   };
 
   const initial = (data.name || firstName || 'E').charAt(0).toUpperCase();
+  const photoUrl = resolveFileUrl(data.employeePhoto || data.photo || '');
+  const hasValidPhoto = Boolean(photoUrl && failedPhotoUrl !== photoUrl);
 
   return (
     <div className={styles.wrapper}>
@@ -193,27 +193,27 @@ function PersonalInfoStep({ data, onChange, errors = {} }) {
         <div className={styles.avatarColumn}>
           <label htmlFor="emp-avatar-upload" className={styles.avatarWrapper} title="Click to change profile photo">
             <div className={styles.avatarCircle}>
-              {data.employeePhoto &&
-              typeof data.employeePhoto === 'string' &&
-              data.employeePhoto.trim() !== '' &&
-              data.employeePhoto !== 'Choose File' ? (
+              {hasValidPhoto ? (
                 <img
-                  src={data.employeePhoto}
+                  src={photoUrl}
                   alt={data.name || 'Employee Photo'}
                   className={styles.avatarImg}
+                  onError={() => setFailedPhotoUrl(photoUrl)}
                 />
               ) : (
                 <span className={styles.avatarInitial}>{initial}</span>
               )}
             </div>
-            {data.employeePhoto && (
+            {hasValidPhoto && (
               <span
                 className={styles.removeAvatarBadge}
                 title="Remove photo"
                 onClick={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
-                  handleChange('employeePhoto', '');
+                  setFailedPhotoUrl('');
+                  setPhotoError('');
+                  onChange({ ...data, employeePhoto: '', photo: '', _pendingPhotoFile: null });
                 }}
               >
                 <X size={12} />
@@ -225,22 +225,26 @@ function PersonalInfoStep({ data, onChange, errors = {} }) {
             type="file"
             accept="image/*"
             className={styles.fileInputHidden}
-            disabled={isUploadingPhoto}
-            onChange={async (e) => {
+            onChange={(e) => {
               const file = e.target.files?.[0];
               if (file) {
-                await handlePhotoUpload(file);
+                handlePhotoUpload(file);
               }
               e.target.value = '';
             }}
           />
           <p className={styles.avatarMetaText}>
-            {isUploadingPhoto ? 'Uploading to Cloudflare R2...' : 'Maximum File Size: 1 MB'}
+            Maximum File Size: 10 MB
           </p>
           <label htmlFor="emp-avatar-upload" className={styles.avatarHintAction}>
             <Camera size={13} />
             <span>Click on the image to change</span>
           </label>
+          {photoError && (
+            <p style={{ color: '#dc2626', fontSize: '11.5px', marginTop: '4px', textAlign: 'center' }}>
+              {photoError}
+            </p>
+          )}
         </div>
 
         {/* 3-Column Name Grid */}
@@ -843,14 +847,12 @@ function PersonalInfoStep({ data, onChange, errors = {} }) {
             </div>
 
             <label htmlFor="emp-face-photo" className={styles.facePortraitBox} title="Click to upload/change selfie face">
-              {data.employeePhoto &&
-              typeof data.employeePhoto === 'string' &&
-              data.employeePhoto.trim() !== '' &&
-              data.employeePhoto !== 'Choose File' ? (
+              {hasValidPhoto ? (
                 <img
-                  src={data.employeePhoto}
+                  src={photoUrl}
                   alt="Registered Face"
                   className={styles.faceImg}
+                  onError={() => setFailedPhotoUrl(photoUrl)}
                 />
               ) : (
                 <div className={styles.facePlaceholder}>
@@ -863,11 +865,10 @@ function PersonalInfoStep({ data, onChange, errors = {} }) {
               type="file"
               accept="image/*"
               className={styles.fileInputHidden}
-              disabled={isUploadingPhoto}
-              onChange={async (e) => {
+              onChange={(e) => {
                 const file = e.target.files?.[0];
                 if (file) {
-                  await handlePhotoUpload(file);
+                  handlePhotoUpload(file);
                 }
                 e.target.value = '';
               }}

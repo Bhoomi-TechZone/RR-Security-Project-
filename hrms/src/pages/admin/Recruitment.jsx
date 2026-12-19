@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   UserPlus,
   Users,
@@ -24,6 +24,7 @@ import Toast from '../../components/common/Toast';
 import ConfirmModal from '../../components/common/ConfirmModal';
 import Dropdown from '../../components/common/Dropdown';
 import { useCompany } from '../../context/CompanyContext';
+import { usePermissions } from '../../context/PermissionContext';
 import masterService from '../../services/masterService';
 import {
   getStoredCandidates,
@@ -42,7 +43,15 @@ const formatINR = (val) => {
 
 export default function Recruitment() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
+  const basePrefix = location.pathname.startsWith('/user') ? '/user' : '/admin';
+
+  const { canAdd, canEdit, canDelete, canApprove } = usePermissions();
+  const allowAdd = canAdd('recruitment');
+  const allowEdit = canEdit('recruitment');
+  const allowDelete = canDelete('recruitment');
+  const allowApprove = canApprove('recruitment');
 
   const { activeCompany } = useCompany();
   const currentCompanyId = activeCompany?.companyId || activeCompany?.id || 'RRS8392014SEC';
@@ -158,7 +167,7 @@ export default function Recruitment() {
     setSelectedCategory('all');
     setSelectedExp('all');
     setStatusTab('all');
-    navigate('/admin/recruitment');
+    navigate(`${basePrefix}/recruitment`);
   };
 
   const handleMoveToOnboard = async (candidate, e) => {
@@ -190,7 +199,7 @@ export default function Recruitment() {
 
       await loadCandidates();
       setTimeout(() => {
-        navigate('/admin/onboarding');
+        navigate(`${basePrefix}/onboarding`);
       }, 750);
     } catch (err) {
       showToast(err.message || 'Failed to transfer candidate to onboarding', 'error');
@@ -270,7 +279,7 @@ export default function Recruitment() {
       <div className={styles.container}>
         {/* Breadcrumb Navigation */}
         <nav className={styles.breadcrumb} aria-label="Breadcrumb">
-          <Link to="/admin/dashboard" className={styles.crumbLink}>
+          <Link to={`${basePrefix}/dashboard`} className={styles.crumbLink}>
             Dashboard
           </Link>
           <span className={styles.separator}>/</span>
@@ -291,12 +300,14 @@ export default function Recruitment() {
             </p>
           </div>
 
-          <div className={styles.headerActions}>
-            <Link to="/admin/recruitment/add" className={styles.primaryBtn}>
-              <UserPlus size={13} />
-              <span>Add New Candidate</span>
-            </Link>
-          </div>
+          {allowAdd && (
+            <div className={styles.headerActions}>
+              <Link to={`${basePrefix}/recruitment/add`} className={styles.primaryBtn}>
+                <UserPlus size={13} />
+                <span>Add New Candidate</span>
+              </Link>
+            </div>
+          )}
         </header>
 
         {/* Unified Filter + Table Container (Matching All Employees) */}
@@ -404,10 +415,12 @@ export default function Recruitment() {
                         <p style={{ margin: 0, fontSize: 13, color: 'var(--text-muted)' }}>
                           Try adjusting your search criteria or register a new candidate.
                         </p>
-                        <Link to="/admin/recruitment/add" className={styles.primaryBtn} style={{ marginTop: 8 }}>
-                          <UserPlus size={13} />
-                          <span>Add New Candidate</span>
-                        </Link>
+                        {allowAdd && (
+                          <Link to={`${basePrefix}/recruitment/add`} className={styles.primaryBtn} style={{ marginTop: 8 }}>
+                            <UserPlus size={13} />
+                            <span>Add New Candidate</span>
+                          </Link>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -427,7 +440,7 @@ export default function Recruitment() {
                       <tr
                         key={c.id}
                         className={styles.candidateRow}
-                        onClick={() => navigate(`/admin/recruitment/${c.id}`)}
+                        onClick={() => navigate(`${basePrefix}/recruitment/${c.id}`)}
                       >
                         {/* 1. # Index */}
                         <td className={styles.tdIndex}>
@@ -506,6 +519,7 @@ export default function Recruitment() {
                         <td onClick={(e) => e.stopPropagation()}>
                           <select
                             value={c.status}
+                            disabled={!allowEdit}
                             onChange={(e) => handleStatusChange(c.id, e.target.value)}
                             style={{
                               height: 28,
@@ -513,7 +527,7 @@ export default function Recruitment() {
                               borderRadius: 5,
                               fontSize: 12,
                               fontWeight: 600,
-                              cursor: 'pointer',
+                              cursor: allowEdit ? 'pointer' : 'not-allowed',
                               outline: 'none',
                               border: '1px solid #cbd5e1',
                               background:
@@ -552,18 +566,20 @@ export default function Recruitment() {
                         {/* 6. Actions (Matching All Employees: Quick Edit + Options Dropdown) */}
                         <td onClick={(e) => e.stopPropagation()}>
                           <div className={styles.actionCell}>
-                            <button
-                              type="button"
-                              className={styles.quickEditBtn}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                navigate(`/admin/recruitment/${c.id}/edit`);
-                              }}
-                              title="Edit Candidate"
-                              aria-label="Edit Candidate"
-                            >
-                              <Edit2 size={13} />
-                            </button>
+                            {allowEdit && (
+                              <button
+                                type="button"
+                                className={styles.quickEditBtn}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  navigate(`${basePrefix}/recruitment/${c.id}/edit`);
+                                }}
+                                title="Edit Candidate"
+                                aria-label="Edit Candidate"
+                              >
+                                <Edit2 size={13} />
+                              </button>
+                            )}
                             <Dropdown
                               align="right"
                               trigger={
@@ -578,13 +594,13 @@ export default function Recruitment() {
                                   <button
                                     type="button"
                                     className={styles.menuItem}
-                                    onClick={() => navigate(`/admin/recruitment/${c.id}`)}
+                                    onClick={() => navigate(`${basePrefix}/recruitment/${c.id}`)}
                                   >
                                     <Eye size={14} />
                                     <span>View Profile</span>
                                   </button>
                                 </li>
-                                {isSelected && (
+                                {isSelected && allowApprove && (
                                   <li>
                                     <button
                                       type="button"
@@ -612,7 +628,7 @@ export default function Recruitment() {
                                     <button
                                       type="button"
                                       className={styles.menuItem}
-                                      onClick={() => navigate('/admin/onboarding')}
+                                      onClick={() => navigate(`${basePrefix}/onboarding`)}
                                       style={{ color: '#0891b2' }}
                                     >
                                       <UserCheck size={14} color="#0891b2" />
@@ -620,16 +636,18 @@ export default function Recruitment() {
                                     </button>
                                   </li>
                                 )}
-                                <li>
-                                  <button
-                                    type="button"
-                                    className={`${styles.menuItem} ${styles.deleteItem}`}
-                                    onClick={() => setDeleteModal({ isOpen: true, candidate: c })}
-                                  >
-                                    <Trash2 size={14} />
-                                    <span>Delete Candidate</span>
-                                  </button>
-                                </li>
+                                {allowDelete && (
+                                  <li>
+                                    <button
+                                      type="button"
+                                      className={`${styles.menuItem} ${styles.deleteItem}`}
+                                      onClick={() => setDeleteModal({ isOpen: true, candidate: c })}
+                                    >
+                                      <Trash2 size={14} />
+                                      <span>Delete Candidate</span>
+                                    </button>
+                                  </li>
+                                )}
                               </ul>
                             </Dropdown>
                           </div>

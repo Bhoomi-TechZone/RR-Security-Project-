@@ -119,36 +119,36 @@ const isDummyMock = (item) => {
 export default function AssetsStep({ data, employee, onChange }) {
   const empCode = employee?.employeeCode || data?.employeeCode || data?._id || data?.id || '';
   const empId = employee?.employeeId || employee?.employeeCode || employee?._id || employee?.id || data?.employeeId || data?.employeeCode || data?._id || data?.id || empCode;
-  const storageKey = `novaspark_assets_emp_${empCode}`;
 
   const { activeCompany } = useCompany();
-  const companyId = activeCompany?.companyId || activeCompany?.id || activeCompany?._id;
+  const companyId = data?.companyId || employee?.companyId || activeCompany?.companyId || activeCompany?.id || activeCompany?._id;
 
   const [assets, setAssets] = useState(() => {
-    // 1. Check data.assets or employee.assets
     const fromProps = Array.isArray(data?.assets) && data.assets.length > 0
       ? data.assets
       : (Array.isArray(employee?.assets) && employee.assets.length > 0 ? employee.assets : []);
-    const cleanProps = fromProps.filter((a) => !isDummyMock(a));
-    if (cleanProps.length > 0) return cleanProps;
-
-    // 2. Check localStorage
-    try {
-      const saved = localStorage.getItem(storageKey);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          const cleanLocal = parsed.filter((a) => !isDummyMock(a));
-          return cleanLocal;
-        }
-      }
-    } catch {
-      // ignore
-    }
-
-    // Default: completely empty list! NO static assets!
-    return [];
+    return fromProps.filter((a) => !isDummyMock(a));
   });
+
+  // Sync when data.assets or employee.assets loads asynchronously from MongoDB
+  useEffect(() => {
+    const fromProps = Array.isArray(data?.assets) && data.assets.length > 0
+      ? data.assets
+      : (Array.isArray(employee?.assets) && employee.assets.length > 0 ? employee.assets : null);
+    if (fromProps) {
+      const cleanProps = fromProps.filter((a) => !isDummyMock(a));
+      setAssets((prev) => {
+        if (prev.length === 0) return cleanProps;
+        const map = new Map();
+        cleanProps.forEach((p) => map.set(p.id || p.issueId || `${p.assetName}|${p.serialNumber}`, p));
+        prev.forEach((p) => {
+          const key = p.id || p.issueId || `${p.assetName}|${p.serialNumber}`;
+          if (!map.has(key)) map.set(key, p);
+        });
+        return Array.from(map.values());
+      });
+    }
+  }, [data?.assets, employee?.assets]);
 
   const [inventoryAssets, setInventoryAssets] = useState([]);
   const [loadingInventory, setLoadingInventory] = useState(false);
@@ -275,16 +275,6 @@ export default function AssetsStep({ data, employee, onChange }) {
     );
   }, [inventoryAssets, formValues.assetType]);
 
-  // Save clean changes to localStorage
-  useEffect(() => {
-    try {
-      const cleanAssets = assets.filter((a) => !isDummyMock(a));
-      localStorage.setItem(storageKey, JSON.stringify(cleanAssets));
-    } catch {
-      // ignore
-    }
-  }, [assets, storageKey]);
-
   const handleOpenAdd = () => {
     setEditingAsset(null);
 
@@ -386,20 +376,76 @@ export default function AssetsStep({ data, employee, onChange }) {
 
     try {
       setIsSaving(true);
+      const generatedId = editingAsset ? editingAsset.id : `asset_${Date.now()}`;
       const updatedAssetObj = {
         ...formValues,
-        id: editingAsset ? editingAsset.id : `asset_${Date.now()}`
+        id: generatedId,
+        issueId: editingAsset?.issueId || generatedId
       };
 
       let updatedAssets;
       if (editingAsset) {
-        // Update existing
         updatedAssets = assets.map((item) =>
           item.id === editingAsset.id ? updatedAssetObj : item
         );
       } else {
-        // Create new
         updatedAssets = [updatedAssetObj, ...assets.filter((a) => !isDummyMock(a))];
+      }
+
+      // Sync with backend inventory collection
+      if (companyId) {
+        const empName = employee?.name || data?.name || 'Employee';
+        if (!editingAsset) {
+          try {
+            const issueRes = await inventoryService.issueItems(companyId, [{
+              id: generatedId,
+              issueId: generatedId,
+              issueType: 'asset',
+              employeeId: empId,
+              employeeCode: empCode || empId,
+              employeeName: empName,
+              itemId: formValues.inventoryItemId || `ast_${Date.now()}`,
+              itemCode: formValues.itemCode || formValues.serialNumber || 'AST',
+              itemName: formValues.assetName,
+              category: formValues.assetType || 'Equipment',
+              brand: formValues.assetName,
+              quantity: 1,
+              rate: Number(formValues.estValue) || 0,
+              totalAmount: Number(formValues.estValue) || 0,
+              serialNumber: formValues.serialNumber || '',
+              issueDate: formValues.issueDate,
+              expectedReturnDate: formValues.warrantyExpires || null,
+              remarks: formValues.remarks || 'Assigned via Employee Edit',
+              status: 'Issued'
+            }]);
+            const createdRow = Array.isArray(issueRes) ? issueRes[0] : null;
+            if (createdRow && (createdRow.issueId || createdRow._id)) {
+              updatedAssetObj.issueId = createdRow.issueId || createdRow._id;
+            }
+          } catch (issueErr) {
+            console.warn('Backend inventory issue notice:', issueErr);
+          }
+        } else {
+          const targetIssueId = editingAsset.issueId || editingAsset.id;
+          if (targetIssueId) {
+            try {
+              await inventoryService.updateIssuedItem(companyId, targetIssueId, {
+                itemName: formValues.assetName,
+                category: formValues.assetType || 'Equipment',
+                brand: formValues.assetName,
+                serialNumber: formValues.serialNumber || '',
+                itemCode: formValues.itemCode || formValues.serialNumber || 'AST',
+                issueDate: formValues.issueDate,
+                expectedReturnDate: formValues.warrantyExpires || null,
+                rate: Number(formValues.estValue) || 0,
+                totalAmount: Number(formValues.estValue) || 0,
+                remarks: formValues.remarks || ''
+              });
+            } catch (updErr) {
+              console.warn('Backend inventory update notice:', updErr);
+            }
+          }
+        }
       }
 
       setAssets(updatedAssets);
@@ -410,32 +456,6 @@ export default function AssetsStep({ data, employee, onChange }) {
           ...data,
           assets: updatedAssets
         });
-      }
-
-      // Register issuance in backend inventory if companyId exists
-      if (!editingAsset && companyId) {
-        try {
-          const empName = employee?.name || data?.name || 'Employee';
-          await inventoryService.issueItems(companyId, [{
-            issueType: 'asset',
-            employeeId: empId,
-            employeeName: empName,
-            itemId: formValues.inventoryItemId || `ast_${Date.now()}`,
-            itemCode: formValues.itemCode || formValues.serialNumber || 'AST',
-            itemName: formValues.assetName,
-            category: formValues.assetType || 'Equipment',
-            brand: formValues.assetName,
-            quantity: 1,
-            rate: Number(formValues.estValue) || 0,
-            totalAmount: Number(formValues.estValue) || 0,
-            serialNumber: formValues.serialNumber || '',
-            issueDate: formValues.issueDate,
-            remarks: formValues.remarks || 'Assigned via Employee Edit',
-            status: 'Issued'
-          }]);
-        } catch (issueErr) {
-          console.warn('Backend inventory issue notice:', issueErr);
-        }
       }
 
       setModalOpen(false);
@@ -462,7 +482,7 @@ export default function AssetsStep({ data, employee, onChange }) {
     // Delete or mark returned in backend inventory
     if (companyId && assetToDelete) {
       try {
-        await inventoryService.deleteIssuedItem(companyId, id);
+        await inventoryService.deleteIssuedItem(companyId, assetToDelete.issueId || id);
       } catch (delErr) {
         console.warn('Backend delete issued item error:', delErr);
       }

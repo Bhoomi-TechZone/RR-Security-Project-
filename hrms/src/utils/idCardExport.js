@@ -1,10 +1,12 @@
 import jsPDF from 'jspdf';
+import { resolveFileUrl } from '../services/storageService';
 
 /**
  * Load an image source and convert to dataURL with dimensions
  */
-const loadImageInfo = (src) => {
+const loadImageInfo = (rawSrc) => {
   return new Promise((resolve) => {
+    const src = resolveFileUrl(rawSrc) || rawSrc;
     if (!src || typeof src !== 'string') return resolve(null);
 
     const timer = setTimeout(() => resolve(null), 1800);

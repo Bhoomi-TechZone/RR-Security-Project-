@@ -19,6 +19,7 @@ import EmployeeRequestCategory from './pages/employee/EmployeeRequestCategory'
 import MyOvertime from './pages/employee/MyOvertime'
 import MyReimbursements from './pages/employee/MyReimbursements'
 import MyLetters from './pages/employee/MyLetters'
+import MyDocuments from './pages/employee/MyDocuments'
 import EmployeeLayout from './components/layout/EmployeeLayout'
 import ClientLayout from './components/layout/ClientLayout'
 import ClientDashboard from './pages/dashboards/ClientDashboard'
@@ -201,34 +202,34 @@ function App() {
 
         {/* Talent Acquisition / Workforce Modules */}
         <Route path="recruitment" element={<ModulePermissionRoute moduleKey="recruitment" moduleTitle="Recruitment"><Recruitment /></ModulePermissionRoute>} />
-        <Route path="recruitment/add" element={<ModulePermissionRoute moduleKey="recruitment" moduleTitle="Add New Candidate"><AddCandidate /></ModulePermissionRoute>} />
+        <Route path="recruitment/add" element={<ModulePermissionRoute moduleKey="recruitment" actionKey="add" moduleTitle="Add New Candidate"><AddCandidate /></ModulePermissionRoute>} />
         <Route path="recruitment/:id" element={<ModulePermissionRoute moduleKey="recruitment" moduleTitle="Candidate Details"><CandidateDetails /></ModulePermissionRoute>} />
-        <Route path="recruitment/:id/edit" element={<ModulePermissionRoute moduleKey="recruitment" moduleTitle="Edit Candidate"><AddCandidate /></ModulePermissionRoute>} />
+        <Route path="recruitment/:id/edit" element={<ModulePermissionRoute moduleKey="recruitment" actionKey="edit" moduleTitle="Edit Candidate"><AddCandidate /></ModulePermissionRoute>} />
         <Route path="onboarding" element={<ModulePermissionRoute moduleKey="onboarding" moduleTitle="Onboarding Pipeline"><Onboarding /></ModulePermissionRoute>} />
-        <Route path="onboarding/add" element={<ModulePermissionRoute moduleKey="onboarding" moduleTitle="New Onboard"><AddOnboarding /></ModulePermissionRoute>} />
+        <Route path="onboarding/add" element={<ModulePermissionRoute moduleKey="onboarding" actionKey="add" moduleTitle="New Onboard"><AddOnboarding /></ModulePermissionRoute>} />
         <Route path="onboarding/:id" element={<ModulePermissionRoute moduleKey="onboarding" moduleTitle="Onboarding Details"><OnboardingDetails /></ModulePermissionRoute>} />
-        <Route path="onboarding/:id/edit" element={<ModulePermissionRoute moduleKey="onboarding" moduleTitle="Edit Onboarding"><AddOnboarding /></ModulePermissionRoute>} />
+        <Route path="onboarding/:id/edit" element={<ModulePermissionRoute moduleKey="onboarding" actionKey="edit" moduleTitle="Edit Onboarding"><AddOnboarding /></ModulePermissionRoute>} />
 
         <Route path="clients" element={<ModulePermissionRoute moduleKey="clients" moduleTitle="Clients"><Companies /></ModulePermissionRoute>} />
-        <Route path="clients/add" element={<ModulePermissionRoute moduleKey="clients" moduleTitle="Add Client"><AddClient /></ModulePermissionRoute>} />
+        <Route path="clients/add" element={<ModulePermissionRoute moduleKey="clients" actionKey="add" moduleTitle="Add Client"><AddClient /></ModulePermissionRoute>} />
         <Route path="clients/billing" element={<ModulePermissionRoute moduleKey="clients" moduleTitle="Client Billing"><ClientBillingAdmin /></ModulePermissionRoute>} />
         <Route path="clients/:id" element={<ModulePermissionRoute moduleKey="clients" moduleTitle="Edit Client"><EditClient /></ModulePermissionRoute>} />
-        <Route path="clients/:id/edit" element={<ModulePermissionRoute moduleKey="clients" moduleTitle="Edit Client"><EditClient /></ModulePermissionRoute>} />
+        <Route path="clients/:id/edit" element={<ModulePermissionRoute moduleKey="clients" actionKey="edit" moduleTitle="Edit Client"><EditClient /></ModulePermissionRoute>} />
         <Route path="companies" element={<ModulePermissionRoute moduleKey="clients" moduleTitle="Clients"><Companies /></ModulePermissionRoute>} />
-        <Route path="companies/add" element={<ModulePermissionRoute moduleKey="clients" moduleTitle="Add Client"><AddClient /></ModulePermissionRoute>} />
+        <Route path="companies/add" element={<ModulePermissionRoute moduleKey="clients" actionKey="add" moduleTitle="Add Client"><AddClient /></ModulePermissionRoute>} />
         <Route path="companies/billing" element={<ModulePermissionRoute moduleKey="clients" moduleTitle="Client Billing"><ClientBillingAdmin /></ModulePermissionRoute>} />
         <Route path="companies/:id" element={<ModulePermissionRoute moduleKey="clients" moduleTitle="Edit Client"><EditClient /></ModulePermissionRoute>} />
-        <Route path="companies/:id/edit" element={<ModulePermissionRoute moduleKey="clients" moduleTitle="Edit Client"><EditClient /></ModulePermissionRoute>} />
+        <Route path="companies/:id/edit" element={<ModulePermissionRoute moduleKey="clients" actionKey="edit" moduleTitle="Edit Client"><EditClient /></ModulePermissionRoute>} />
         <Route path="employees" element={<ModulePermissionRoute moduleKey="employees" moduleTitle="Employees"><Employees /></ModulePermissionRoute>} />
-        <Route path="employees/add" element={<ModulePermissionRoute moduleKey="employees" moduleTitle="Add Employee"><AddEmployee /></ModulePermissionRoute>} />
+        <Route path="employees/add" element={<ModulePermissionRoute moduleKey="employees" actionKey="add" moduleTitle="Add Employee"><AddEmployee /></ModulePermissionRoute>} />
         <Route path="employees/transfer" element={<ModulePermissionRoute moduleKey="employees" moduleTitle="Employee Transfer"><EmployeeTransfer /></ModulePermissionRoute>} />
         <Route path="employees/:id" element={<ModulePermissionRoute moduleKey="employees" moduleTitle="Employees"><EditEmployee /></ModulePermissionRoute>} />
-        <Route path="employees/:id/edit" element={<ModulePermissionRoute moduleKey="employees" moduleTitle="Employees"><EditEmployee /></ModulePermissionRoute>} />
+        <Route path="employees/:id/edit" element={<ModulePermissionRoute moduleKey="employees" actionKey="edit" moduleTitle="Employees"><EditEmployee /></ModulePermissionRoute>} />
         <Route path="hr-management" element={<Navigate to="/user/hr-management/requests" replace />} />
-        <Route path="hr-management/requests" element={<HRRequests />} />
-        <Route path="hr-management/requests/:categoryId" element={<HRRequestCategory />} />
+        <Route path="hr-management/requests" element={<ModulePermissionRoute moduleKey="hr_management" moduleTitle="HR Requests"><HRRequests /></ModulePermissionRoute>} />
+        <Route path="hr-management/requests/:categoryId" element={<ModulePermissionRoute moduleKey="hr_management" moduleTitle="HR Requests"><HRRequestCategory /></ModulePermissionRoute>} />
         <Route path="hr-management/transfer" element={<ModulePermissionRoute moduleKey="employees" moduleTitle="Employee Transfer"><EmployeeTransfer /></ModulePermissionRoute>} />
-        <Route path="hr-management/greetings" element={<Greetings />} />
+        <Route path="hr-management/greetings" element={<ModulePermissionRoute moduleKey="hr_management" moduleTitle="Greetings"><Greetings /></ModulePermissionRoute>} />
         <Route path="hr-management/announcements" element={<Navigate to="/user/notifications?tab=announcements" replace />} />
         <Route path="announcements" element={<Navigate to="/user/notifications?tab=announcements" replace />} />
         <Route path="hr-management/notifications" element={<ModulePermissionRoute moduleKey="notifications" moduleTitle="Notifications"><Notifications /></ModulePermissionRoute>} />
@@ -263,7 +264,7 @@ function App() {
         <Route path="reports" element={<ModulePermissionRoute moduleKey="reports" moduleTitle="Reports"><Reports /></ModulePermissionRoute>} />
 
         {/* System & Settings Modules */}
-        <Route path="all-companies" element={<AllCompanies />} />
+        <Route path="all-companies" element={<ModulePermissionRoute moduleKey="company_setup" moduleTitle="All Companies"><AllCompanies /></ModulePermissionRoute>} />
         <Route path="all-company" element={<Navigate to="/admin/all-companies" replace />} />
         <Route path="company-setup" element={<ModulePermissionRoute moduleKey="company_setup" moduleTitle="Organization Setup"><CompanySetup /></ModulePermissionRoute>} />
         <Route path="work-locations" element={<ModulePermissionRoute moduleKey="work_locations" moduleTitle="Work Locations"><WorkLocations /></ModulePermissionRoute>} />
@@ -273,8 +274,8 @@ function App() {
         <Route path="preferences" element={<ModulePermissionRoute moduleKey="preferences" moduleTitle="Preferences"><Preferences /></ModulePermissionRoute>} />
         <Route path="templates" element={<ModulePermissionRoute moduleKey="templates" moduleTitle="Templates"><Templates /></ModulePermissionRoute>} />
         <Route path="document-compliance" element={<ModulePermissionRoute moduleKey="docs_compliance" moduleTitle="Policies"><DocumentCompliance /></ModulePermissionRoute>} />
-        <Route path="greetings" element={<Greetings />} />
-        <Route path="upcoming-events" element={<UpcomingEventsPage />} />
+        <Route path="greetings" element={<ModulePermissionRoute moduleKey="hr_management" moduleTitle="Greetings"><Greetings /></ModulePermissionRoute>} />
+        <Route path="upcoming-events" element={<ModulePermissionRoute moduleKey="hr_management" moduleTitle="Upcoming Events"><UpcomingEventsPage /></ModulePermissionRoute>} />
         <Route path="notifications" element={<ModulePermissionRoute moduleKey="notifications" moduleTitle="Notifications"><Notifications /></ModulePermissionRoute>} />
       </Route>
 
@@ -294,6 +295,7 @@ function App() {
         <Route path="assets" element={<MyAssetsUniform />} />
         <Route path="uniforms" element={<MyAssetsUniform />} />
         <Route path="letters" element={<MyLetters />} />
+        <Route path="documents" element={<MyDocuments />} />
         <Route path="resignation" element={<Navigate to="/employee/requests/resignation" replace />} />
         <Route path="notifications" element={<EmployeeNotifications />} />
       </Route>

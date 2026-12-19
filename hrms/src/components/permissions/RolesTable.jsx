@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import styles from './RolesTable.module.css';
 import Dropdown from '../common/Dropdown';
+import { usePermissions } from '../../context/PermissionContext';
 import { countRolePermissions, getEnabledModulesCount } from '../../data/rolesPermissionsData';
 
 function RolesTable({
@@ -40,6 +41,11 @@ function RolesTable({
   onAssignUsers,
   onOpenCreateRole
 }) {
+  const { canAdd, canEdit, canDelete } = usePermissions();
+  const allowAddRole = canAdd('roles_permissions');
+  const allowEditRole = canEdit('roles_permissions');
+  const allowDeleteRole = canDelete('roles_permissions');
+
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all');
@@ -174,7 +180,7 @@ function RolesTable({
                       <Shield size={40} className={styles.emptyIcon} />
                       <h3>No Roles Configured</h3>
                       <p>No roles have been created for this company yet. Click below to create your first role.</p>
-                      {onOpenCreateRole && (
+                      {onOpenCreateRole && allowAddRole && (
                         <button 
                           type="button" 
                           className={styles.emptyResetBtn}
@@ -298,15 +304,17 @@ function RolesTable({
                             <Eye size={15} />
                           </button>
 
-                          <button
-                            type="button"
-                            className={styles.btnPermissions}
-                            onClick={() => onEditPermissions(role)}
-                            title="Configure role permissions"
-                            aria-label="Configure role permissions"
-                          >
-                            <KeyRound size={15} />
-                          </button>
+                          {allowEditRole && (
+                            <button
+                              type="button"
+                              className={styles.btnPermissions}
+                              onClick={() => onEditPermissions(role)}
+                              title="Configure role permissions"
+                              aria-label="Configure role permissions"
+                            >
+                              <KeyRound size={15} />
+                            </button>
+                          )}
 
                           {/* Row Actions Dropdown */}
                           <Dropdown
@@ -334,38 +342,44 @@ function RolesTable({
                                 </button>
                               </li>
 
-                              <li className={styles.dropdownItem}>
-                                <button
-                                  type="button"
-                                  className={styles.dropdownBtn}
-                                  onClick={() => onEditPermissions && onEditPermissions(role)}
-                                >
-                                  <KeyRound size={14} />
-                                  <span>Edit Permissions</span>
-                                </button>
-                              </li>
+                              {allowEditRole && (
+                                <li className={styles.dropdownItem}>
+                                  <button
+                                    type="button"
+                                    className={styles.dropdownBtn}
+                                    onClick={() => onEditPermissions && onEditPermissions(role)}
+                                  >
+                                    <KeyRound size={14} />
+                                    <span>Edit Permissions</span>
+                                  </button>
+                                </li>
+                              )}
 
-                              <li className={styles.dropdownItem}>
-                                <button
-                                  type="button"
-                                  className={styles.dropdownBtn}
-                                  onClick={() => onEditRoleInfo && onEditRoleInfo(role)}
-                                >
-                                  <Edit2 size={14} />
-                                  <span>Edit Role Info</span>
-                                </button>
-                              </li>
+                              {allowEditRole && (
+                                <li className={styles.dropdownItem}>
+                                  <button
+                                    type="button"
+                                    className={styles.dropdownBtn}
+                                    onClick={() => onEditRoleInfo && onEditRoleInfo(role)}
+                                  >
+                                    <Edit2 size={14} />
+                                    <span>Edit Role Info</span>
+                                  </button>
+                                </li>
+                              )}
 
-                              <li className={styles.dropdownItem}>
-                                <button
-                                  type="button"
-                                  className={styles.dropdownBtn}
-                                  onClick={() => onDuplicateRole && onDuplicateRole(role)}
-                                >
-                                  <Copy size={14} />
-                                  <span>Duplicate Role</span>
-                                </button>
-                              </li>
+                              {allowAddRole && (
+                                <li className={styles.dropdownItem}>
+                                  <button
+                                    type="button"
+                                    className={styles.dropdownBtn}
+                                    onClick={() => onDuplicateRole && onDuplicateRole(role)}
+                                  >
+                                    <Copy size={14} />
+                                    <span>Duplicate Role</span>
+                                  </button>
+                                </li>
+                              )}
 
                               <li className={styles.dropdownItem}>
                                 <button
@@ -378,29 +392,33 @@ function RolesTable({
                                 </button>
                               </li>
 
-                              <li className={styles.dropdownDivider} />
+                              {(allowEditRole || allowDeleteRole) && <li className={styles.dropdownDivider} />}
 
-                              <li className={styles.dropdownItem}>
-                                <button
-                                  type="button"
-                                  className={`${styles.dropdownBtn} ${isActive ? styles.btnDeactivate : styles.btnActivate}`}
-                                  onClick={() => onToggleStatus && onToggleStatus(role)}
-                                >
-                                  <Power size={14} />
-                                  <span>{isActive ? 'Deactivate Role' : 'Activate Role'}</span>
-                                </button>
-                              </li>
+                              {allowEditRole && (
+                                <li className={styles.dropdownItem}>
+                                  <button
+                                    type="button"
+                                    className={`${styles.dropdownBtn} ${isActive ? styles.btnDeactivate : styles.btnActivate}`}
+                                    onClick={() => onToggleStatus && onToggleStatus(role)}
+                                  >
+                                    <Power size={14} />
+                                    <span>{isActive ? 'Deactivate Role' : 'Activate Role'}</span>
+                                  </button>
+                                </li>
+                              )}
 
-                              <li className={styles.dropdownItem}>
-                                <button
-                                  type="button"
-                                  className={`${styles.dropdownBtn} ${styles.btnDelete}`}
-                                  onClick={() => onDeleteRole && onDeleteRole(role)}
-                                >
-                                  <Trash2 size={14} />
-                                  <span>Delete Role</span>
-                                </button>
-                              </li>
+                              {allowDeleteRole && (
+                                <li className={styles.dropdownItem}>
+                                  <button
+                                    type="button"
+                                    className={`${styles.dropdownBtn} ${styles.btnDelete}`}
+                                    onClick={() => onDeleteRole && onDeleteRole(role)}
+                                  >
+                                    <Trash2 size={14} />
+                                    <span>Delete Role</span>
+                                  </button>
+                                </li>
+                              )}
                             </ul>
                           </Dropdown>
                         </div>
@@ -477,24 +495,28 @@ function RolesTable({
                     <span>View</span>
                   </button>
 
-                  <button
-                    type="button"
-                    className={styles.mobileBtnPrimary}
-                    onClick={() => onEditPermissions(role)}
-                  >
-                    <KeyRound size={14} />
-                    <span>Permissions</span>
-                  </button>
+                  {allowEditRole && (
+                    <button
+                      type="button"
+                      className={styles.mobileBtnPrimary}
+                      onClick={() => onEditPermissions(role)}
+                    >
+                      <KeyRound size={14} />
+                      <span>Permissions</span>
+                    </button>
+                  )}
 
-                  <button
-                    type="button"
-                    className={styles.mobileBtnDelete || styles.mobileBtnSecondary}
-                    onClick={() => onDeleteRole(role)}
-                    style={{ color: '#ef4444' }}
-                  >
-                    <Trash2 size={14} />
-                    <span>Delete</span>
-                  </button>
+                  {allowDeleteRole && (
+                    <button
+                      type="button"
+                      className={styles.mobileBtnDelete || styles.mobileBtnSecondary}
+                      onClick={() => onDeleteRole(role)}
+                      style={{ color: '#ef4444' }}
+                    >
+                      <Trash2 size={14} />
+                      <span>Delete</span>
+                    </button>
+                  )}
                 </div>
               </div>
             );

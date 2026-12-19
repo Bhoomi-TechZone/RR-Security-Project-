@@ -12,8 +12,36 @@ export const PERMISSION_ACTIONS = {
 
 export const PERMISSION_MODULES = [
   // ==========================================
-  // WORKFORCE
+  // TALENT & WORKFORCE
   // ==========================================
+  {
+    key: 'recruitment',
+    name: 'Recruitment',
+    category: 'Workforce',
+    description: 'Job openings, candidate pipeline, screening, interview scheduling, and hiring approvals',
+    actions: [
+      { key: 'view', label: 'View', description: 'View candidate pipeline and job applications' },
+      { key: 'add', label: 'Add', description: 'Add new candidates and job openings' },
+      { key: 'edit', label: 'Edit', description: 'Update candidate profiles and interview stages' },
+      { key: 'delete', label: 'Delete', description: 'Remove candidate records' },
+      { key: 'approve', label: 'Approve', description: 'Shortlist, select, or approve candidate offers' },
+      { key: 'export', label: 'Export', description: 'Export candidate pipeline data' }
+    ]
+  },
+  {
+    key: 'onboarding',
+    name: 'Onboarding',
+    category: 'Workforce',
+    description: 'Pre-joining verification, self-onboarding links, KYC document collection, and employee conversion',
+    actions: [
+      { key: 'view', label: 'View', description: 'View onboarding candidates and verification dossiers' },
+      { key: 'add', label: 'Add', description: 'Initiate new candidate onboarding' },
+      { key: 'edit', label: 'Edit', description: 'Update onboarding records and send links' },
+      { key: 'delete', label: 'Delete', description: 'Cancel or remove onboarding entries' },
+      { key: 'approve', label: 'Approve', description: 'Verify KYC and convert candidate to active employee' },
+      { key: 'export', label: 'Export', description: 'Export onboarding status reports' }
+    ]
+  },
   {
     key: 'clients',
     name: 'Clients',
@@ -38,6 +66,33 @@ export const PERMISSION_MODULES = [
       { key: 'edit', label: 'Edit', description: 'Update employee profiles, documents, and banking' },
       { key: 'delete', label: 'Delete', description: 'Deactivate or delete employee records' },
       { key: 'export', label: 'Export', description: 'Export employee directory data' }
+    ]
+  },
+  {
+    key: 'hr_management',
+    name: 'HR Management',
+    category: 'Workforce',
+    description: 'HR Requests Hub, automated greetings configuration, and workforce HR workflows',
+    actions: [
+      { key: 'view', label: 'View', description: 'View HR requests and greetings settings' },
+      { key: 'add', label: 'Add', description: 'Create HR requests or dispatch greetings' },
+      { key: 'edit', label: 'Edit', description: 'Modify greetings templates and request details' },
+      { key: 'delete', label: 'Delete', description: 'Remove HR request records' },
+      { key: 'approve', label: 'Approve', description: 'Approve or reject employee HR requests' }
+    ]
+  },
+  {
+    key: 'letter_management',
+    name: 'Letter Management',
+    category: 'Workforce',
+    description: 'Appointment, joining, experience, relieving letters, and employee letter inbox',
+    actions: [
+      { key: 'view', label: 'View', description: 'View issued letters and letter register' },
+      { key: 'add', label: 'Issue / Add', description: 'Generate and issue new official HR letters' },
+      { key: 'edit', label: 'Edit', description: 'Modify letter details and templates' },
+      { key: 'delete', label: 'Delete', description: 'Revoke or delete issued letters' },
+      { key: 'export', label: 'Export', description: 'Download letter PDFs' },
+      { key: 'print', label: 'Print', description: 'Print official HR letters' }
     ]
   },
   {

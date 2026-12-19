@@ -12,6 +12,7 @@ import ConfirmModal from '../../components/common/ConfirmModal';
 import Toast from '../../components/common/Toast';
 
 import { useCompany } from '../../context/CompanyContext';
+import { usePermissions } from '../../context/PermissionContext';
 import { authService } from '../../services/authService';
 import userService from '../../services/userService';
 import roleService from '../../services/roleService';
@@ -23,6 +24,7 @@ function AdminUserManagement() {
   const location = useLocation();
   const isUserPanel = location.pathname.startsWith('/user');
   const { activeCompany } = useCompany();
+  const { canAdd, canEdit, canDelete } = usePermissions();
   const currentCompanyId = activeCompany?.companyId || activeCompany?.id;
 
   const [searchParams, setSearchParams] = useSearchParams();
@@ -399,15 +401,17 @@ function AdminUserManagement() {
             </div>
 
             <div className={styles.headerActions}>
-              <button
-                type="button"
-                className={styles.btnAddUser}
-                onClick={handleOpenAddUser}
-                id="add-user-btn"
-              >
-                <UserPlus size={16} strokeWidth={2.5} />
-                <span>Add User</span>
-              </button>
+              {canAdd('user_management') && (
+                <button
+                  type="button"
+                  className={styles.btnAddUser}
+                  onClick={handleOpenAddUser}
+                  id="add-user-btn"
+                >
+                  <UserPlus size={16} strokeWidth={2.5} />
+                  <span>Add User</span>
+                </button>
+              )}
             </div>
           </header>
 
@@ -418,6 +422,9 @@ function AdminUserManagement() {
               roles={roles}
               isLoading={loading}
               externalStatusFilter={cardFilter}
+              canAdd={canAdd('user_management')}
+              canEdit={canEdit('user_management')}
+              canDelete={canDelete('user_management')}
               onViewUser={handleViewUser}
               onEditUser={handleOpenEditUser}
               onChangeRole={handleOpenChangeRole}

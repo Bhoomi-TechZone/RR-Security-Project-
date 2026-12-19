@@ -6,7 +6,7 @@ import {
   toggleMasterStatus,
   deleteMaster
 } from '../controllers/masterController.js';
-import { protect } from '../middleware/authMiddleware.js';
+import { protect, enforceUserPermissions, adminOnly } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
 
@@ -14,13 +14,13 @@ router.use(protect);
 
 router.route('/')
   .get(getMasters)
-  .post(createMaster);
+  .post(adminOnly, createMaster);
 
 router.route('/:id')
-  .put(updateMaster)
-  .delete(deleteMaster);
+  .put(adminOnly, updateMaster)
+  .delete(adminOnly, deleteMaster);
 
 router.route('/:id/status')
-  .patch(toggleMasterStatus);
+  .patch(adminOnly, toggleMasterStatus);
 
 export default router;

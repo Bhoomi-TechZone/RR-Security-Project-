@@ -1,5 +1,6 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { resolveFileUrl } from '../services/storageService';
 
 /**
  * Format date string to clean DD/MM/YYYY
@@ -49,8 +50,9 @@ function calculateAge(dobStr) {
 /**
  * Load an image source and convert to dataURL with dimensions
  */
-const loadImageInfo = (src) => {
+const loadImageInfo = (rawSrc) => {
   return new Promise((resolve) => {
+    const src = resolveFileUrl(rawSrc) || rawSrc;
     if (!src || typeof src !== 'string') return resolve(null);
 
     // Safety timeout to prevent hanging on external requests

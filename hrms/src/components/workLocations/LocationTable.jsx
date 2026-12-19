@@ -9,7 +9,7 @@ import styles from './LocationTable.module.css';
  * LocationTable Component
  * Displays work locations in a table format
  */
-function LocationTable({ locations = [], loading = false, onAction, onResetSearch }) {
+function LocationTable({ locations = [], loading = false, onAction, onResetSearch, canEdit = true }) {
   const getLocationTypeLabel = (type) => {
     const typeMap = {
       'head-office': 'Head Office',
@@ -128,34 +128,38 @@ function LocationTable({ locations = [], loading = false, onAction, onResetSearc
                           <span>View Details</span>
                         </button>
                       </li>
-                      <li>
-                        <button
-                          onClick={() => onAction('edit', location)}
-                          className={styles.actionLink}
-                        >
-                          <Edit2 size={14} />
-                          <span>Edit</span>
-                        </button>
-                      </li>
-                      <li className={styles.divider} />
-                      {location.status === 'active' ? (
-                        <li>
-                          <button
-                            onClick={() => onAction('deactivate', location)}
-                            className={`${styles.actionLink} ${styles.dangerAction}`}
-                          >
-                            <span>Deactivate</span>
-                          </button>
-                        </li>
-                      ) : (
-                        <li>
-                          <button
-                            onClick={() => onAction('activate', location)}
-                            className={`${styles.actionLink} ${styles.successAction}`}
-                          >
-                            <span>Activate</span>
-                          </button>
-                        </li>
+                      {canEdit && (
+                        <>
+                          <li>
+                            <button
+                              onClick={() => onAction('edit', location)}
+                              className={styles.actionLink}
+                            >
+                              <Edit2 size={14} />
+                              <span>Edit</span>
+                            </button>
+                          </li>
+                          <li className={styles.divider} />
+                          {location.status === 'active' ? (
+                            <li>
+                              <button
+                                onClick={() => onAction('deactivate', location)}
+                                className={`${styles.actionLink} ${styles.dangerAction}`}
+                              >
+                                <span>Deactivate</span>
+                              </button>
+                            </li>
+                          ) : (
+                            <li>
+                              <button
+                                onClick={() => onAction('activate', location)}
+                                className={`${styles.actionLink} ${styles.successAction}`}
+                              >
+                                <span>Activate</span>
+                              </button>
+                            </li>
+                          )}
+                        </>
                       )}
                     </ul>
                   </Dropdown>
@@ -199,27 +203,31 @@ function LocationTable({ locations = [], loading = false, onAction, onResetSearc
                 <Eye size={16} />
                 View
               </button>
-              <button
-                onClick={() => onAction('edit', location)}
-                className={styles.cardBtn}
-              >
-                <Edit2 size={16} />
-                Edit
-              </button>
-              {location.status === 'active' ? (
-                <button
-                  onClick={() => onAction('deactivate', location)}
-                  className={`${styles.cardBtn} ${styles.dangerBtn}`}
-                >
-                  Deactivate
-                </button>
-              ) : (
-                <button
-                  onClick={() => onAction('activate', location)}
-                  className={`${styles.cardBtn} ${styles.successBtn}`}
-                >
-                  Activate
-                </button>
+              {canEdit && (
+                <>
+                  <button
+                    onClick={() => onAction('edit', location)}
+                    className={styles.cardBtn}
+                  >
+                    <Edit2 size={16} />
+                    Edit
+                  </button>
+                  {location.status === 'active' ? (
+                    <button
+                      onClick={() => onAction('deactivate', location)}
+                      className={`${styles.cardBtn} ${styles.dangerBtn}`}
+                    >
+                      Deactivate
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => onAction('activate', location)}
+                      className={`${styles.cardBtn} ${styles.successBtn}`}
+                    >
+                      Activate
+                    </button>
+                  )}
+                </>
               )}
             </div>
           </div>

@@ -21,6 +21,7 @@ import styles from './EmployeeSummaryStep.module.css';
 import { useCompany } from '../../context/CompanyContext';
 import { downloadEmployeeIdCardPdf } from '../../utils/idCardExport';
 import { downloadEmployeeProfile } from '../../utils/employeeProfileExport';
+import { resolveFileUrl } from '../../services/storageService';
 
 function formatDisplayDate(dateStr) {
   if (!dateStr) return 'Not Added';
@@ -39,6 +40,7 @@ function EmployeeSummaryStep({ data }) {
   const { activeCompany } = useCompany();
   const [copiedField, setCopiedField] = useState('');
   const [showCompletionModal, setShowCompletionModal] = useState(false);
+  const [failedPhotoUrl, setFailedPhotoUrl] = useState('');
 
   // Compute profile completeness percentage dynamically based on entered data
   const completeness = useMemo(() => {
@@ -95,7 +97,8 @@ function EmployeeSummaryStep({ data }) {
   const empLocation = data.siteLocation || data.site || data.joiningLocation || 'Main Location';
   const empEmail = data.email || 'Not Added';
   const empMobile = data.mobile || data.contact || 'Not Added';
-  const empPhoto = data.employeePhoto || data.photo || '';
+  const empPhoto = resolveFileUrl(data.employeePhoto || data.photo || '');
+  const showEmpPhoto = Boolean(empPhoto && failedPhotoUrl !== empPhoto);
 
   // Confirmation date: calculated 1 year after joining or custom
   const confirmationDate = useMemo(() => {
@@ -162,8 +165,13 @@ function EmployeeSummaryStep({ data }) {
           <div className={styles.profileRow}>
             <div className={styles.profileMain}>
               <div className={styles.avatarBox}>
-                {empPhoto ? (
-                  <img src={empPhoto} alt={empName} className={styles.avatarImg} />
+                {showEmpPhoto ? (
+                  <img
+                    src={empPhoto}
+                    alt={empName}
+                    className={styles.avatarImg}
+                    onError={() => setFailedPhotoUrl(empPhoto)}
+                  />
                 ) : (
                   <span className={styles.avatarFallback}>
                     {empName.charAt(0).toUpperCase()}

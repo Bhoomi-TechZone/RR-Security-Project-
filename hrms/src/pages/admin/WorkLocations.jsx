@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import styles from './WorkLocations.module.css';
 
@@ -15,14 +15,20 @@ import Pagination from '../../components/common/Pagination';
 import Toast from '../../components/common/Toast';
 
 import { useCompany } from '../../context/CompanyContext';
+import { usePermissions } from '../../context/PermissionContext';
 import workLocationService from '../../services/workLocationService';
 
 const ITEMS_PER_PAGE = 8;
 
 function WorkLocations() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const { activeCompany } = useCompany();
+  const { canAdd, canEdit } = usePermissions();
+  const allowAddLoc = canAdd('work_locations');
+  const allowEditLoc = canEdit('work_locations');
+  const basePrefix = location.pathname.startsWith('/user') ? '/user' : '/admin';
   const companyId = activeCompany?.companyId || activeCompany?.id || 'comp_rr_security';
 
   const [locations, setLocations] = useState([]);
@@ -344,7 +350,7 @@ function WorkLocations() {
             <button
               type="button"
               className={styles.backBtn}
-              onClick={() => navigate('/admin/company-setup')}
+              onClick={() => navigate(`${basePrefix}/company-setup`)}
             >
               <ArrowLeft size={13} /> Back to Master Setup
             </button>
@@ -355,7 +361,9 @@ function WorkLocations() {
         <LocationToolbar
           searchTerm={searchTerm}
           onSearchChange={setSearchTerm}
+          canAdd={allowAddLoc}
           onAddNew={() => {
+            if (!allowAddLoc) return;
             setEditingLocation(null);
             setIsFormOpen(true);
           }}
@@ -375,6 +383,7 @@ function WorkLocations() {
         <LocationTable
           locations={paginatedLocations}
           loading={loading}
+          canEdit={allowEditLoc}
           onAction={handleAction}
           onResetSearch={handleResetFilters}
         />

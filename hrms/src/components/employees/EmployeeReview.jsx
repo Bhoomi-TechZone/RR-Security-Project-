@@ -1,5 +1,6 @@
 import React from 'react';
 import { User, Briefcase, DollarSign, Landmark, Home, FileText, Edit2, Shield, CheckCircle, Key } from 'lucide-react';
+import { resolveFileUrl } from '../../services/storageService';
 import styles from './EmployeeFormSteps.module.css';
 
 const INR = (val) => `₹${Number(val || 0).toLocaleString('en-IN')}`;
@@ -8,18 +9,19 @@ const INR = (val) => `₹${Number(val || 0).toLocaleString('en-IN')}`;
  * Clean file preview component for Step 7 Review
  */
 function FilePreviewBadge({ fileUrl, label }) {
-  if (!fileUrl) {
+  const resolvedUrl = resolveFileUrl(fileUrl);
+  if (!resolvedUrl) {
     return <span style={{ color: '#94a3b8', fontSize: '12px' }}>No file attached</span>;
   }
 
-  const isImage = fileUrl.startsWith('data:image/') || /\.(png|jpe?g|webp|gif|svg)$/i.test(fileUrl);
-  const isPdf = fileUrl.startsWith('data:application/pdf') || /\.pdf$/i.test(fileUrl);
+  const isImage = resolvedUrl.startsWith('data:image/') || /\.(png|jpe?g|webp|gif|svg)(\?|$)/i.test(resolvedUrl);
+  const isPdf = resolvedUrl.startsWith('data:application/pdf') || /\.pdf(\?|$)/i.test(resolvedUrl);
 
   if (isImage) {
     return (
       <div style={{ marginTop: '6px', display: 'flex', alignItems: 'center', gap: '8px' }}>
         <img
-          src={fileUrl}
+          src={resolvedUrl}
           alt={label || 'Attachment'}
           style={{
             maxHeight: '75px',

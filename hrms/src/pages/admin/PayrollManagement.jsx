@@ -425,7 +425,7 @@ export default function PayrollManagement() {
     try {
       if (slip.pdfUrl) {
         window.open(slip.pdfUrl, '_blank');
-        notify(`✓ Opening salary slip from Cloudflare R2...`, 'success');
+        notify(`✓ Opening salary slip...`, 'success');
         return;
       }
       notify(`Preparing salary slip for ${slip.employeeName}...`, 'info');

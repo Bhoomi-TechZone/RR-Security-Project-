@@ -87,9 +87,9 @@ const USER_NAV_GROUPS = [
         moduleKey: 'clients',
         hasDropdown: true,
         subItems: [
-          { path: '/user/clients', name: 'All Clients' },
-          { path: '/user/clients/billing', name: 'Billing' },
-          { path: '/user/masters?tab=client-services', name: 'Client Services' },
+          { path: '/user/clients', name: 'All Clients', moduleKey: 'clients' },
+          { path: '/user/clients/billing', name: 'Billing', moduleKey: 'clients' },
+          { path: '/user/masters?tab=client-services', name: 'Client Services', moduleKey: 'masters' },
         ]
       },
       { 
@@ -103,14 +103,13 @@ const USER_NAV_GROUPS = [
         name: 'HR Management', 
         icon: Briefcase, 
         moduleKey: 'hr_management',
-        isAlwaysVisible: true,
         hasDropdown: true,
         subItems: [
-          { path: '/user/hr-management/requests', name: 'Requests' },
-          { path: '/user/employees/transfer', name: 'Employee Transfer' },
-          { path: '/user/greetings', name: 'Greetings' },
-          { path: '/user/notifications?tab=announcements', name: 'Announcements' },
-          { path: '/user/letter-management', name: 'Letter Management' },
+          { path: '/user/hr-management/requests', name: 'Requests', moduleKey: 'hr_management' },
+          { path: '/user/employees/transfer', name: 'Employee Transfer', moduleKey: 'employees' },
+          { path: '/user/greetings', name: 'Greetings', moduleKey: 'hr_management' },
+          { path: '/user/notifications?tab=announcements', name: 'Announcements', moduleKey: 'notifications' },
+          { path: '/user/letter-management', name: 'Letter Management', moduleKey: 'letter_management' },
         ]
       },
       { 
@@ -163,12 +162,13 @@ const USER_NAV_GROUPS = [
         moduleKey: 'payroll_setup',
         hasDropdown: true,
         subItems: [
-          { path: '/user/payroll-setup', name: 'Pay Groups' },
-          { path: '/user/masters?tab=salary-components&subTab=earnings', name: 'Earnings' }, { path: '/user/masters?tab=salary-components&subTab=deductions', name: 'Deductions' },
-          { path: '/user/payroll-setup?tab=pay-schedules', name: 'Pay Schedules' },
-          { path: '/user/payroll-setup?tab=pay-cycles', name: 'Pay Cycles' },
-          { path: '/user/payroll-setup?tab=pay-days', name: 'Pay Days' },
-          { path: '/user/payroll-setup?tab=calculation-methods', name: 'Calculation Methods' },
+          { path: '/user/payroll-setup', name: 'Pay Groups', moduleKey: 'payroll_setup' },
+          { path: '/user/masters?tab=salary-components&subTab=earnings', name: 'Earnings', moduleKey: 'masters' },
+          { path: '/user/masters?tab=salary-components&subTab=deductions', name: 'Deductions', moduleKey: 'masters' },
+          { path: '/user/payroll-setup?tab=pay-schedules', name: 'Pay Schedules', moduleKey: 'payroll_setup' },
+          { path: '/user/payroll-setup?tab=pay-cycles', name: 'Pay Cycles', moduleKey: 'payroll_setup' },
+          { path: '/user/payroll-setup?tab=pay-days', name: 'Pay Days', moduleKey: 'payroll_setup' },
+          { path: '/user/payroll-setup?tab=calculation-methods', name: 'Calculation Methods', moduleKey: 'payroll_setup' },
         ]
       },
       { 
@@ -480,13 +480,32 @@ function UserSidebar({ isCollapsed, isDrawerOpen, setIsDrawerOpen, onLogout }) {
     setFlyoutData(null);
   }, [isCollapsed, location.pathname, location.search]);
 
-  // Filter navigation items by active user permissions dynamically
+  // Filter navigation items & sub-items by active user permissions dynamically
   const filteredGroups = USER_NAV_GROUPS.map(group => {
-    const visibleItems = group.items.filter(item => {
-      if (item.isAlwaysVisible) return true;
-      if (isAdmin) return true;
-      return item.moduleKey && canView(item.moduleKey);
-    });
+    const visibleItems = group.items
+      .map(item => {
+        if (item.isAlwaysVisible || isAdmin) return item;
+
+        const filteredSubItems = Array.isArray(item.subItems)
+          ? item.subItems.filter(sub => !sub.moduleKey || canView(sub.moduleKey))
+          : undefined;
+
+        const hasParentAccess = item.moduleKey ? canView(item.moduleKey) : false;
+
+        if (item.path === '/user/hr-management') {
+          if (!hasParentAccess && (!filteredSubItems || filteredSubItems.length === 0)) {
+            return null;
+          }
+          return { ...item, subItems: filteredSubItems };
+        }
+
+        if (!hasParentAccess) return null;
+        if (Array.isArray(filteredSubItems) && filteredSubItems.length === 0 && item.hasDropdown) {
+          return null;
+        }
+        return filteredSubItems ? { ...item, subItems: filteredSubItems } : item;
+      })
+      .filter(Boolean);
 
     return {
       ...group,

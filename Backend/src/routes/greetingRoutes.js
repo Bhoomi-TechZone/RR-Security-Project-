@@ -1,5 +1,5 @@
 import express from 'express';
-import { protect } from '../middleware/authMiddleware.js';
+import { protect, adminOnly } from '../middleware/authMiddleware.js';
 import {
   getGreetingsConfig,
   updateGreetingsConfig,
@@ -9,6 +9,7 @@ import {
 const router = express.Router();
 
 router.use(protect);
+router.use(adminOnly);
 
 router.get('/', getGreetingsConfig);
 router.put('/', updateGreetingsConfig);
