@@ -31,6 +31,7 @@ import {
 } from '../../data/rolesPermissionsData';
 
 import { useCompany } from '../../context/CompanyContext';
+import { usePermissions } from '../../context/PermissionContext';
 import roleService from '../../services/roleService';
 import authService from '../../services/authService';
 import userService from '../../services/userService';
@@ -44,6 +45,7 @@ function RolePermissions() {
   const isFromOrgSettings = location.state?.fromOrganisationSettings === true;
 
   const { activeCompany } = useCompany();
+  const { canAdd, canEdit, canDelete } = usePermissions();
   const companyId = activeCompany?.companyId || activeCompany?.id || 'comp_rr_security';
 
   const tabParam = searchParams.get('tab');
@@ -283,6 +285,7 @@ function RolePermissions() {
   const handleSavePermissions = async (roleId, updatedPermissions) => {
     try {
       const updated = await roleService.updateRolePermissions(companyId, roleId, updatedPermissions);
+      window.dispatchEvent(new CustomEvent('roles-updated'));
       setRoles((prev) =>
         prev.map((r) => (r.id === roleId || r.roleId === roleId ? { ...r, permissions: updatedPermissions } : r))
       );
@@ -588,21 +591,25 @@ function RolePermissions() {
 
             <div className={styles.headerActions}>
               {viewMode !== 'permissions' && activeTab === 'users' ? (
-                <button
-                  onClick={() => handleOpenAssignUserModal(null)}
-                  className={styles.createBtn}
-                >
-                  <Plus size={15} />
-                  <span>Assign User</span>
-                </button>
+                canEdit('roles_permissions') && (
+                  <button
+                    onClick={() => handleOpenAssignUserModal(null)}
+                    className={styles.createBtn}
+                  >
+                    <Plus size={15} />
+                    <span>Assign User</span>
+                  </button>
+                )
               ) : (
-                <button
-                  onClick={handleOpenCreateRole}
-                  className={styles.createBtn}
-                >
-                  <Plus size={15} />
-                  <span>Add New Role</span>
-                </button>
+                canAdd('roles_permissions') && (
+                  <button
+                    onClick={handleOpenCreateRole}
+                    className={styles.createBtn}
+                  >
+                    <Plus size={15} />
+                    <span>Add New Role</span>
+                  </button>
+                )
               )}
             </div>
           </header>

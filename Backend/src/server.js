@@ -38,6 +38,7 @@ import greetingRoutes from './routes/greetingRoutes.js';
 import separationRoutes from './routes/separationRoutes.js';
 import storageRoutes from './routes/storageRoutes.js';
 import hrRequestRoutes from './routes/hrRequestRoutes.js';
+import invoiceRoutes from './routes/invoiceRoutes.js';
 import { runScheduledGreetingsCheck } from './services/greetingService.js';
 
 // ===========================================
@@ -185,6 +186,9 @@ app.use('/api/clients', clientRoutes);
 
 // Client Portal (Dynamic Client Dashboard, Assigned Employees, Attendance, Invoices, Profile)
 app.use('/api/client-portal', clientPortalRoutes);
+
+// Client Billing & Invoices (Company-isolated MongoDB + Cloudflare R2 PDFs)
+app.use('/api/invoices', invoiceRoutes);
 
 // Employees & Transfers
 app.use('/api/employees', employeeRoutes);

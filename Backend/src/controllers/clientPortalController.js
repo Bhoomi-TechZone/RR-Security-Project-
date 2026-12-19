@@ -4,6 +4,22 @@ import Employee from '../models/employeeModel.js';
 import Attendance from '../models/attendanceModel.js';
 import Leave from '../models/leaveModel.js';
 import Announcement from '../models/announcementModel.js';
+import Invoice from '../models/invoiceModel.js';
+
+const buildClientInvoiceFilter = (client) => {
+  const or = [];
+  if (client.clientId) or.push({ clientId: client.clientId });
+  if (client._id) or.push({ clientId: client._id.toString() });
+  if (client.name) {
+    const escaped = String(client.name).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    or.push({ clientName: new RegExp(`^${escaped}$`, 'i') });
+  }
+  return {
+    ...(client.companyId ? { companyId: client.companyId } : {}),
+    status: { $nin: ['Draft', 'Cancelled'] },
+    ...(or.length > 0 ? { $or: or } : {})
+  };
+};
 
 /**
  * Helper to resolve the authenticated client context
@@ -446,19 +462,16 @@ export const getClientDashboard = async (req, res) => {
       };
     });
 
-    // Dynamic billing for assigned employees
-    const guardRatePerMonth = 25000;
-    const supervisorRatePerMonth = 35000;
-    const grossBilling = assignedEmployees.reduce((sum, emp) => {
-      const isSuper = (emp.designation || '').toLowerCase().includes('supervisor') ||
-                      (emp.designation || '').toLowerCase().includes('officer');
-      return sum + (isSuper ? supervisorRatePerMonth : guardRatePerMonth);
-    }, 0);
+    // Fetch real issued invoices for this client within its isolated company
+    const clientInvoices = await Invoice.find(buildClientInvoiceFilter(client))
+      .sort({ issueDate: -1, createdAt: -1 })
+      .lean();
 
-    const currentBillingAmount = grossBilling;
-    const paidAmount = Math.round(grossBilling * 0.85);
-    const pendingAmount = grossBilling - paidAmount;
+    const currentBillingAmount = clientInvoices.reduce((sum, inv) => sum + (Number(inv.grossAmount) || 0), 0);
+    const paidAmount = clientInvoices.reduce((sum, inv) => sum + (Number(inv.paidAmount) || 0), 0);
+    const pendingAmount = clientInvoices.reduce((sum, inv) => sum + (Number(inv.pendingAmount) || 0), 0);
     const currentMonthName = new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' });
+    const latestInv = clientInvoices[0] || null;
 
     const kpis = {
       totalEmployees,
@@ -474,8 +487,8 @@ export const getClientDashboard = async (req, res) => {
       paidAmountFormatted: `₹${paidAmount.toLocaleString('en-IN')}`,
       pendingAmount,
       pendingAmountFormatted: `₹${pendingAmount.toLocaleString('en-IN')}`,
-      lastInvoiceNo: `INV-${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}01`,
-      currentBillingPeriod: currentMonthName
+      lastInvoiceNo: latestInv?.invoiceNo || '—',
+      currentBillingPeriod: latestInv?.billingPeriod || currentMonthName
     };
 
     const recentEmployees = assignedEmployees.slice(0, 5).map(emp => {
@@ -497,20 +510,19 @@ export const getClientDashboard = async (req, res) => {
       };
     });
 
-    const recentInvoices = [
-      {
-        id: 'inv-001',
-        invoiceNo: kpis.lastInvoiceNo,
-        billingPeriod: currentMonthName,
-        issueDate: new Date(Date.now() - 15 * 86400000).toISOString().split('T')[0],
-        dueDate: new Date(Date.now() + 10 * 86400000).toISOString().split('T')[0],
-        grossAmount: currentBillingAmount,
-        paidAmount,
-        pendingAmount,
-        status: pendingAmount > 0 ? 'Pending' : 'Paid',
-        totalGuards: activeEmployees
-      }
-    ];
+    const recentInvoices = clientInvoices.slice(0, 5).map((inv) => ({
+      id: inv.invoiceId || inv._id.toString(),
+      invoiceNo: inv.invoiceNo,
+      billingPeriod: inv.billingPeriod,
+      issueDate: inv.issueDate,
+      dueDate: inv.dueDate,
+      grossAmount: Number(inv.grossAmount) || 0,
+      paidAmount: Number(inv.paidAmount) || 0,
+      pendingAmount: Number(inv.pendingAmount) || 0,
+      status: inv.status,
+      totalGuards: inv.guardCount || activeEmployees,
+      pdfUrl: inv.pdfUrl || ''
+    }));
 
     const sites = Array.from(new Set(
       assignedEmployees.map(e => e.siteLocation || e.site).filter(Boolean)
@@ -955,49 +967,40 @@ export const getClientBilling = async (req, res) => {
       });
     }
 
-    const employeeFilter = buildAssignedEmployeeFilter(client);
-    const assignedEmployees = await Employee.find(employeeFilter);
-    const guardCount = assignedEmployees.length;
-
     const currentYear = new Date().getFullYear();
     const currentMonth = new Date().getMonth();
-
     const months = [
       'January', 'February', 'March', 'April', 'May', 'June',
       'July', 'August', 'September', 'October', 'November', 'December'
     ];
 
-    const invoices = [];
-    const baseAmt = guardCount * 25000;
-    const gstAmt = Math.round(baseAmt * 0.18);
-    const grossAmt = baseAmt + gstAmt;
+    const docs = await Invoice.find(buildClientInvoiceFilter(client))
+      .sort({ issueDate: -1, createdAt: -1 });
 
-    if (guardCount > 0) {
-      invoices.push({
-        id: `inv-${client.clientId || 'c1'}-curr`,
-        invoiceNo: `INV-${currentYear}-${String(currentMonth + 1).padStart(2, '0')}01`,
-        billingPeriod: `${months[currentMonth]} ${currentYear}`,
-        issueDate: `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-01`,
-        dueDate: `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-15`,
-        baseAmount: baseAmt,
-        gstAmount: gstAmt,
-        grossAmount: grossAmt,
-        paidAmount: Math.round(grossAmt * 0.7),
-        pendingAmount: Math.round(grossAmt * 0.3),
-        status: 'Pending',
-        totalGuards: guardCount,
-        gstin: client.gstin || '',
-        clientName: client.name || 'Client Company',
-        breakdown: [
-          { item: `Security Personnel Deployment (${guardCount} Guards)`, quantity: guardCount, rate: 25000, total: baseAmt },
-          { item: 'GST (18%)', quantity: 1, rate: gstAmt, total: gstAmt }
-        ]
-      });
-    }
+    const now = new Date();
+    now.setHours(0, 0, 0, 0);
 
-    const totalYtdInvoiced = invoices.reduce((sum, inv) => sum + inv.grossAmount, 0);
-    const totalYtdPaid = invoices.reduce((sum, inv) => sum + inv.paidAmount, 0);
-    const totalPending = invoices.reduce((sum, inv) => sum + inv.pendingAmount, 0);
+    const invoices = docs.map((d) => {
+      const inv = d.toJSON();
+      const sLower = String(inv.status || '').toLowerCase();
+      let resolvedStatus = inv.status;
+      if (sLower === 'pending' && inv.dueDate && Number(inv.pendingAmount || 0) > 0) {
+        const due = new Date(inv.dueDate);
+        if (!Number.isNaN(due.getTime()) && due < now) {
+          resolvedStatus = 'Overdue';
+        }
+      }
+      return {
+        ...inv,
+        status: resolvedStatus,
+        totalGuards: inv.guardCount || (Array.isArray(inv.items) ? inv.items.reduce((s, r) => s + (Number(r.qty) || 0), 0) : 0),
+        pdfUrl: inv.pdfUrl || ''
+      };
+    });
+
+    const totalYtdInvoiced = invoices.reduce((sum, inv) => sum + (Number(inv.grossAmount) || 0), 0);
+    const totalYtdPaid = invoices.reduce((sum, inv) => sum + (Number(inv.paidAmount) || 0), 0);
+    const totalPending = invoices.reduce((sum, inv) => sum + (Number(inv.pendingAmount) || 0), 0);
 
     return res.status(200).json({
       success: true,
@@ -1008,7 +1011,7 @@ export const getClientBilling = async (req, res) => {
         totalPending,
         activeInvoicesCount: invoices.length,
         currentPeriod: invoices[0]?.billingPeriod || `${months[currentMonth]} ${currentYear}`,
-        currentAmount: invoices[0]?.grossAmount || 0
+        currentAmount: Number(invoices[0]?.grossAmount) || 0
       }
     });
   } catch (error) {

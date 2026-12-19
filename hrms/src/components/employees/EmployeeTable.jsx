@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   MapPin,
   Building2,
@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import EmployeeActionMenu from './EmployeeActionMenu';
 import EmptyState from '../common/EmptyState';
+import { resolveFileUrl } from '../../services/storageService';
 import styles from './EmployeeTable.module.css';
 
 const AVATAR_PALETTES = [
@@ -75,6 +76,7 @@ function EmployeeTable({
   startIndex = 0,
   clients = []
 }) {
+  const [failedAvatars, setFailedAvatars] = useState({});
   const clientMap = useMemo(() => {
     const map = new Map();
     (clients || []).forEach((c) => {
@@ -208,20 +210,27 @@ function EmployeeTable({
                   {/* Employee Column: Avatar + Name + Code + Verified */}
                   <td className={styles.tdEmployee}>
                     <div className={styles.employeeCell}>
-                      {employee.employeePhoto || employee.photo ? (
-                        <img
-                          src={employee.employeePhoto || employee.photo}
-                          alt={employee.name}
-                          className={styles.avatarImg}
-                        />
-                      ) : (
-                        <div
-                          className={styles.avatarInitials}
-                          style={{ backgroundColor: avatarColor.bg, color: avatarColor.text }}
-                        >
-                          {initials}
-                        </div>
-                      )}
+                      {(() => {
+                        const avatarSrc = resolveFileUrl(employee.employeePhoto || employee.photo || '');
+                        if (avatarSrc && !failedAvatars[empKey]) {
+                          return (
+                            <img
+                              src={avatarSrc}
+                              alt={employee.name}
+                              className={styles.avatarImg}
+                              onError={() => setFailedAvatars((prev) => ({ ...prev, [empKey]: true }))}
+                            />
+                          );
+                        }
+                        return (
+                          <div
+                            className={styles.avatarInitials}
+                            style={{ backgroundColor: avatarColor.bg, color: avatarColor.text }}
+                          >
+                            {initials}
+                          </div>
+                        );
+                      })()}
 
                       <div className={styles.employeeInfo}>
                         <span

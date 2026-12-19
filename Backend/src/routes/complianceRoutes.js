@@ -10,14 +10,14 @@ import {
   getExpiryTracker,
   sendExpiryAlertNotification,
 } from '../controllers/complianceController.js';
-import { protect } from '../middleware/authMiddleware.js';
+import { protect, enforceUserPermissions } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
 
 // Middleware to protect routes if token is provided, otherwise fallback gracefully
 router.use((req, res, next) => {
   if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
-    return protect(req, res, next);
+    return protect(req, res, () => enforceUserPermissions('docs_compliance')(req, res, next));
   }
   next();
 });

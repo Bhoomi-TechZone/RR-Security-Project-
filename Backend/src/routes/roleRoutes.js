@@ -16,6 +16,7 @@ const router = express.Router();
 
 // All role and permission routes require JWT authentication
 router.use(protect);
+router.use(adminOnly);
 
 // Next Role ID route (must be before /:id)
 router.route('/next-id')

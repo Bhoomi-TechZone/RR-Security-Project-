@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   UserCheck,
   UserPlus,
@@ -26,6 +26,7 @@ import Toast from '../../components/common/Toast';
 import ConfirmModal from '../../components/common/ConfirmModal';
 import Dropdown from '../../components/common/Dropdown';
 import { useCompany } from '../../context/CompanyContext';
+import { usePermissions } from '../../context/PermissionContext';
 import masterService from '../../services/masterService';
 import onboardingService from '../../services/onboardingService';
 import {
@@ -44,7 +45,16 @@ const formatINR = (val) => {
 
 export default function Onboarding() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
+  const basePrefix = location.pathname.startsWith('/user') ? '/user' : '/admin';
+
+  const { canAdd, canEdit, canDelete, canApprove } = usePermissions();
+  const allowAdd = canAdd('onboarding');
+  const allowAddEmployee = canAdd('employees');
+  const allowEdit = canEdit('onboarding');
+  const allowDelete = canDelete('onboarding');
+  const allowApprove = canApprove('onboarding');
 
   const { activeCompany } = useCompany();
   const currentCompanyId = activeCompany?.companyId || activeCompany?.id || 'RRS8392014SEC';
@@ -280,7 +290,7 @@ export default function Onboarding() {
       <div className={styles.container}>
         {/* Breadcrumb Navigation */}
         <nav className={styles.breadcrumb} aria-label="Breadcrumb">
-          <Link to="/admin/dashboard" className={styles.crumbLink}>
+          <Link to={`${basePrefix}/dashboard`} className={styles.crumbLink}>
             Home
           </Link>
           <span className={styles.separator}>/</span>
@@ -302,14 +312,18 @@ export default function Onboarding() {
           </div>
 
           <div className={styles.headerActions}>
-            <Link to="/admin/employees/add" className={styles.secondaryBtn}>
-              <Sparkles size={13} />
-              <span>Direct Add Employee</span>
-            </Link>
-            <Link to="/admin/onboarding/add" className={styles.primaryBtn}>
-              <UserPlus size={13} />
-              <span>New Onboard</span>
-            </Link>
+            {allowAddEmployee && (
+              <Link to={`${basePrefix}/employees/add`} className={styles.secondaryBtn}>
+                <Sparkles size={13} />
+                <span>Direct Add Employee</span>
+              </Link>
+            )}
+            {allowAdd && (
+              <Link to={`${basePrefix}/onboarding/add`} className={styles.primaryBtn}>
+                <UserPlus size={13} />
+                <span>New Onboard</span>
+              </Link>
+            )}
           </div>
         </header>
 
@@ -377,7 +391,7 @@ export default function Onboarding() {
                   setSearchTerm('');
                   setSelectedCategory('all');
                   setSelectedStage('all');
-                  navigate('/admin/onboarding');
+                  navigate(`${basePrefix}/onboarding`);
                 }}
               >
                 <RotateCcw size={13} />
@@ -425,7 +439,7 @@ export default function Onboarding() {
                     const uploadedCount = uploadedEntries.length;
                     const verifiedCount = uploadedEntries.filter(([_, d]) => d?.status === 'Verified' || d?.status === 'Approved').length;
                     const isAllDocsVerified = uploadedCount > 0 && verifiedCount === uploadedCount;
-                    const detailPath = `/admin/onboarding/${item._id || item.id}`;
+                    const detailPath = `${basePrefix}/onboarding/${item._id || item.id}`;
 
                     return (
                       <tr
@@ -482,7 +496,7 @@ export default function Onboarding() {
                                   <MessageCircle size={12} style={{ color: '#16a34a' }} />
                                 </a>
                               )}
-                              {item.email && (
+                              {item.email && allowEdit && (
                                 <button
                                   type="button"
                                   onClick={() => handleSendEmailInvite(item)}
@@ -534,18 +548,20 @@ export default function Onboarding() {
                         {/* 6. Actions (Quick Edit + Options Dropdown matching All Employees & Recruitment) */}
                         <td onClick={(e) => e.stopPropagation()}>
                           <div className={styles.actionCell}>
-                            <button
-                              type="button"
-                              className={styles.quickEditBtn}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                navigate(`${detailPath}/edit`);
-                              }}
-                              title="Edit Onboarding Details"
-                              aria-label="Edit onboarding details"
-                            >
-                              <Edit2 size={13} />
-                            </button>
+                            {allowEdit && (
+                              <button
+                                type="button"
+                                className={styles.quickEditBtn}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  navigate(`${detailPath}/edit`);
+                                }}
+                                title="Edit Onboarding Details"
+                                aria-label="Edit onboarding details"
+                              >
+                                <Edit2 size={13} />
+                              </button>
+                            )}
                             <Dropdown
                               align="right"
                               trigger={
@@ -567,17 +583,19 @@ export default function Onboarding() {
                                   </button>
                                 </li>
                                 {item.stage !== 'completed' ? (
-                                  <li>
-                                    <button
-                                      type="button"
-                                      className={styles.menuItem}
-                                      onClick={() => handleDirectConvert(item)}
-                                      style={{ color: '#059669' }}
-                                    >
-                                      <Sparkles size={14} color="#059669" />
-                                      <span>Convert to Employee</span>
-                                    </button>
-                                  </li>
+                                  allowApprove && (
+                                    <li>
+                                      <button
+                                        type="button"
+                                        className={styles.menuItem}
+                                        onClick={() => handleDirectConvert(item)}
+                                        style={{ color: '#059669' }}
+                                      >
+                                        <Sparkles size={14} color="#059669" />
+                                        <span>Convert to Employee</span>
+                                      </button>
+                                    </li>
+                                  )
                                 ) : (
                                   <li>
                                     <button
@@ -591,7 +609,7 @@ export default function Onboarding() {
                                     </button>
                                   </li>
                                 )}
-                                {item.stage !== 'completed' && (
+                                {item.stage !== 'completed' && allowDelete && (
                                   <li>
                                     <button
                                       type="button"

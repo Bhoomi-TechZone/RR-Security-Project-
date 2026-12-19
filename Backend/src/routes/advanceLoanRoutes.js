@@ -1,5 +1,5 @@
 import express from 'express';
-import { protect } from '../middleware/authMiddleware.js';
+import { protect, enforceUserPermissions, adminOnly } from '../middleware/authMiddleware.js';
 import {
   getAdvanceLoanRequests,
   getAdvanceLoanRequestById,
@@ -17,6 +17,7 @@ import {
 const router = express.Router();
 
 router.use(protect);
+router.use(enforceUserPermissions('advances_loans'));
 
 // Stats
 router.get('/stats', getAdvanceLoanStats);
@@ -24,7 +25,7 @@ router.get('/stats', getAdvanceLoanStats);
 // Schedules & History
 router.get('/schedules', getDeductionSchedules);
 router.get('/history', getDeductionHistory);
-router.post('/deductions/record', recordDeductionPayment);
+router.post('/deductions/record', adminOnly, recordDeductionPayment);
 
 // Main Requests CRUD & Actions
 router.route('/')
@@ -33,10 +34,10 @@ router.route('/')
 
 router.route('/:id')
   .get(getAdvanceLoanRequestById)
-  .put(updateAdvanceLoanRequest)
-  .delete(deleteAdvanceLoanRequest);
+  .put(adminOnly, updateAdvanceLoanRequest)
+  .delete(adminOnly, deleteAdvanceLoanRequest);
 
-router.post('/:id/approve', approveAdvanceLoanRequest);
-router.post('/:id/reject', rejectAdvanceLoanRequest);
+router.post('/:id/approve', adminOnly, approveAdvanceLoanRequest);
+router.post('/:id/reject', adminOnly, rejectAdvanceLoanRequest);
 
 export default router;

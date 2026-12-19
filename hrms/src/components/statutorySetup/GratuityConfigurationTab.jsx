@@ -7,6 +7,7 @@ import styles from '../../pages/admin/StatutorySetup.module.css';
 import GratuityRateModal from './GratuityRateModal';
 import GratuityRulesModal from './GratuityRulesModal';
 import { useCompany } from '../../context/CompanyContext';
+import { usePermissions } from '../../context/PermissionContext';
 import masterService from '../../services/masterService';
 import statutoryService from '../../services/statutoryService';
 
@@ -36,6 +37,10 @@ const DEFAULT_GRATUITY_RATES = [
  */
 function GratuityConfigurationTab({ showToast, gratuityConfig, setGratuityConfig, compId }) {
   const { activeCompany } = useCompany();
+  const { canAdd, canEdit, canDelete } = usePermissions();
+  const allowAddGratuity = canAdd('statutory_setup');
+  const allowEditGratuity = canEdit('statutory_setup');
+  const allowDeleteGratuity = canDelete('statutory_setup');
   const companyId = compId || activeCompany?.companyId || activeCompany?.id || 'RRS8392014SEC';
 
   // Dynamic raw salary components from MongoDB Masters
@@ -465,16 +470,18 @@ function GratuityConfigurationTab({ showToast, gratuityConfig, setGratuityConfig
                 </h3>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <button
-                  type="button"
-                  className={styles.pfAddNewBtn}
-                  onClick={handleOpenAddRate}
-                >
-                  <Plus size={15} />
-                  <span>Add Gratuity Rule</span>
-                </button>
-              </div>
+              {allowAddGratuity && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <button
+                    type="button"
+                    className={styles.pfAddNewBtn}
+                    onClick={handleOpenAddRate}
+                  >
+                    <Plus size={15} />
+                    <span>Add Gratuity Rule</span>
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Rates Table with STATUS */}
@@ -544,22 +551,26 @@ function GratuityConfigurationTab({ showToast, gratuityConfig, setGratuityConfig
                           </td>
                           <td style={{ textAlign: 'right' }}>
                             <div style={{ display: 'inline-flex', gap: '6px' }}>
-                              <button
-                                type="button"
-                                className={styles.editIconBtn}
-                                title="Edit Gratuity Rule"
-                                onClick={() => handleOpenEditRate(rate)}
-                              >
-                                <Edit2 size={13} />
-                              </button>
-                              <button
-                                type="button"
-                                className={styles.deleteIconBtn}
-                                title="Delete Gratuity Rule"
-                                onClick={() => handleDeleteRate(rate.id || rate._id)}
-                              >
-                                <Trash2 size={13} />
-                              </button>
+                              {allowEditGratuity && (
+                                <button
+                                  type="button"
+                                  className={styles.editIconBtn}
+                                  title="Edit Gratuity Rule"
+                                  onClick={() => handleOpenEditRate(rate)}
+                                >
+                                  <Edit2 size={13} />
+                                </button>
+                              )}
+                              {allowDeleteGratuity && (
+                                <button
+                                  type="button"
+                                  className={styles.deleteIconBtn}
+                                  title="Delete Gratuity Rule"
+                                  onClick={() => handleDeleteRate(rate.id || rate._id)}
+                                >
+                                  <Trash2 size={13} />
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -609,58 +620,62 @@ function GratuityConfigurationTab({ showToast, gratuityConfig, setGratuityConfig
               </div>
 
               {/* Consistent Color Gratuity Rules & Settings Button (#c14436) */}
-              <button
-                type="button"
-                onClick={() => setIsRulesModalOpen(true)}
-                style={{
-                  background: '#c14436',
-                  color: '#ffffff',
-                  border: 'none',
-                  fontSize: '12.5px',
-                  fontWeight: 600,
-                  padding: '8px 18px',
-                  borderRadius: '7px',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '7px',
-                  cursor: 'pointer',
-                  transition: 'all 0.2s ease',
-                  whiteSpace: 'nowrap',
-                  letterSpacing: '0.01em',
-                  boxShadow: '0 2px 4px rgba(193, 68, 54, 0.25)'
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.backgroundColor = '#a8382c';
-                  e.currentTarget.style.transform = 'translateY(-1px)';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.backgroundColor = '#c14436';
-                  e.currentTarget.style.transform = 'translateY(0)';
-                }}
-              >
-                <SlidersHorizontal size={14} color="#ffffff" strokeWidth={2.4} />
-                <span>Gratuity Rules &amp; Settings</span>
-              </button>
+              {allowEditGratuity && (
+                <button
+                  type="button"
+                  onClick={() => setIsRulesModalOpen(true)}
+                  style={{
+                    background: '#c14436',
+                    color: '#ffffff',
+                    border: 'none',
+                    fontSize: '12.5px',
+                    fontWeight: 600,
+                    padding: '8px 18px',
+                    borderRadius: '7px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '7px',
+                    cursor: 'pointer',
+                    transition: 'all 0.2s ease',
+                    whiteSpace: 'nowrap',
+                    letterSpacing: '0.01em',
+                    boxShadow: '0 2px 4px rgba(193, 68, 54, 0.25)'
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.backgroundColor = '#a8382c';
+                    e.currentTarget.style.transform = 'translateY(-1px)';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.backgroundColor = '#c14436';
+                    e.currentTarget.style.transform = 'translateY(0)';
+                  }}
+                >
+                  <SlidersHorizontal size={14} color="#ffffff" strokeWidth={2.4} />
+                  <span>Gratuity Rules &amp; Settings</span>
+                </button>
+              )}
             </div>
 
-            <div style={{ marginTop: '10px', display: 'flex', justifyContent: 'flex-end' }}>
-              <button
-                type="button"
-                onClick={handleResetDefaultRules}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  color: '#64748b',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  textDecoration: 'underline',
-                  cursor: 'pointer',
-                  padding: '4px'
-                }}
-              >
-                Reset to Payment of Gratuity Act 1972 Statutory Defaults
-              </button>
-            </div>
+            {allowEditGratuity && (
+              <div style={{ marginTop: '10px', display: 'flex', justifyContent: 'flex-end' }}>
+                <button
+                  type="button"
+                  onClick={handleResetDefaultRules}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: '#64748b',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    textDecoration: 'underline',
+                    cursor: 'pointer',
+                    padding: '4px'
+                  }}
+                >
+                  Reset to Payment of Gratuity Act 1972 Statutory Defaults
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>

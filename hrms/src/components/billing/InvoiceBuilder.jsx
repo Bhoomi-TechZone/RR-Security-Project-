@@ -16,7 +16,6 @@ import {
 } from 'lucide-react';
 import styles from './InvoiceBuilder.module.css';
 import {
-  CLIENT_PRESETS,
   SERVICE_ITEM_PRESETS,
   BANK_ACCOUNTS,
   INDIAN_STATES,
@@ -89,15 +88,51 @@ const addDaysToISO = (isoDate, days) => {
 function InvoiceBuilder({
   editingInvoice = null,
   invoices = [],
+  clients = [],
+  banks = [],
+  companyName = '',
   nextInvoiceNo,
+  isSaving = false,
   onSave,
   onCancel
 }) {
   const todayISO = new Date().toISOString().slice(0, 10);
 
+  const dynamicClients = useMemo(() => {
+    return (clients || [])
+      .filter((c) => c && c.name)
+      .map((c) => ({
+        id: c.clientId || c.id || c._id || '',
+        name: c.name || '',
+        gstin: c.gstin || '',
+        placeOfSupply: c.placeOfSupply || '09 - Uttar Pradesh',
+        billingAddress: c.billingAddress || c.address || '',
+        shippingAddress: c.shippingAddress || c.address || '',
+        phone: c.contactNumber || c.phone || '',
+        email: c.email || ''
+      }));
+  }, [clients]);
+
+  const dynamicBanks = useMemo(() => {
+    if (Array.isArray(banks) && banks.length > 0) {
+      return banks
+        .filter((b) => !b.status || b.status.toLowerCase() === 'active')
+        .map((b, idx) => ({
+          id: b._id || b.id || `bank_${idx}`,
+          label: b.bankName || b.name || `Bank ${idx + 1}`,
+          accountNo: b.accountNumber || b.accountNo || '-',
+          accountName: b.accountHolder || companyName || b.name || '',
+          bankName: b.bankName || b.name || '',
+          branch: b.branchName || b.branch || '-',
+          ifsc: b.ifsc || b.ifscCode || '-'
+        }));
+    }
+    return BANK_ACCOUNTS;
+  }, [banks, companyName]);
+
   const initialClient = useMemo(() => {
     if (editingInvoice) {
-      const matched = CLIENT_PRESETS.find((c) => c.name === editingInvoice.clientName);
+      const matched = dynamicClients.find((c) => c.name === editingInvoice.clientName);
       return {
         clientId: editingInvoice.clientId || matched?.id || '',
         clientName: editingInvoice.clientName || '',
@@ -127,7 +162,7 @@ function InvoiceBuilder({
       shippingAddress: '',
       sameAsBilling: true
     };
-  }, [editingInvoice]);
+  }, [editingInvoice, dynamicClients]);
 
   const [invoiceNo, setInvoiceNo] = useState(
     editingInvoice?.invoiceNo || nextInvoiceNo || 'INV-2026-1102'
@@ -224,7 +259,9 @@ function InvoiceBuilder({
     editingInvoice?.termsConditions ||
       'Payment due within agreed SLA terms. Please quote Invoice No on NEFT/RTGS.'
   );
-  const [bankId, setBankId] = useState(editingInvoice?.bankId || 'sbi');
+  const [bankId, setBankId] = useState(
+    editingInvoice?.bankId || (dynamicBanks[0]?.id || 'sbi')
+  );
   const [attachments, setAttachments] = useState(editingInvoice?.attachments || []);
 
   const [showPosDropdown, setShowPosDropdown] = useState(false);
@@ -262,16 +299,16 @@ function InvoiceBuilder({
   }, [invoices]);
 
   const filteredClients = useMemo(() => {
-    if (!isFilteringCustomer) return CLIENT_PRESETS;
+    if (!isFilteringCustomer) return dynamicClients;
     const q = customerSearch.trim().toLowerCase();
-    if (!q) return CLIENT_PRESETS;
-    return CLIENT_PRESETS.filter(
+    if (!q) return dynamicClients;
+    return dynamicClients.filter(
       (c) =>
         c.name.toLowerCase().includes(q) ||
-        c.id.toLowerCase().includes(q) ||
-        c.gstin.toLowerCase().includes(q)
+        String(c.id).toLowerCase().includes(q) ||
+        String(c.gstin).toLowerCase().includes(q)
     );
-  }, [customerSearch, isFilteringCustomer]);
+  }, [dynamicClients, customerSearch, isFilteringCustomer]);
 
   const handleSelectCustomer = (client) => {
     setCustomerSearch(client.name);
@@ -392,13 +429,16 @@ function InvoiceBuilder({
     if (files.length === 0) return;
     const mapped = files.map((f) => ({
       name: f.name,
-      size: `${Math.max(1, Math.round(f.size / 1024))} KB`
+      size: `${Math.max(1, Math.round(f.size / 1024))} KB`,
+      url: URL.createObjectURL(f),
+      _pendingFile: f
     }));
     setAttachments((prev) => [...prev, ...mapped]);
     e.target.value = '';
   };
 
   const handleSubmit = (saveAndNew = false, asDraft = true) => {
+    if (isSaving) return;
     if (!clientData.clientName.trim()) {
       alert('Please select or enter a Customer.');
       return;
@@ -410,10 +450,10 @@ function InvoiceBuilder({
 
     const guardCount = validItems.reduce((sum, r) => sum + (parseInt(r.qty, 10) || 0), 0);
     const firstRate = parseFloat(validItems[0]?.rate) || 0;
-    const selectedBank = BANK_ACCOUNTS.find((b) => b.id === bankId) || BANK_ACCOUNTS[0];
+    const selectedBank = dynamicBanks.find((b) => b.id === bankId) || dynamicBanks[0] || BANK_ACCOUNTS[0];
 
     const payload = {
-      id: editingInvoice?.id || `inv-${Date.now()}`,
+      id: editingInvoice?.id || undefined,
       invoiceNo,
       clientId: clientData.clientId || `CL-${Date.now().toString().slice(-4)}`,
       clientName: clientData.clientName,
@@ -461,6 +501,7 @@ function InvoiceBuilder({
       termsConditions,
       bankId: selectedBank.id,
       bankName: selectedBank.label,
+      bankDetails: selectedBank,
       attachments,
       paymentMode: editingInvoice?.paymentMode || (asDraft ? 'Draft - Not Issued' : 'Pending Client Settlement')
     };
@@ -482,16 +523,18 @@ function InvoiceBuilder({
       <button
         type="button"
         className={styles.saveNewBtn}
+        disabled={isSaving}
         onClick={() => handleSubmit(true, false)}
       >
-        Save &amp; New
+        {isSaving ? 'Saving...' : 'Save & New'}
       </button>
       <button
         type="button"
         className={styles.saveBtn}
+        disabled={isSaving}
         onClick={() => handleSubmit(false, !editingInvoice)}
       >
-        Save
+        {isSaving ? 'Saving...' : 'Save'}
       </button>
     </div>
   );
@@ -1272,7 +1315,7 @@ function InvoiceBuilder({
             value={bankId}
             onChange={(e) => setBankId(e.target.value)}
           >
-            {BANK_ACCOUNTS.map((b) => (
+            {dynamicBanks.map((b) => (
               <option key={b.id} value={b.id}>
                 {b.label}
               </option>

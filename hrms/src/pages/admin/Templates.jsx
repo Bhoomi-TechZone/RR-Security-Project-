@@ -14,6 +14,7 @@ import Dropdown from '../../components/common/Dropdown';
 import Toast from '../../components/common/Toast';
 import ConfirmModal from '../../components/common/ConfirmModal';
 import { useCompany } from '../../context/CompanyContext';
+import { usePermissions } from '../../context/PermissionContext';
 import letterService from '../../services/letterService';
 
 // Reusing existing SalarySlipPreview component
@@ -196,6 +197,10 @@ function Templates() {
   const isFromOrgSettings = location.state?.fromOrganisationSettings === true;
 
   const { companies, activeCompany, switchCompany, updateCompanyProfile } = useCompany();
+  const { canAdd, canEdit, canDelete } = usePermissions();
+  const allowAddTpl = canAdd('templates');
+  const allowEditTpl = canEdit('templates');
+  const allowDeleteTpl = canDelete('templates');
   const activeCompId = activeCompany?.companyId || activeCompany?.id || 'RRS8392014SEC';
   const activeCompName = activeCompany?.name || 'RR Security & Facilities';
   const activeCompAddress = formatCompanyAddress(activeCompany);
@@ -1356,16 +1361,18 @@ function Templates() {
                   Manage salary slips, employee letters, exit settlements, and transactional email communication templates.
                 </p>
               </div>
-              <div className={styles.headerActions}>
-                <button
-                  type="button"
-                  className={styles.addBtn}
-                  onClick={() => setIsAddCustomModalOpen(true)}
-                >
-                  <Plus size={13} />
-                  <span>Add New Template</span>
-                </button>
-              </div>
+              {allowAddTpl && (
+                <div className={styles.headerActions}>
+                  <button
+                    type="button"
+                    className={styles.addBtn}
+                    onClick={() => setIsAddCustomModalOpen(true)}
+                  >
+                    <Plus size={13} />
+                    <span>Add New Template</span>
+                  </button>
+                </div>
+              )}
             </header>
 
             {/* 2-Column Template Explorer Layout */}
@@ -1907,14 +1914,18 @@ function Templates() {
                       <Eye size={14} />
                       <span>Full Screen Preview</span>
                     </button>
-                    <button type="button" className={styles.btnSecondary} onClick={resetSalarySlip}>
-                      <RotateCcw size={14} />
-                      <span>Reset</span>
-                    </button>
-                    <button type="button" className={styles.btnPrimary} onClick={saveSalarySlip}>
-                      <Save size={14} />
-                      <span>Save Template</span>
-                    </button>
+                    {allowEditTpl && (
+                      <>
+                        <button type="button" className={styles.btnSecondary} onClick={resetSalarySlip}>
+                          <RotateCcw size={14} />
+                          <span>Reset</span>
+                        </button>
+                        <button type="button" className={styles.btnPrimary} onClick={saveSalarySlip}>
+                          <Save size={14} />
+                          <span>Save Template</span>
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
               </div>
@@ -2143,16 +2154,18 @@ function Templates() {
                     <div className={styles.footerLeft}>
                       Last updated: <strong>{appointmentConfig.lastUpdated || 'Not configured'}</strong>
                     </div>
-                    <div className={styles.footerActions}>
-                      <button type="button" className={styles.btnSecondary} onClick={resetAppointment}>
-                        <RotateCcw size={14} />
-                        <span>Reset</span>
-                      </button>
-                      <button type="button" className={styles.btnPrimary} onClick={saveAppointment}>
-                        <Save size={14} />
-                        <span>Save Template</span>
-                      </button>
-                    </div>
+                    {allowEditTpl && (
+                      <div className={styles.footerActions}>
+                        <button type="button" className={styles.btnSecondary} onClick={resetAppointment}>
+                          <RotateCcw size={14} />
+                          <span>Reset</span>
+                        </button>
+                        <button type="button" className={styles.btnPrimary} onClick={saveAppointment}>
+                          <Save size={14} />
+                          <span>Save Template</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -2425,16 +2438,18 @@ function Templates() {
                     <div className={styles.footerLeft}>
                       Last updated: <strong>{joiningConfig.lastUpdated || 'Not configured'}</strong>
                     </div>
-                    <div className={styles.footerActions}>
-                      <button type="button" className={styles.btnSecondary} onClick={resetJoining}>
-                        <RotateCcw size={14} />
-                        <span>Reset</span>
-                      </button>
-                      <button type="button" className={styles.btnPrimary} onClick={saveJoining}>
-                        <Save size={14} />
-                        <span>Save Template</span>
-                      </button>
-                    </div>
+                    {allowEditTpl && (
+                      <div className={styles.footerActions}>
+                        <button type="button" className={styles.btnSecondary} onClick={resetJoining}>
+                          <RotateCcw size={14} />
+                          <span>Reset</span>
+                        </button>
+                        <button type="button" className={styles.btnPrimary} onClick={saveJoining}>
+                          <Save size={14} />
+                          <span>Save Template</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -2707,16 +2722,18 @@ function Templates() {
                     <div className={styles.footerLeft}>
                       Last updated: <strong>{experienceConfig.lastUpdated || 'Not configured'}</strong>
                     </div>
-                    <div className={styles.footerActions}>
-                      <button type="button" className={styles.btnSecondary} onClick={resetExperience}>
-                        <RotateCcw size={14} />
-                        <span>Reset</span>
-                      </button>
-                      <button type="button" className={styles.btnPrimary} onClick={saveExperience}>
-                        <Save size={14} />
-                        <span>Save Template</span>
-                      </button>
-                    </div>
+                    {allowEditTpl && (
+                      <div className={styles.footerActions}>
+                        <button type="button" className={styles.btnSecondary} onClick={resetExperience}>
+                          <RotateCcw size={14} />
+                          <span>Reset</span>
+                        </button>
+                        <button type="button" className={styles.btnPrimary} onClick={saveExperience}>
+                          <Save size={14} />
+                          <span>Save Template</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -2984,16 +3001,18 @@ function Templates() {
                     <div className={styles.footerLeft}>
                       Last updated: <strong>{fullFinalConfig.lastUpdated || 'Not configured'}</strong>
                     </div>
-                    <div className={styles.footerActions}>
-                      <button type="button" className={styles.btnSecondary} onClick={resetFullFinal}>
-                        <RotateCcw size={14} />
-                        <span>Reset</span>
-                      </button>
-                      <button type="button" className={styles.btnPrimary} onClick={saveFullFinal}>
-                        <Save size={14} />
-                        <span>Save Template</span>
-                      </button>
-                    </div>
+                    {allowEditTpl && (
+                      <div className={styles.footerActions}>
+                        <button type="button" className={styles.btnSecondary} onClick={resetFullFinal}>
+                          <RotateCcw size={14} />
+                          <span>Reset</span>
+                        </button>
+                        <button type="button" className={styles.btnPrimary} onClick={saveFullFinal}>
+                          <Save size={14} />
+                          <span>Save Template</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -3286,19 +3305,23 @@ function Templates() {
                     Last updated: <strong>{customEditorConfig.lastUpdated || 'New Template'}</strong>
                   </div>
                   <div className={styles.footerActions}>
-                    <button
-                      type="button"
-                      className={styles.btnSecondary}
-                      style={{ color: '#dc2626', borderColor: '#fecaca' }}
-                      onClick={() => deleteCustomTemplate(customEditorConfig)}
-                    >
-                      <Trash2 size={14} />
-                      <span>Delete</span>
-                    </button>
-                    <button type="button" className={styles.btnPrimary} onClick={saveCustomTemplate}>
-                      <Save size={14} />
-                      <span>Save Template</span>
-                    </button>
+                    {allowDeleteTpl && (
+                      <button
+                        type="button"
+                        className={styles.btnSecondary}
+                        style={{ color: '#dc2626', borderColor: '#fecaca' }}
+                        onClick={() => deleteCustomTemplate(customEditorConfig)}
+                      >
+                        <Trash2 size={14} />
+                        <span>Delete</span>
+                      </button>
+                    )}
+                    {allowEditTpl && (
+                      <button type="button" className={styles.btnPrimary} onClick={saveCustomTemplate}>
+                        <Save size={14} />
+                        <span>Save Template</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -3469,14 +3492,16 @@ function Templates() {
                     <option value="Inactive">Inactive</option>
                   </select>
 
-                  <button 
-                    type="button" 
-                    className={styles.btnPrimary}
-                    onClick={handleOpenAddEmailTemplate}
-                  >
-                    <Plus size={14} />
-                    <span>Add Email Template</span>
-                  </button>
+                  {allowAddTpl && (
+                    <button 
+                      type="button" 
+                      className={styles.btnPrimary}
+                      onClick={handleOpenAddEmailTemplate}
+                    >
+                      <Plus size={14} />
+                      <span>Add Email Template</span>
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -3549,36 +3574,42 @@ function Templates() {
                                     <span>Live Preview</span>
                                   </button>
                                 </li>
-                                <li>
-                                  <button
-                                    type="button"
-                                    className={styles.actionLink}
-                                    onClick={() => setEditingEmailTemplate(template)}
-                                  >
-                                    <Edit2 size={14} />
-                                    <span>Edit Template</span>
-                                  </button>
-                                </li>
-                                <li>
-                                  <button
-                                    type="button"
-                                    className={styles.actionLink}
-                                    onClick={() => handleDuplicateEmailTemplate(template)}
-                                  >
-                                    <Copy size={14} />
-                                    <span>Duplicate</span>
-                                  </button>
-                                </li>
-                                <li>
-                                  <button
-                                    type="button"
-                                    className={`${styles.actionLink} ${styles.dangerAction}`}
-                                    onClick={() => handleDeleteEmailTemplate(template)}
-                                  >
-                                    <Trash2 size={14} />
-                                    <span>Delete</span>
-                                  </button>
-                                </li>
+                                {allowEditTpl && (
+                                  <li>
+                                    <button
+                                      type="button"
+                                      className={styles.actionLink}
+                                      onClick={() => setEditingEmailTemplate(template)}
+                                    >
+                                      <Edit2 size={14} />
+                                      <span>Edit Template</span>
+                                    </button>
+                                  </li>
+                                )}
+                                {allowAddTpl && (
+                                  <li>
+                                    <button
+                                      type="button"
+                                      className={styles.actionLink}
+                                      onClick={() => handleDuplicateEmailTemplate(template)}
+                                    >
+                                      <Copy size={14} />
+                                      <span>Duplicate</span>
+                                    </button>
+                                  </li>
+                                )}
+                                {allowDeleteTpl && (
+                                  <li>
+                                    <button
+                                      type="button"
+                                      className={`${styles.actionLink} ${styles.dangerAction}`}
+                                      onClick={() => handleDeleteEmailTemplate(template)}
+                                    >
+                                      <Trash2 size={14} />
+                                      <span>Delete</span>
+                                    </button>
+                                  </li>
+                                )}
                               </ul>
                             </Dropdown>
                           </td>

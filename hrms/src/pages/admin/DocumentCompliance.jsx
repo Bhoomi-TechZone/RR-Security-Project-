@@ -15,6 +15,7 @@ import StatusBadge from '../../components/common/StatusBadge';
 import Toast from '../../components/common/Toast';
 import ConfirmModal from '../../components/common/ConfirmModal';
 import { useCompany } from '../../context/CompanyContext';
+import { usePermissions } from '../../context/PermissionContext';
 import complianceService from '../../services/complianceService';
 
 const TABS = [
@@ -69,6 +70,11 @@ function DocumentCompliance() {
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const { activeCompany } = useCompany();
+  const { canAdd, canEdit, canDelete } = usePermissions();
+  const allowAddCompliance = canAdd('docs_compliance');
+  const allowEditCompliance = canEdit('docs_compliance');
+  const allowDeleteCompliance = canDelete('docs_compliance');
+  const basePrefix = location.pathname.startsWith('/user') ? '/user' : '/admin';
   const companyId = activeCompany?._id || activeCompany?.companyId || 'RRS8392014SEC';
 
   // Active Tab defaults to 'expiry-alert'
@@ -620,14 +626,16 @@ function DocumentCompliance() {
               <RefreshCw size={14} className={isRefreshingTracker ? 'animate-spin' : ''} />
               <span>{isRefreshingTracker ? 'Updating...' : 'Refresh Records'}</span>
             </button>
-            <button 
-              type="button" 
-              className={styles.btnPrimary}
-              onClick={handleOpenAddExpiryRule}
-            >
-              <Plus size={14} />
-              <span>Add Custom Expiry Rule</span>
-            </button>
+            {allowAddCompliance && (
+              <button 
+                type="button" 
+                className={styles.btnPrimary}
+                onClick={handleOpenAddExpiryRule}
+              >
+                <Plus size={14} />
+                <span>Add Custom Expiry Rule</span>
+              </button>
+            )}
           </div>
         </header>
 
@@ -686,14 +694,16 @@ function DocumentCompliance() {
                     <option value="Inactive">Inactive</option>
                   </select>
 
-                  <button 
-                    type="button" 
-                    className={styles.btnPrimary}
-                    onClick={handleOpenAddRule}
-                  >
-                    <Plus size={14} />
-                    <span>Add Verification Rule</span>
-                  </button>
+                  {allowAddCompliance && (
+                    <button 
+                      type="button" 
+                      className={styles.btnPrimary}
+                      onClick={handleOpenAddRule}
+                    >
+                      <Plus size={14} />
+                      <span>Add Verification Rule</span>
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -750,22 +760,26 @@ function DocumentCompliance() {
                           </td>
                           <td>
                             <div className={styles.actionBtns} style={{ justifyContent: 'flex-end' }}>
-                              <button 
-                                type="button" 
-                                className={styles.iconBtn}
-                                onClick={() => setEditingRule(rule)}
-                                title="Edit Rule"
-                              >
-                                <Edit2 size={14} />
-                              </button>
-                              <button 
-                                type="button" 
-                                className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
-                                onClick={() => handleDeleteRule(rule)}
-                                title="Delete Rule"
-                              >
-                                <Trash2 size={14} />
-                              </button>
+                              {allowEditCompliance && (
+                                <button 
+                                  type="button" 
+                                  className={styles.iconBtn}
+                                  onClick={() => setEditingRule(rule)}
+                                  title="Edit Rule"
+                                >
+                                  <Edit2 size={14} />
+                                </button>
+                              )}
+                              {allowDeleteCompliance && (
+                                <button 
+                                  type="button" 
+                                  className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
+                                  onClick={() => handleDeleteRule(rule)}
+                                  title="Delete Rule"
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -1033,7 +1047,7 @@ function DocumentCompliance() {
                                   <div className={styles.empMetaText}>
                                     <span 
                                       className={styles.empNameLink}
-                                      onClick={() => navigate(`/admin/employees/${item.employeeId}`)}
+                                      onClick={() => navigate(`${basePrefix}/employees/${item.employeeId}`)}
                                       title="Click to view employee profile"
                                     >
                                       {item.employeeName}
@@ -1138,19 +1152,21 @@ function DocumentCompliance() {
                               {/* Actions */}
                               <td>
                                 <div className={styles.actionBtns} style={{ justifyContent: 'flex-end' }}>
-                                  <button 
-                                    type="button" 
-                                    className={styles.iconBtn}
-                                    title="Send Expiry Reminder Notification"
-                                    onClick={() => handleSendInstantAlert(item)}
-                                  >
-                                    <Send size={13} color="#4f46e5" />
-                                  </button>
+                                  {allowEditCompliance && (
+                                    <button 
+                                      type="button" 
+                                      className={styles.iconBtn}
+                                      title="Send Expiry Reminder Notification"
+                                      onClick={() => handleSendInstantAlert(item)}
+                                    >
+                                      <Send size={13} color="#4f46e5" />
+                                    </button>
+                                  )}
                                   <button 
                                     type="button" 
                                     className={styles.iconBtn}
                                     title="View Employee Profile"
-                                    onClick={() => navigate(`/admin/employees/${item.employeeId}`)}
+                                    onClick={() => navigate(`${basePrefix}/employees/${item.employeeId}`)}
                                   >
                                     <ExternalLink size={13} />
                                   </button>
@@ -1333,12 +1349,14 @@ function DocumentCompliance() {
                   <div className={styles.footerLeft}>
                     Last updated: <strong>{expiryConfig.lastUpdated || 'Active'}</strong>
                   </div>
-                  <div className={styles.footerActions}>
-                    <button type="button" className={styles.btnPrimary} onClick={saveExpiryConfig}>
-                      <Save size={14} />
-                      <span>Save Settings</span>
-                    </button>
-                  </div>
+                  {allowEditCompliance && (
+                    <div className={styles.footerActions}>
+                      <button type="button" className={styles.btnPrimary} onClick={saveExpiryConfig}>
+                        <Save size={14} />
+                        <span>Save Settings</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -1398,22 +1416,26 @@ function DocumentCompliance() {
                             </td>
                             <td>
                               <div className={styles.actionBtns} style={{ justifyContent: 'flex-end' }}>
-                                <button 
-                                  type="button" 
-                                  className={styles.iconBtn}
-                                  onClick={() => setEditingExpiryRule(rule)}
-                                  title="Edit Rule"
-                                >
-                                  <Edit2 size={14} />
-                                </button>
-                                <button 
-                                  type="button" 
-                                  className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
-                                  onClick={() => handleDeleteExpiryRule(rule)}
-                                  title="Delete Rule"
-                                >
-                                  <Trash2 size={14} />
-                                </button>
+                                {allowEditCompliance && (
+                                  <button 
+                                    type="button" 
+                                    className={styles.iconBtn}
+                                    onClick={() => setEditingExpiryRule(rule)}
+                                    title="Edit Rule"
+                                  >
+                                    <Edit2 size={14} />
+                                  </button>
+                                )}
+                                {allowDeleteCompliance && (
+                                  <button 
+                                    type="button" 
+                                    className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
+                                    onClick={() => handleDeleteExpiryRule(rule)}
+                                    title="Delete Rule"
+                                  >
+                                    <Trash2 size={14} />
+                                  </button>
+                                )}
                               </div>
                             </td>
                           </tr>
@@ -1682,12 +1704,14 @@ function DocumentCompliance() {
                   <div className={styles.footerLeft}>
                     Last updated: <strong>{policeConfig.lastUpdated || 'Active'}</strong>
                   </div>
-                  <div className={styles.footerActions}>
-                    <button type="button" className={styles.btnPrimary} onClick={savePoliceConfig}>
-                      <Save size={14} />
-                      <span>Save Police Rules</span>
-                    </button>
-                  </div>
+                  {allowEditCompliance && (
+                    <div className={styles.footerActions}>
+                      <button type="button" className={styles.btnPrimary} onClick={savePoliceConfig}>
+                        <Save size={14} />
+                        <span>Save Police Rules</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
 

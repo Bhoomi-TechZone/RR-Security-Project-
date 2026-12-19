@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { PlusCircle, Trash2, Pencil, HelpCircle, Upload, Eye, X, Check, Loader2 } from 'lucide-react';
-import storageService from '../../services/storageService';
+import { resolveFileUrl } from '../../services/storageService';
 import styles from './FamilyStep.module.css';
 
 /**
@@ -61,11 +61,13 @@ function FamilyStep({ data, onChange }) {
 
   // Photo Preview State
   const [previewPhoto, setPreviewPhoto] = useState(null);
+  const [photoUploadError, setPhotoUploadError] = useState('');
 
   const handleOpenAdd = () => {
     setModalMode('add');
     setEditingIndex(null);
     setFormMember({ ...DEFAULT_MEMBER });
+    setPhotoUploadError('');
     setIsModalOpen(true);
   };
 
@@ -73,6 +75,7 @@ function FamilyStep({ data, onChange }) {
     setModalMode('edit');
     setEditingIndex(index);
     const m = activeMembers[index] || DEFAULT_MEMBER;
+    setPhotoUploadError('');
     setFormMember({
       name: m.name || '',
       relation: m.relation || '',
@@ -82,7 +85,8 @@ function FamilyStep({ data, onChange }) {
       residingWith: m.residingWith || m.residentWith || 'Yes',
       isDependent: Boolean(m.isDependent),
       aadhaarNumber: m.aadhaarNumber || '',
-      aadhaarPhoto: m.aadhaarPhoto || ''
+      aadhaarPhoto: m.aadhaarPhoto || '',
+      _pendingAadhaarFile: m._pendingAadhaarFile || null
     });
     setIsModalOpen(true);
   };
@@ -435,27 +439,28 @@ function FamilyStep({ data, onChange }) {
                         type="file"
                         accept="image/*,.pdf"
                         className={styles.fileInputHidden}
-                        onChange={async (e) => {
+                        onChange={(e) => {
                           const file = e.target.files?.[0];
-                          if (file) {
-                            try {
-                              const uploaded = await storageService.uploadFile(file, 'documents', 'RRS8392014SEC');
-                              if (uploaded?.url) {
-                                setFormMember({ ...formMember, aadhaarPhoto: uploaded.url });
-                                return;
-                              }
-                            } catch (err) {
-                              console.warn('R2 upload failed, fallback:', err);
-                            }
-                            const reader = new FileReader();
-                            reader.onloadend = () => {
-                              setFormMember({ ...formMember, aadhaarPhoto: reader.result });
-                            };
-                            reader.readAsDataURL(file);
+                          if (!file) return;
+                          if (file.size > 15 * 1024 * 1024) {
+                            setPhotoUploadError('File size must be 15 MB or less.');
+                            e.target.value = '';
+                            return;
                           }
+                          setPhotoUploadError('');
+                          const previewUrl = URL.createObjectURL(file);
+                          setFormMember((prev) => ({
+                            ...prev,
+                            aadhaarPhoto: previewUrl,
+                            _pendingAadhaarFile: file
+                          }));
+                          e.target.value = '';
                         }}
                       />
                     </div>
+                    {photoUploadError && (
+                      <div style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{photoUploadError}</div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -498,11 +503,26 @@ function FamilyStep({ data, onChange }) {
               </button>
             </div>
             <div className={styles.modalBody} style={{ alignItems: 'center' }}>
-              <img
-                src={previewPhoto.url}
-                alt="Aadhaar Document"
-                className={styles.previewImg}
-              />
+              {(() => {
+                const resolvedUrl = resolveFileUrl(previewPhoto.url);
+                const isPdf = resolvedUrl && (/\.pdf(\?|$)/i.test(resolvedUrl) || resolvedUrl.startsWith('data:application/pdf'));
+                if (isPdf) {
+                  return (
+                    <iframe
+                      src={resolvedUrl}
+                      title={`Aadhaar Document - ${previewPhoto.name || 'Family Member'}`}
+                      style={{ width: '100%', height: '480px', border: 'none', borderRadius: '8px' }}
+                    />
+                  );
+                }
+                return (
+                  <img
+                    src={resolvedUrl}
+                    alt="Aadhaar Document"
+                    className={styles.previewImg}
+                  />
+                );
+              })()}
             </div>
           </div>
         </div>

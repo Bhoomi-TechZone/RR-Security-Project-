@@ -243,6 +243,10 @@ const employeeSchema = new mongoose.Schema(
     documents: { type: mongoose.Schema.Types.Mixed, default: {} },
     remarks: { type: String, default: '' },
 
+    // Issued Assets
+    assets: { type: Array, default: [] },
+    assetList: { type: Array, default: [] },
+
     // Additional Info (Customizable Fields)
     notes: { type: String, default: '' },
     otherInfo1: { type: String, default: '' },

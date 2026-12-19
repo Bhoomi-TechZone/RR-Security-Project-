@@ -5,6 +5,7 @@ import InventoryReturn from '../models/inventoryReturnModel.js';
 import InventoryMovement from '../models/inventoryMovementModel.js';
 import InventoryClearance from '../models/inventoryClearanceModel.js';
 import InventoryRequest from '../models/inventoryRequestModel.js';
+import Employee from '../models/employeeModel.js';
 import { createSystemNotification } from './notificationController.js';
 
 /**
@@ -443,13 +444,21 @@ export const getIssuedItems = async (req, res) => {
     if (targetEmployeeId || targetEmployeeName || targetEmployeeEmail) {
       const empOr = [];
       if (targetEmployeeId) {
-        empOr.push({ employeeId: targetEmployeeId });
-        empOr.push({ employeeId: { $regex: new RegExp(`^${targetEmployeeId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') } });
-        empOr.push({ employeeCode: targetEmployeeId });
-        empOr.push({ employeeCode: { $regex: new RegExp(`^${targetEmployeeId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') } });
+        const strId = String(targetEmployeeId).trim();
+        const escapedId = strId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const noDashId = strId.replace(/[^a-zA-Z0-9]/g, '');
+        empOr.push({ employeeId: strId });
+        empOr.push({ employeeId: { $regex: new RegExp(`^${escapedId}$`, 'i') } });
+        empOr.push({ employeeCode: strId });
+        empOr.push({ employeeCode: { $regex: new RegExp(`^${escapedId}$`, 'i') } });
+        if (noDashId && noDashId !== strId) {
+          const flexPattern = noDashId.split('').map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[-_\\s]*');
+          empOr.push({ employeeId: { $regex: new RegExp(`^${flexPattern}$`, 'i') } });
+          empOr.push({ employeeCode: { $regex: new RegExp(`^${flexPattern}$`, 'i') } });
+        }
       }
       if (targetEmployeeName) {
-        empOr.push({ employeeName: { $regex: new RegExp(`^${targetEmployeeName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') } });
+        empOr.push({ employeeName: { $regex: new RegExp(`^${String(targetEmployeeName).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') } });
       }
       if (targetEmployeeEmail) {
         empOr.push({ employeeEmail: targetEmployeeEmail.toLowerCase() });
@@ -480,11 +489,98 @@ export const getIssuedItems = async (req, res) => {
     }
 
     const issued = await InventoryIssued.find(filter).sort({ createdAt: -1 });
+    const issuedList = issued.map((i) => i.toJSON());
+
+    // Merge employee.assets / employee.assetList stored directly on Employee profile
+    if ((isEmployeeRole || targetEmployeeId) && (!req.query.issueType || req.query.issueType === 'asset')) {
+      try {
+        let targetEmpDoc = null;
+        if (isEmployeeRole && req.user?._id && mongoose.Types.ObjectId.isValid(req.user._id)) {
+          targetEmpDoc = await Employee.findById(req.user._id)
+            .select('employeeId employeeCode name department designation clientName siteLocation assets assetList')
+            .lean();
+        } else if (targetEmployeeId) {
+          const strId = String(targetEmployeeId).trim();
+          const escaped = strId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          targetEmpDoc = await Employee.findOne({
+            companyId,
+            $or: [
+              ...(mongoose.Types.ObjectId.isValid(strId) ? [{ _id: strId }] : []),
+              { employeeId: { $regex: new RegExp(`^${escaped}$`, 'i') } },
+              { employeeCode: { $regex: new RegExp(`^${escaped}$`, 'i') } }
+            ]
+          })
+            .select('employeeId employeeCode name department designation clientName siteLocation assets assetList')
+            .lean();
+        }
+
+        const empAssets = Array.isArray(targetEmpDoc?.assets) && targetEmpDoc.assets.length > 0
+          ? targetEmpDoc.assets
+          : (Array.isArray(targetEmpDoc?.assetList) ? targetEmpDoc.assetList : []);
+
+        if (empAssets.length > 0) {
+          const seenKeys = new Set(
+            issuedList.map((row) =>
+              `${String(row.itemName || '').trim().toLowerCase()}|${String(row.serialNumber || row.itemCode || '').trim().toLowerCase()}`
+            )
+          );
+          const seenIds = new Set(
+            issuedList.flatMap((row) => [row.id, row.issueId, row._id].filter(Boolean).map(String))
+          );
+
+          empAssets.forEach((asset, idx) => {
+            if (!asset || typeof asset !== 'object') return;
+            const assetName = asset.assetName || asset.itemName || '';
+            const serial = asset.serialNumber || asset.itemCode || '';
+            if (!assetName) return;
+
+            const assetId = String(asset.id || asset.issueId || `emp_asset_${idx}`);
+            const key = `${assetName.trim().toLowerCase()}|${String(serial).trim().toLowerCase()}`;
+            if (seenIds.has(assetId) || seenKeys.has(key)) return;
+
+            const rateVal = Number(asset.estValue || asset.rate || 0);
+            issuedList.push({
+              id: assetId,
+              issueId: assetId,
+              issueType: 'asset',
+              companyId,
+              employeeId: targetEmpDoc.employeeId || targetEmpDoc.employeeCode,
+              employeeCode: targetEmpDoc.employeeCode || targetEmpDoc.employeeId,
+              employeeName: targetEmpDoc.name || targetEmployeeName || 'Employee',
+              department: targetEmpDoc.department || 'Operations',
+              designation: targetEmpDoc.designation || 'Staff',
+              clientName: targetEmpDoc.clientName || '',
+              site: targetEmpDoc.siteLocation || '',
+              itemId: asset.inventoryItemId || assetId,
+              itemCode: asset.itemCode || serial || 'AST',
+              itemName: assetName,
+              category: asset.assetType || asset.category || 'Equipment',
+              brand: asset.brand || assetName,
+              serialNumber: serial,
+              quantity: 1,
+              returnedQuantity: 0,
+              pendingQuantity: 1,
+              unit: 'Pcs',
+              rate: rateVal,
+              issueRate: rateVal,
+              totalAmount: rateVal,
+              issueDate: asset.issueDate || '',
+              expectedReturnDate: asset.warrantyExpires && asset.warrantyExpires !== 'Not Specified' ? asset.warrantyExpires : null,
+              status: 'Issued',
+              condition: 'Issued',
+              remarks: asset.remarks || ''
+            });
+          });
+        }
+      } catch (mergeErr) {
+        console.warn('Notice: Could not merge Employee.assets into issued list:', mergeErr.message);
+      }
+    }
 
     return res.status(200).json({
       success: true,
-      count: issued.length,
-      issued: issued.map((i) => i.toJSON())
+      count: issuedList.length,
+      issued: issuedList
     });
   } catch (error) {
     console.error('Error in getIssuedItems:', error);
@@ -1322,7 +1418,7 @@ export const getInventoryRequests = async (req, res) => {
  */
 export const createInventoryRequest = async (req, res) => {
   try {
-    const adminEmail = req.user.email.toLowerCase();
+    const adminEmail = (req.user.adminEmail || req.user.email).toLowerCase();
     const companyId = req.headers['x-company-id'] || req.body.companyId;
 
     if (!companyId) {

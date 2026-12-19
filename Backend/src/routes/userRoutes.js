@@ -15,6 +15,7 @@ const router = express.Router();
 
 // All user management routes require JWT authentication
 router.use(protect);
+router.use(adminOnly);
 
 router.route('/next-id')
   .get(getNextUserId);

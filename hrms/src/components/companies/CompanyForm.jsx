@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { X, Loader2, ChevronLeft, ChevronRight, Image, ChevronDown, Search, Check, Save, Users, CreditCard, Key, Eye, EyeOff, Sparkles, Copy, Mail, Send, ShieldCheck, Lock, AlertCircle } from 'lucide-react';
 import { useCompany } from '../../context/CompanyContext';
+import { usePermissions } from '../../context/PermissionContext';
 import authService from '../../services/authService';
 import clientService from '../../services/clientService';
 import employeeService from '../../services/employeeService';
@@ -52,6 +53,8 @@ function CompanyForm({
 }) {
   const navigate = useNavigate();
   const { activeCompany } = useCompany();
+  const { canAdd, canEdit } = usePermissions();
+  const allowSaveClient = company ? canEdit('clients') : canAdd('clients');
   const currentCompanyId = activeCompany?.companyId || activeCompany?.id;
   const [autoClientId, setAutoClientId] = useState('CLI-001');
   const [availableServices, setAvailableServices] = useState([]);
@@ -2537,7 +2540,7 @@ function CompanyForm({
                     </div>
 
                     {/* Credential Actions in Edit Mode */}
-                    {company && (
+                    {company && allowSaveClient && (
                       <div className={credStyles.actions} style={{ marginTop: '18px' }}>
                         <button
                           type="button"
@@ -2575,23 +2578,25 @@ function CompanyForm({
 
             {/* Bottom Save / Cancel Bar */}
             <div className={styles.pageBottomBar}>
-              <button
-                type="submit"
-                className={styles.empSaveBtn}
-                disabled={isSubmitting}
-              >
-                {isSubmitting ? (
-                  <>
-                    <Loader2 size={16} className={styles.spinner} />
-                    <span>Saving...</span>
-                  </>
-                ) : (
-                  <>
-                    <Save size={16} />
-                    <span>{company ? 'Save Changes' : 'Save Client'}</span>
-                  </>
-                )}
-              </button>
+              {allowSaveClient && (
+                <button
+                  type="submit"
+                  className={styles.empSaveBtn}
+                  disabled={isSubmitting}
+                >
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 size={16} className={styles.spinner} />
+                      <span>Saving...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Save size={16} />
+                      <span>{company ? 'Save Changes' : 'Save Client'}</span>
+                    </>
+                  )}
+                </button>
+              )}
 
               {onClose && (
                 <button
@@ -2701,16 +2706,18 @@ function CompanyForm({
             <button type="button" className={styles.cancelBtn} onClick={onClose} disabled={isSubmitting}>
               Cancel
             </button>
-            <button type="submit" className={styles.submitBtn} disabled={isSubmitting}>
-              {isSubmitting ? (
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                  <Loader2 size={16} className={styles.spinner} />
-                  <span>Saving...</span>
-                </span>
-              ) : (
-                company ? 'Update Client' : 'Add Client'
-              )}
-            </button>
+            {allowSaveClient && (
+              <button type="submit" className={styles.submitBtn} disabled={isSubmitting}>
+                {isSubmitting ? (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <Loader2 size={16} className={styles.spinner} />
+                    <span>Saving...</span>
+                  </span>
+                ) : (
+                  company ? 'Update Client' : 'Add Client'
+                )}
+              </button>
+            )}
           </div>
         </form>
       </div>

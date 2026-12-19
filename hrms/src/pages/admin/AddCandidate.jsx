@@ -484,7 +484,7 @@ export default function AddCandidate() {
         photo: uploaded.url,
         photoName: file.name
       }));
-      showToast('✓ Candidate photo uploaded to Cloudflare R2!', 'success');
+      showToast('✓ Candidate photo attached!', 'success');
     } catch (err) {
       console.warn('R2 photo upload failed, fallback:', err);
       const reader = new FileReader();
@@ -515,7 +515,7 @@ export default function AddCandidate() {
         resumeName: file.name,
         resumeSize: sizeStr
       }));
-      showToast(`✓ Resume uploaded to Cloudflare R2: ${file.name}`, 'success');
+      showToast(`✓ Resume attached: ${file.name}`, 'success');
     } catch (err) {
       console.warn('R2 resume upload failed, fallback:', err);
       setFormData((prev) => ({

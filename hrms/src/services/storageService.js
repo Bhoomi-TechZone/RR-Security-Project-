@@ -1,8 +1,55 @@
 import authService from './authService';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL;
+const API_BASE_URL = (import.meta.env.VITE_API_URL || '/api').replace(/\/+$/, '');
+const BACKEND_ORIGIN = API_BASE_URL.replace(/\/api$/, '');
+
+/**
+ * Resolve any stored R2/file URL (relative `/api/storage/file/...`, raw key, or full URL)
+ * to a directly loadable URL on the active backend origin or public R2 CDN.
+ */
+export const resolveFileUrl = (rawUrl) => {
+  if (!rawUrl || typeof rawUrl !== 'string') return '';
+  const url = rawUrl.trim();
+  if (!url || url === 'Choose File' || url === 'null' || url === 'undefined') return '';
+
+  if (url.startsWith('data:') || url.startsWith('blob:')) {
+    return url;
+  }
+
+  // Handle full URLs — rewrite same-origin Vite dev `/api/storage/` links if pointing to frontend origin
+  if (url.startsWith('http://') || url.startsWith('https://')) {
+    if (typeof window !== 'undefined' && BACKEND_ORIGIN && BACKEND_ORIGIN !== window.location.origin) {
+      const idx = url.indexOf('/api/storage/');
+      if (idx !== -1 && url.startsWith(window.location.origin)) {
+        return `${BACKEND_ORIGIN}${url.slice(idx)}`;
+      }
+    }
+    return url;
+  }
+
+  if (url.startsWith('/api/')) {
+    return BACKEND_ORIGIN ? `${BACKEND_ORIGIN}${url}` : url;
+  }
+
+  if (url.startsWith('api/')) {
+    return BACKEND_ORIGIN ? `${BACKEND_ORIGIN}/${url}` : `/${url}`;
+  }
+
+  if (url.startsWith('/uploads/')) {
+    return BACKEND_ORIGIN ? `${BACKEND_ORIGIN}${url}` : url;
+  }
+
+  // Fallback for raw R2 object keys like `companies/...` or `documents/...`
+  if (/^(companies|documents|images|salaryslips|letters)\//i.test(url.replace(/^\/+/, ''))) {
+    const cleanKey = url.replace(/^\/+/, '');
+    return `${API_BASE_URL}/storage/file/${cleanKey}`;
+  }
+
+  return url;
+};
 
 export const storageService = {
+  resolveFileUrl,
   /**
    * Upload a File object directly to Cloudflare R2 storage
    * @param {File} file - Native browser File instance
@@ -29,7 +76,7 @@ export const storageService = {
 
       const data = await response.json();
       if (!response.ok || !data.success) {
-        throw new Error(data.message || 'Failed to upload file to Cloudflare R2');
+        throw new Error(data.message || 'Failed to upload file');
       }
 
       return data.file;
@@ -62,7 +109,7 @@ export const storageService = {
 
       const data = await response.json();
       if (!response.ok || !data.success) {
-        throw new Error(data.message || 'Failed to upload base64 to Cloudflare R2');
+        throw new Error(data.message || 'Failed to upload file');
       }
 
       return data.file;
@@ -79,7 +126,9 @@ export const storageService = {
   async deleteFile(key) {
     try {
       const token = authService.getToken();
-      const response = await fetch(`${API_BASE_URL}/storage/file/${encodeURIComponent(key)}`, {
+      const cleanKey = String(key || '').replace(/^\/?api\/storage\/file\//, '').replace(/^\/+/, '');
+      const encodedKey = cleanKey.split('/').map(encodeURIComponent).join('/');
+      const response = await fetch(`${API_BASE_URL}/storage/file/${encodedKey}`, {
         method: 'DELETE',
         headers: {
           'Authorization': token ? `Bearer ${token}` : ''

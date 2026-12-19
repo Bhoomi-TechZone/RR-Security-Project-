@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import styles from './RoleDetailsDrawer.module.css';
 import Avatar from '../common/Avatar';
+import { usePermissions } from '../../context/PermissionContext';
 import {
   PERMISSION_MODULES,
   normalizePermissions,
@@ -38,6 +39,10 @@ function RoleDetailsDrawer({
   onChangeUserRole,
   onRemoveUserFromRole
 }) {
+  const { canEdit, canDelete } = usePermissions();
+  const allowEditRole = canEdit('roles_permissions');
+  const allowDeleteRole = canDelete('roles_permissions');
+
   const [activeTab, setActiveTab] = useState('permissions'); // 'permissions' | 'users'
 
   useEffect(() => {
@@ -121,28 +126,32 @@ function RoleDetailsDrawer({
 
           {/* Primary Action Buttons */}
           <div className={styles.actionsRow}>
-            <button
-              type="button"
-              className={styles.btnPrimary}
-              onClick={() => {
-                onClose();
-                onEditPermissions(role);
-              }}
-            >
-              <KeyRound size={15} />
-              <span>Configure Permissions</span>
-            </button>
+            {allowEditRole && (
+              <button
+                type="button"
+                className={styles.btnPrimary}
+                onClick={() => {
+                  onClose();
+                  onEditPermissions(role);
+                }}
+              >
+                <KeyRound size={15} />
+                <span>Configure Permissions</span>
+              </button>
+            )}
 
-            <button
-              type="button"
-              className={styles.btnSecondary}
-              onClick={() => onAssignUser(role)}
-            >
-              <UserPlus size={15} />
-              <span>Assign User</span>
-            </button>
+            {allowEditRole && (
+              <button
+                type="button"
+                className={styles.btnSecondary}
+                onClick={() => onAssignUser(role)}
+              >
+                <UserPlus size={15} />
+                <span>Assign User</span>
+              </button>
+            )}
 
-            {onEditRoleInfo && (
+            {onEditRoleInfo && allowEditRole && (
               <button
                 type="button"
                 className={styles.btnSecondary}
@@ -154,7 +163,7 @@ function RoleDetailsDrawer({
               </button>
             )}
 
-            {onDeleteRole && (
+            {onDeleteRole && allowDeleteRole && (
               <button
                 type="button"
                 className={styles.btnSecondary}
@@ -259,14 +268,16 @@ function RoleDetailsDrawer({
                   <Users size={32} className={styles.emptyUsersIcon} />
                   <h4>No users assigned</h4>
                   <p>There are currently no users assigned to the "{role.name}" role.</p>
-                  <button
-                    type="button"
-                    className={styles.btnAssignFirstUser}
-                    onClick={() => onAssignUser(role)}
-                  >
-                    <UserPlus size={14} />
-                    <span>Assign First User</span>
-                  </button>
+                  {allowEditRole && (
+                    <button
+                      type="button"
+                      className={styles.btnAssignFirstUser}
+                      onClick={() => onAssignUser(role)}
+                    >
+                      <UserPlus size={14} />
+                      <span>Assign First User</span>
+                    </button>
+                  )}
                 </div>
               ) : (
                 <div className={styles.usersList}>
@@ -294,23 +305,25 @@ function RoleDetailsDrawer({
                         </div>
                       </div>
 
-                      <div className={styles.userActions}>
-                        <button
-                          type="button"
-                          className={styles.btnChangeRole}
-                          onClick={() => onChangeUserRole(user)}
-                        >
-                          Change Role
-                        </button>
-                        <button
-                          type="button"
-                          className={styles.btnRemoveUser}
-                          onClick={() => onRemoveUserFromRole(user)}
-                          title="Unassign user from this role"
-                        >
-                          <X size={14} />
-                        </button>
-                      </div>
+                      {allowEditRole && (
+                        <div className={styles.userActions}>
+                          <button
+                            type="button"
+                            className={styles.btnChangeRole}
+                            onClick={() => onChangeUserRole(user)}
+                          >
+                            Change Role
+                          </button>
+                          <button
+                            type="button"
+                            className={styles.btnRemoveUser}
+                            onClick={() => onRemoveUserFromRole(user)}
+                            title="Unassign user from this role"
+                          >
+                            <X size={14} />
+                          </button>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>

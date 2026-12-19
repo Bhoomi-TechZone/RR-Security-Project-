@@ -1,5 +1,5 @@
 import express from 'express';
-import { protect, authorize } from '../middleware/authMiddleware.js';
+import { protect, authorize, enforceUserPermissions } from '../middleware/authMiddleware.js';
 import {
   getOvertimeRecords,
   createOvertime,
@@ -11,6 +11,7 @@ import {
 const router = express.Router();
 
 router.use(protect);
+router.use(enforceUserPermissions('overtime'));
 
 router.get('/', getOvertimeRecords);
 router.get('/analytics', getOvertimeAnalytics);

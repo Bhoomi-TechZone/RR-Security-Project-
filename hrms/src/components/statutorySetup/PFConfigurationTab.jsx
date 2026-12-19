@@ -3,6 +3,7 @@ import { Plus, Edit2, Trash2, CheckCircle2, XCircle, PlusCircle } from 'lucide-r
 import styles from '../../pages/admin/StatutorySetup.module.css';
 import PFRateModal from './PFRateModal';
 import { useCompany } from '../../context/CompanyContext';
+import { usePermissions } from '../../context/PermissionContext';
 import { mockSalaryComponents } from '../../data/masters/salaryComponentData';
 import masterService from '../../services/masterService';
 import statutoryService from '../../services/statutoryService';
@@ -53,6 +54,10 @@ const formatPFDate = (dateStr) => {
 
 function PFConfigurationTab({ showToast, pfConfig, setPFConfig, compId }) {
   const { activeCompany } = useCompany();
+  const { canAdd, canEdit, canDelete } = usePermissions();
+  const allowAddPF = canAdd('statutory_setup');
+  const allowEditPF = canEdit('statutory_setup');
+  const allowDeletePF = canDelete('statutory_setup');
   const companyId = compId || activeCompany?.companyId || activeCompany?.id || 'RRS8392014SEC';
 
   // Dynamic raw salary components from MongoDB Masters
@@ -419,14 +424,16 @@ function PFConfigurationTab({ showToast, pfConfig, setPFConfig, compId }) {
           <div className={styles.pfSectionCard}>
             <div className={styles.pfCardHeader}>
               <h3 className={styles.pfCardTitle}>PF Rate Changes</h3>
-              <button
-                type="button"
-                className={styles.pfAddNewBtn}
-                onClick={handleOpenAddPFRate}
-              >
-                <PlusCircle size={15} />
-                <span>Add New</span>
-              </button>
+              {allowAddPF && (
+                <button
+                  type="button"
+                  className={styles.pfAddNewBtn}
+                  onClick={handleOpenAddPFRate}
+                >
+                  <PlusCircle size={15} />
+                  <span>Add New</span>
+                </button>
+              )}
             </div>
 
             <table className={styles.pfTable}>
@@ -463,22 +470,26 @@ function PFConfigurationTab({ showToast, pfConfig, setPFConfig, compId }) {
                         className={styles.actionsCell}
                         style={{ justifyContent: 'flex-end' }}
                       >
-                        <button
-                          type="button"
-                          className={`${styles.actionCircleBtn} ${styles.editCircleBtn}`}
-                          title="Edit PF Rate"
-                          onClick={() => handleOpenEditPFRate(rate)}
-                        >
-                          <Edit2 size={13} />
-                        </button>
-                        <button
-                          type="button"
-                          className={`${styles.actionCircleBtn} ${styles.deleteCircleBtn}`}
-                          title="Delete PF Rate"
-                          onClick={() => handleDeletePFRate(rate.id)}
-                        >
-                          <Trash2 size={13} />
-                        </button>
+                        {allowEditPF && (
+                          <button
+                            type="button"
+                            className={`${styles.actionCircleBtn} ${styles.editCircleBtn}`}
+                            title="Edit PF Rate"
+                            onClick={() => handleOpenEditPFRate(rate)}
+                          >
+                            <Edit2 size={13} />
+                          </button>
+                        )}
+                        {allowDeletePF && (
+                          <button
+                            type="button"
+                            className={`${styles.actionCircleBtn} ${styles.deleteCircleBtn}`}
+                            title="Delete PF Rate"
+                            onClick={() => handleDeletePFRate(rate.id)}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -499,6 +510,7 @@ function PFConfigurationTab({ showToast, pfConfig, setPFConfig, compId }) {
               <label className={styles.pfSwitch}>
                 <input
                   type="checkbox"
+                  disabled={!allowEditPF}
                   checked={vpfEnabled}
                   onChange={handleToggleVPF}
                 />
@@ -523,6 +535,7 @@ function PFConfigurationTab({ showToast, pfConfig, setPFConfig, compId }) {
               <label className={styles.pfSwitch}>
                 <input
                   type="checkbox"
+                  disabled={!allowEditPF}
                   checked={wageCeilingProRata}
                   onChange={handleToggleWageCeilingProRata}
                 />

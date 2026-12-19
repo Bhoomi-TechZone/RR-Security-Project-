@@ -36,6 +36,7 @@ const formatLetterDate = (value) => {
 };
 import RequestBackButton from '../../components/common/RequestBackButton';
 import { useCompany } from '../../context/CompanyContext';
+import { usePermissions } from '../../context/PermissionContext';
 import letterService from '../../services/letterService';
 import { employeeService } from '../../services/employeeService';
 import { authService } from '../../services/authService';
@@ -53,6 +54,10 @@ function LetterManagement() {
   const navigate = useNavigate();
   const location = useLocation();
   const { activeCompany } = useCompany();
+  const { canAdd, canEdit, canExport } = usePermissions();
+  const allowAddLetter = canAdd('letter_management');
+  const allowEditLetter = canEdit('letter_management');
+  const allowExportLetter = canExport('letter_management');
   const companyId = activeCompany?.companyId || activeCompany?.id || 'RRS8392014SEC';
 
   const activeCompId = activeCompany?.companyId || activeCompany?.id || 'RRS8392014SEC';
@@ -1132,16 +1137,18 @@ Sincerely,
           </p>
         </div>
 
-        <div className={styles.headerActions}>
-          <button
-            type="button"
-            className={styles.primaryBtn}
-            onClick={handleOpenCustomTemplate}
-          >
-            <Plus size={13} />
-            <span>Add New</span>
-          </button>
-        </div>
+        {allowAddLetter && (
+          <div className={styles.headerActions}>
+            <button
+              type="button"
+              className={styles.primaryBtn}
+              onClick={handleOpenCustomTemplate}
+            >
+              <Plus size={13} />
+              <span>Add New</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Filters Toolbar */}
@@ -1254,23 +1261,31 @@ Sincerely,
                     {/* Actions */}
                     <td>
                       <div className={styles.actionsCell} style={{ justifyContent: 'center' }}>
-                        <button
-                          type="button"
-                          className={`${styles.tableActionBtn} ${styles.actionBtnBlue}`}
-                          onClick={() => handleOpenEditTemplate(tpl)}
-                          title="Edit Template"
-                        >
-                          <span>Edit</span>
-                        </button>
+                        {allowEditLetter && (
+                          <button
+                            type="button"
+                            className={`${styles.tableActionBtn} ${styles.actionBtnBlue}`}
+                            onClick={() => handleOpenEditTemplate(tpl)}
+                            title="Edit Template"
+                          >
+                            <span>Edit</span>
+                          </button>
+                        )}
 
-                        <button
-                          type="button"
-                          className={`${styles.tableActionBtn} ${styles.actionBtnAmber}`}
-                          onClick={() => handleOpenGenerate(tpl.id)}
-                          title="Generate Letter"
-                        >
-                          <span>Generate</span>
-                        </button>
+                        {allowAddLetter && (
+                          <button
+                            type="button"
+                            className={`${styles.tableActionBtn} ${styles.actionBtnAmber}`}
+                            onClick={() => handleOpenGenerate(tpl.id)}
+                            title="Generate Letter"
+                          >
+                            <span>Generate</span>
+                          </button>
+                        )}
+
+                        {!allowEditLetter && !allowAddLetter && (
+                          <span style={{ fontSize: '12px', color: '#94a3b8' }}>View Only</span>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -1286,15 +1301,17 @@ Sincerely,
                       <p className={styles.emptyDesc}>
                         No templates match your current filters. Try resetting the filters or add a new letter template.
                       </p>
-                      <button
-                        type="button"
-                        className={styles.primaryBtn}
-                        onClick={handleOpenCustomTemplate}
-                        style={{ marginTop: '8px' }}
-                      >
-                        <Plus size={15} />
-                        <span>Add New Template</span>
-                      </button>
+                      {allowAddLetter && (
+                        <button
+                          type="button"
+                          className={styles.primaryBtn}
+                          onClick={handleOpenCustomTemplate}
+                          style={{ marginTop: '8px' }}
+                        >
+                          <Plus size={15} />
+                          <span>Add New Template</span>
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -1946,14 +1963,16 @@ Sincerely,
               >
                 Close Preview
               </button>
-              <button
-                type="button"
-                className={styles.primaryBtn}
-                onClick={() => handleDownload(selectedLetter)}
-              >
-                <Download size={15} style={{ marginRight: '6px' }} />
-                <span>Download PDF</span>
-              </button>
+              {allowExportLetter && (
+                <button
+                  type="button"
+                  className={styles.primaryBtn}
+                  onClick={() => handleDownload(selectedLetter)}
+                >
+                  <Download size={15} style={{ marginRight: '6px' }} />
+                  <span>Download PDF</span>
+                </button>
+              )}
             </div>
           </div>
         </div>

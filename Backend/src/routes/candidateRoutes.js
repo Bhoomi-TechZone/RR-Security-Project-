@@ -14,6 +14,7 @@ const router = express.Router();
 
 // All candidate routes require authentication
 router.use(protect);
+router.use(adminOnly);
 
 router.get('/next-id', getNextCandidateId);
 

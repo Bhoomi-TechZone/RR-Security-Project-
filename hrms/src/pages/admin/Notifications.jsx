@@ -32,6 +32,7 @@ import Pagination from '../../components/common/Pagination';
 import Toast from '../../components/common/Toast';
 import Dropdown from '../../components/common/Dropdown';
 import { useCompany } from '../../context/CompanyContext';
+import { usePermissions } from '../../context/PermissionContext';
 import announcementService from '../../services/announcementService';
 import clientService from '../../services/clientService';
 import employeeService from '../../services/employeeService';
@@ -303,10 +304,22 @@ function AnnouncementDetailsDrawer({ item, onClose }) {
 }
 
 function NotificationDetailsDrawer({ item, onClose, onMarkAsRead, onApprove, onReject }) {
+  const { canEdit, canApprove } = usePermissions();
   if (!item) return null;
 
   const Icon = iconMap[item.type] || Bell;
   const isActionable = ['uniform-request', 'asset-request', 'reimbursement', 'advance-loan', 'leave-application'].includes(item.type);
+  const canActOnItem =
+    item.type === 'uniform-request' || item.type === 'asset-request'
+      ? canApprove('inventory')
+      : item.type === 'reimbursement'
+      ? canApprove('reimbursements')
+      : item.type === 'advance-loan'
+      ? canApprove('advances_loans')
+      : item.type === 'leave-application'
+      ? canApprove('leave')
+      : canEdit('notifications');
+  const allowEditNotif = canEdit('notifications');
 
   return (
     <div className={styles.drawerOverlay} onClick={onClose}>
@@ -359,7 +372,7 @@ function NotificationDetailsDrawer({ item, onClose, onMarkAsRead, onApprove, onR
                 {item.actionStatus === 'approved' ? <><Check size={15} /> Request Approved</> : <><XCircle size={15} /> Request Rejected</>}
               </span>
             </div>
-          ) : isActionable ? (
+          ) : isActionable && canActOnItem ? (
             <>
               <button
                 type="button"
@@ -377,7 +390,7 @@ function NotificationDetailsDrawer({ item, onClose, onMarkAsRead, onApprove, onR
               </button>
             </>
           ) : null}
-          {item.status === 'unread' && (
+          {item.status === 'unread' && allowEditNotif && (
             <button
               type="button"
               className={styles.secondaryButton}
@@ -396,6 +409,17 @@ function NotificationsPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { activeCompany, company } = useCompany();
+  const { canAdd, canEdit, canDelete, canApprove } = usePermissions();
+  const allowAddNotif = canAdd('notifications');
+  const allowEditNotif = canEdit('notifications');
+  const allowDeleteNotif = canDelete('notifications');
+  const canActOnNotif = (item) => {
+    if (item?.type === 'uniform-request' || item?.type === 'asset-request') return canApprove('inventory');
+    if (item?.type === 'reimbursement') return canApprove('reimbursements');
+    if (item?.type === 'advance-loan') return canApprove('advances_loans');
+    if (item?.type === 'leave-application') return canApprove('leave');
+    return allowEditNotif;
+  };
   const companyId = activeCompany?.companyId || company?.companyId || activeCompany?.id || company?.id || 'RRS8392014SEC';
 
   const tabParam = searchParams.get('tab') || 'notifications';
@@ -715,16 +739,18 @@ function NotificationsPage() {
                 >
                   <RefreshCw size={13} className={loading ? styles.spin : ''} />
                 </button>
-                <button
-                  type="button"
-                  className={styles.primaryButton}
-                  onClick={() => {
-                    setEditingAnnouncement(null);
-                    setAnnouncementFormOpen(true);
-                  }}
-                >
-                  <Plus size={13} /> Post Announcement
-                </button>
+                {allowAddNotif && (
+                  <button
+                    type="button"
+                    className={styles.primaryButton}
+                    onClick={() => {
+                      setEditingAnnouncement(null);
+                      setAnnouncementFormOpen(true);
+                    }}
+                  >
+                    <Plus size={13} /> Post Announcement
+                  </button>
+                )}
               </>
             ) : (
               <>
@@ -743,7 +769,7 @@ function NotificationsPage() {
                 >
                   <RefreshCw size={13} className={loading ? styles.spin : ''} />
                 </button>
-                {unreadCount > 0 && (
+                {unreadCount > 0 && allowEditNotif && (
                   <button
                     type="button"
                     className={styles.secondaryButton}
@@ -752,7 +778,7 @@ function NotificationsPage() {
                     <CheckCircle2 size={13} /> Mark All Read
                   </button>
                 )}
-                {notifications.some(n => n.status === 'read') && (
+                {notifications.some(n => n.status === 'read') && allowDeleteNotif && (
                   <button
                     type="button"
                     className={styles.secondaryButton}
@@ -868,18 +894,20 @@ function NotificationsPage() {
                             </td>
                             <td onClick={(e) => e.stopPropagation()}>
                               <div className={styles.inlineActions}>
-                                <button
-                                  type="button"
-                                  className={styles.quickEditBtn}
-                                  onClick={() => {
-                                    setEditingAnnouncement(item);
-                                    setAnnouncementFormOpen(true);
-                                  }}
-                                  title="Edit Announcement"
-                                  aria-label="Edit Announcement"
-                                >
-                                  <Pencil size={13} />
-                                </button>
+                                {allowEditNotif && (
+                                  <button
+                                    type="button"
+                                    className={styles.quickEditBtn}
+                                    onClick={() => {
+                                      setEditingAnnouncement(item);
+                                      setAnnouncementFormOpen(true);
+                                    }}
+                                    title="Edit Announcement"
+                                    aria-label="Edit Announcement"
+                                  >
+                                    <Pencil size={13} />
+                                  </button>
+                                )}
                                 <Dropdown
                                   align="right"
                                   trigger={
@@ -900,19 +928,21 @@ function NotificationsPage() {
                                         <span>View Details</span>
                                       </button>
                                     </li>
-                                    <li>
-                                      <button
-                                        type="button"
-                                        className={`${styles.menuItem} ${styles.deleteItem}`}
-                                        onClick={() => {
-                                          setDeleteTarget(item);
-                                          setDeleteModalOpen(true);
-                                        }}
-                                      >
-                                        <Trash2 size={14} />
-                                        <span>Delete Announcement</span>
-                                      </button>
-                                    </li>
+                                    {allowDeleteNotif && (
+                                      <li>
+                                        <button
+                                          type="button"
+                                          className={`${styles.menuItem} ${styles.deleteItem}`}
+                                          onClick={() => {
+                                            setDeleteTarget(item);
+                                            setDeleteModalOpen(true);
+                                          }}
+                                        >
+                                          <Trash2 size={14} />
+                                          <span>Delete Announcement</span>
+                                        </button>
+                                      </li>
+                                    )}
                                   </ul>
                                 </Dropdown>
                               </div>
@@ -936,9 +966,11 @@ function NotificationsPage() {
               <div className={styles.emptyState}>
                 <h3>No announcements yet</h3>
                 <p>Try changing your filters or create a new announcement.</p>
-                <button type="button" className={styles.primaryButton} onClick={() => setAnnouncementFormOpen(true)}>
-                  <Plus size={16} /> Post Announcement
-                </button>
+                {allowAddNotif && (
+                  <button type="button" className={styles.primaryButton} onClick={() => setAnnouncementFormOpen(true)}>
+                    <Plus size={16} /> Post Announcement
+                  </button>
+                )}
               </div>
             )}
           </section>
@@ -1011,7 +1043,7 @@ function NotificationsPage() {
                               {notificationTypeOptions.find((option) => option.value === item.type)?.label || item.type}
                             </span>
                             <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                              {['uniform-request', 'asset-request', 'reimbursement', 'advance-loan', 'leave-application'].includes(item.type) && (!item.actionStatus || item.actionStatus === 'pending') && (
+                              {['uniform-request', 'asset-request', 'reimbursement', 'advance-loan', 'leave-application'].includes(item.type) && (!item.actionStatus || item.actionStatus === 'pending') && canActOnNotif(item) && (
                                 <>
                                   <button
                                     type="button"
@@ -1031,7 +1063,7 @@ function NotificationsPage() {
                                   </button>
                                 </>
                               )}
-                              {item.status === 'unread' && (
+                              {item.status === 'unread' && allowEditNotif && (
                                 <button
                                   type="button"
                                   className={styles.linkButton}

@@ -3,6 +3,7 @@ import { Plus, Edit2, Trash2, Info } from 'lucide-react';
 import styles from '../../pages/admin/StatutorySetup.module.css';
 import PTRateModal, { ALL_INDIAN_STATES_AND_UTS } from './PTRateModal';
 import { useCompany } from '../../context/CompanyContext';
+import { usePermissions } from '../../context/PermissionContext';
 import masterService from '../../services/masterService';
 import statutoryService from '../../services/statutoryService';
 
@@ -26,6 +27,10 @@ function PTConfigurationTab({
   compId
 }) {
   const { activeCompany } = useCompany();
+  const { canAdd, canEdit, canDelete } = usePermissions();
+  const allowAddPT = canAdd('statutory_setup');
+  const allowEditPT = canEdit('statutory_setup');
+  const allowDeletePT = canDelete('statutory_setup');
   const companyId = compId || activeCompany?.companyId || activeCompany?.id || 'RRS8392014SEC';
 
   // Dynamic raw salary components from MongoDB Masters
@@ -523,14 +528,16 @@ function PTConfigurationTab({
                 </optgroup>
               </select>
 
-              <button
-                type="button"
-                className={styles.pfAddNewBtn}
-                onClick={handleOpenAddPTSlab}
-              >
-                <Plus size={14} />
-                <span>Add</span>
-              </button>
+              {allowAddPT && (
+                <button
+                  type="button"
+                  className={styles.pfAddNewBtn}
+                  onClick={handleOpenAddPTSlab}
+                >
+                  <Plus size={14} />
+                  <span>Add</span>
+                </button>
+              )}
             </div>
 
             {/* If no state is selected */}
@@ -602,22 +609,26 @@ function PTConfigurationTab({
                               className={styles.actionsCell}
                               style={{ justifyContent: 'flex-end' }}
                             >
-                              <button
-                                type="button"
-                                className={`${styles.actionCircleBtn} ${styles.editCircleBtn}`}
-                                title="Edit PT Slab"
-                                onClick={() => handleOpenEditPTSlab(slab)}
-                              >
-                                <Edit2 size={13} />
-                              </button>
-                              <button
-                                type="button"
-                                className={`${styles.actionCircleBtn} ${styles.deleteCircleBtn}`}
-                                title="Delete PT Slab"
-                                onClick={() => handleDeletePTSlab(slab.id || slab._id)}
-                              >
-                                <Trash2 size={13} />
-                              </button>
+                              {allowEditPT && (
+                                <button
+                                  type="button"
+                                  className={`${styles.actionCircleBtn} ${styles.editCircleBtn}`}
+                                  title="Edit PT Slab"
+                                  onClick={() => handleOpenEditPTSlab(slab)}
+                                >
+                                  <Edit2 size={13} />
+                                </button>
+                              )}
+                              {allowDeletePT && (
+                                <button
+                                  type="button"
+                                  className={`${styles.actionCircleBtn} ${styles.deleteCircleBtn}`}
+                                  title="Delete PT Slab"
+                                  onClick={() => handleDeletePTSlab(slab.id || slab._id)}
+                                >
+                                  <Trash2 size={13} />
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>

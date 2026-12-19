@@ -18,6 +18,7 @@ import {
 import styles from './ClientBilling.module.css';
 import { useClientAuth } from '../../context/ClientAuthContext';
 import clientPortalService from '../../services/clientPortalService';
+import { resolveFileUrl } from '../../services/storageService';
 import StatusBadge from '../../components/common/StatusBadge';
 import Dropdown from '../../components/common/Dropdown';
 import Toast from '../../components/common/Toast';
@@ -66,8 +67,22 @@ function ClientBilling() {
     fetchBilling();
   }, [clientCompany?.clientId, clientCompany?.name]);
 
-  const handleDownloadInvoice = (invoiceNo) => {
-    showToast(`Invoice ${invoiceNo} PDF downloaded successfully.`, 'success');
+  const handleDownloadInvoice = (invOrNo) => {
+    const inv = typeof invOrNo === 'object' ? invOrNo : invoices.find((i) => i.invoiceNo === invOrNo);
+    const resolvedPdf = resolveFileUrl(inv?.pdfUrl || '');
+    if (resolvedPdf) {
+      const link = document.createElement('a');
+      link.href = resolvedPdf;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.download = `${inv?.invoiceNo || 'Tax_Invoice'}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      showToast(`Downloading Invoice ${inv?.invoiceNo} PDF...`, 'success');
+      return;
+    }
+    showToast(`Invoice PDF is not yet generated for ${inv?.invoiceNo || invOrNo}.`, 'info');
   };
 
   const handleExportStatement = () => {
@@ -293,7 +308,7 @@ function ClientBilling() {
                             <button
                               type="button"
                               className={styles.actionLink}
-                              onClick={() => handleDownloadInvoice(inv.invoiceNo)}
+                              onClick={() => handleDownloadInvoice(inv)}
                             >
                               <Download size={14} />
                               <span>Download PDF</span>
@@ -358,31 +373,54 @@ function ClientBilling() {
                     </tr>
                   </thead>
                   <tbody>
-                    <tr>
-                      <td>Security Personnel Deployment ({selectedInvoice.totalGuards} Guards)</td>
-                      <td>{selectedInvoice.totalGuards}</td>
-                      <td className={styles.alignRight}>
-                        ₹{(selectedInvoice.baseAmount || Math.round(selectedInvoice.grossAmount * 0.85)).toLocaleString('en-IN')}
-                      </td>
-                    </tr>
-                    <tr>
-                      <td>Integrated Patrol & Surveillance Compliance</td>
-                      <td>1 Site</td>
-                      <td>Included in SLA</td>
-                    </tr>
-                    <tr>
-                      <td>GST / Statutory Compliance (18%)</td>
-                      <td>18%</td>
-                      <td className={styles.alignRight}>
-                        ₹{(selectedInvoice.gstAmount || Math.round(selectedInvoice.grossAmount * 0.15)).toLocaleString('en-IN')}
-                      </td>
-                    </tr>
+                    {Array.isArray(selectedInvoice.items) && selectedInvoice.items.length > 0 ? (
+                      <>
+                        {selectedInvoice.items.map((item, idx) => {
+                          const qty = Number(item.qty) || 0;
+                          const rate = Number(item.rate) || 0;
+                          const lineTotal = qty * rate;
+                          return (
+                            <tr key={item.id || idx}>
+                              <td>{item.description || 'Service Item'}</td>
+                              <td>{qty} {item.unit || 'Nos'}</td>
+                              <td className={styles.alignRight}>
+                                ₹{lineTotal.toLocaleString('en-IN')}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                        <tr>
+                          <td>GST / Statutory Tax</td>
+                          <td>—</td>
+                          <td className={styles.alignRight}>
+                            ₹{(selectedInvoice.gstAmount || 0).toLocaleString('en-IN')}
+                          </td>
+                        </tr>
+                      </>
+                    ) : (
+                      <>
+                        <tr>
+                          <td>Security Personnel Deployment ({selectedInvoice.totalGuards || selectedInvoice.guardCount || 0} Guards)</td>
+                          <td>{selectedInvoice.totalGuards || selectedInvoice.guardCount || 0}</td>
+                          <td className={styles.alignRight}>
+                            ₹{(selectedInvoice.baseAmount || Math.round((selectedInvoice.grossAmount || 0) * 0.85)).toLocaleString('en-IN')}
+                          </td>
+                        </tr>
+                        <tr>
+                          <td>GST / Statutory Compliance (18%)</td>
+                          <td>18%</td>
+                          <td className={styles.alignRight}>
+                            ₹{(selectedInvoice.gstAmount || Math.round((selectedInvoice.grossAmount || 0) * 0.15)).toLocaleString('en-IN')}
+                          </td>
+                        </tr>
+                      </>
+                    )}
                     <tr className={styles.itemsTotalRow}>
                       <td colSpan="2">
                         <strong>Total Amount Payable</strong>
                       </td>
                       <td className={styles.alignRight}>
-                        <strong>₹{selectedInvoice.grossAmount.toLocaleString('en-IN')}</strong>
+                        <strong>₹{(selectedInvoice.grossAmount || 0).toLocaleString('en-IN')}</strong>
                       </td>
                     </tr>
                   </tbody>
@@ -402,7 +440,7 @@ function ClientBilling() {
               <button
                 type="button"
                 className={styles.secondaryBtn}
-                onClick={() => handleDownloadInvoice(selectedInvoice.invoiceNo)}
+                onClick={() => handleDownloadInvoice(selectedInvoice)}
               >
                 <Download size={15} />
                 <span>Download Tax Invoice PDF</span>

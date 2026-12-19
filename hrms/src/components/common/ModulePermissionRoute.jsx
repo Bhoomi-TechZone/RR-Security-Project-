@@ -8,12 +8,12 @@ import styles from './ModulePermissionRoute.module.css';
  * ModulePermissionRoute Component
  * Wraps page elements to ensure only authorized users with 'view' permission for the module can view it.
  */
-function ModulePermissionRoute({ moduleKey, moduleTitle, children }) {
+function ModulePermissionRoute({ moduleKey, actionKey = 'view', moduleTitle, children }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { hasPermission, isAdmin, userRole } = usePermissions();
 
-  if (isAdmin || !moduleKey || hasPermission(moduleKey, 'view')) {
+  if (isAdmin || !moduleKey || hasPermission(moduleKey, actionKey)) {
     return <>{children}</>;
   }
 

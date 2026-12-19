@@ -11,12 +11,13 @@ import {
   bulkImportEmployees,
   getEmployeeActivityLogs,
 } from '../controllers/employeeController.js';
-import { protect, adminOnly } from '../middleware/authMiddleware.js';
+import { protect, adminOnly, enforceUserPermissions } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
 
 // Protected with JWT auth
 router.use(protect);
+router.use(enforceUserPermissions('employees'));
 
 router.route('/')
   .get(getEmployees)

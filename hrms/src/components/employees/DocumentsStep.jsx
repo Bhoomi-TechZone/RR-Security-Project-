@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   PlusCircle,
   HelpCircle,
@@ -10,7 +10,7 @@ import {
   Upload
 } from 'lucide-react';
 import styles from './DocumentsStep.module.css';
-import storageService from '../../services/storageService';
+import { resolveFileUrl } from '../../services/storageService';
 
 /**
  * Formats a date string into "12-Nov-2026"
@@ -52,8 +52,6 @@ function DocumentsStep({ data, onChange, designation, documentTypes = [] }) {
   const cleanCode = String(employeeCode).replace(/[^a-zA-Z0-9]/g, '_').toUpperCase();
   const cleanName = String(employeeName).trim().replace(/\s+/g, '_').toUpperCase();
 
-  const storageKey = `novaspark_documents_emp_${employeeCode}`;
-
   // Master document types list
   const availableDocTypes = useMemo(() => {
     if (documentTypes && documentTypes.length > 0) {
@@ -65,157 +63,205 @@ function DocumentsStep({ data, onChange, designation, documentTypes = [] }) {
     return DEFAULT_DOC_TYPES;
   }, [documentTypes]);
 
-  // Initial compilation of documents (NO static fake samples!)
-  const getInitialDocs = () => {
-    try {
-      const saved = localStorage.getItem(storageKey);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch {}
-
+  const buildDocsFromData = (srcData = {}) => {
     const list = [];
 
-    // From licenseList
-    if (Array.isArray(data.licenseList) && data.licenseList.length > 0) {
-      data.licenseList.forEach((lic, idx) => {
-        if (lic.licenseNo || lic.photo || lic.licenseType) {
+    // 1. From licenseList
+    if (Array.isArray(srcData.licenseList) && srcData.licenseList.length > 0) {
+      srcData.licenseList.forEach((lic, idx) => {
+        const fileUrl = lic?.file || lic?.photo || lic?.url || '';
+        if (lic && (lic.licenseNo || fileUrl || lic._pendingFile)) {
           const typeName = lic.licenseType || 'Driving License';
           const cleanTypeName = typeName.replace(/[^a-zA-Z0-9]/g, '_').toUpperCase();
           list.push({
-            id: `lic-${idx}-${Date.now()}`,
+            id: lic.id || `lic-${idx}`,
             category: 'license',
             name: typeName,
             number: lic.licenseNo || '',
             date: lic.expiryDate || lic.date || '',
-            file: lic.photo || '',
+            file: fileUrl,
+            _pendingFile: lic._pendingFile || null,
             isHidden: lic.isHidden !== false,
-            title: `${typeName.toUpperCase()}${lic.licenseNo ? ` [${lic.licenseNo}]` : ''} uploaded on ${formatDisplayDate(lic.expiryDate || lic.date)}`,
-            fileName: `${cleanTypeName}_${cleanCode || 'EMP'}_${cleanName || 'DOC'}.PDF`
+            title: lic.title || `${typeName.toUpperCase()}${lic.licenseNo ? ` [${lic.licenseNo}]` : ''} uploaded on ${formatDisplayDate(lic.expiryDate || lic.date)}`,
+            fileName: lic.fileName || `${cleanTypeName}_${cleanCode || 'EMP'}_${cleanName || 'DOC'}.PDF`
           });
         }
       });
     }
 
-    // From documentList
-    if (Array.isArray(data.documentList) && data.documentList.length > 0) {
-      data.documentList.forEach((doc, idx) => {
-        if (doc.name || doc.photo) {
-          const typeName = doc.name || 'KYC Document';
+    // 2. From documentList (MongoDB / R2 URLs)
+    if (Array.isArray(srcData.documentList) && srcData.documentList.length > 0) {
+      srcData.documentList.forEach((doc, idx) => {
+        const fileUrl = doc?.file || doc?.photo || doc?.url || '';
+        if (doc && (doc.name || fileUrl || doc._pendingFile)) {
+          const typeName = doc.name || doc.documentName || 'KYC Document';
           const cleanTypeName = typeName.replace(/[^a-zA-Z0-9]/g, '_').toUpperCase();
           list.push({
-            id: `doc-${idx}-${Date.now()}`,
-            category: 'document',
+            id: doc.id || `doc-${idx}`,
+            category: doc.category || (typeName.toLowerCase().includes('license') ? 'license' : 'document'),
             name: typeName,
             number: doc.number || '',
             date: doc.date || '',
-            file: doc.photo || '',
+            file: fileUrl,
+            _pendingFile: doc._pendingFile || null,
             isHidden: doc.isHidden !== false,
-            title: `${typeName.toUpperCase()}${doc.number ? ` [${doc.number}]` : ''} uploaded on ${formatDisplayDate(doc.date)}`,
-            fileName: `${cleanTypeName}_${cleanCode || 'EMP'}_${cleanName || 'DOC'}.PDF`
+            title: doc.title || `${typeName.toUpperCase()}${doc.number ? ` [${doc.number}]` : ''} uploaded on ${formatDisplayDate(doc.date)}`,
+            fileName: doc.fileName || `${cleanTypeName}_${cleanCode || 'EMP'}_${cleanName || 'DOC'}.PDF`
           });
         }
       });
     }
 
-    // Top-level driving license
-    if (data.drivingLicenseCopy || data.drivingLicenseNo) {
+    // 3. Top-level driving license
+    if (srcData.drivingLicenseCopy || srcData.drivingLicenseNo) {
       const existing = list.some(d => d.name === 'Driving License');
       if (!existing) {
         list.push({
-          id: `dl-top-${Date.now()}`,
+          id: 'dl-top',
           category: 'license',
           name: 'Driving License',
-          number: data.drivingLicenseNo || '',
-          date: data.dlExpiryDate || '',
-          file: data.drivingLicenseCopy || '',
+          number: srcData.drivingLicenseNo || '',
+          date: srcData.dlExpiryDate || '',
+          file: srcData.drivingLicenseCopy || '',
           isHidden: true,
-          title: `DRIVING LICENSE${data.drivingLicenseNo ? ` [${data.drivingLicenseNo}]` : ''} uploaded on ${formatDisplayDate(data.dlExpiryDate)}`,
+          title: `DRIVING LICENSE${srcData.drivingLicenseNo ? ` [${srcData.drivingLicenseNo}]` : ''} uploaded on ${formatDisplayDate(srcData.dlExpiryDate)}`,
           fileName: `DRIVING_LICENSE_${cleanCode || 'EMP'}_${cleanName || 'DOC'}.PDF`
         });
       }
     }
 
-    // Structured documents map
-    if (data.documents && typeof data.documents === 'object') {
-      Object.entries(data.documents).forEach(([docKey, docVal]) => {
-        if (docVal && (docVal.file || docVal.photo || docVal.number || docVal.status === 'verified')) {
-          const typeName = docKey
-            .replace(/([A-Z])/g, ' $1')
-            .replace(/^./, (str) => str.toUpperCase())
-            .trim();
-          const alreadyInList = list.some(d => d.name.toLowerCase() === typeName.toLowerCase());
+    // 4. Structured documents map (including onboarding photoFront / photoBack / photo / file / url)
+    if (srcData.documents && typeof srcData.documents === 'object') {
+      Object.entries(srcData.documents).forEach(([docKey, docVal]) => {
+        if (!docVal || typeof docVal !== 'object') return;
+        const baseTypeName = (docVal.documentName || docKey
+          .replace(/([A-Z])/g, ' $1')
+          .replace(/^./, (str) => str.toUpperCase())
+          .trim());
+
+        const entries = [];
+        if (docVal.photoFront) {
+          entries.push({ suffix: ' (Front)', keySuffix: 'front', file: docVal.photoFront });
+        }
+        if (docVal.photoBack) {
+          entries.push({ suffix: ' (Back)', keySuffix: 'back', file: docVal.photoBack });
+        }
+        const singleFile = docVal.file || docVal.photo || docVal.url || '';
+        if (entries.length === 0 && (singleFile || docVal.number || docVal.status === 'verified' || docVal.status === 'Uploaded')) {
+          entries.push({ suffix: '', keySuffix: 'main', file: singleFile });
+        }
+
+        entries.forEach((entry) => {
+          const typeName = `${baseTypeName}${entry.suffix}`;
+          const alreadyInList = list.some(d =>
+            d.name.toLowerCase() === typeName.toLowerCase() ||
+            (entry.file && d.file === entry.file)
+          );
           if (!alreadyInList) {
             const cleanTypeName = typeName.replace(/[^a-zA-Z0-9]/g, '_').toUpperCase();
             list.push({
-              id: `doc-struct-${docKey}`,
+              id: `doc-struct-${docKey}-${entry.keySuffix}`,
               category: docKey.toLowerCase().includes('license') ? 'license' : 'document',
               name: typeName,
               number: docVal.number || '',
               date: docVal.date || '',
-              file: docVal.file || docVal.photo || '',
+              file: entry.file,
               isHidden: docVal.isHidden !== false,
               title: `${typeName.toUpperCase()}${docVal.number ? ` [${docVal.number}]` : ''} uploaded on ${formatDisplayDate(docVal.date)}`,
-              fileName: `${cleanTypeName}_${cleanCode || 'EMP'}_${cleanName || 'DOC'}.PDF`
+              fileName: docVal.fileName || `${cleanTypeName}_${cleanCode || 'EMP'}_${cleanName || 'DOC'}.PDF`
             });
           }
-        }
+        });
       });
     }
 
     return list;
   };
 
-  const [documents, setDocuments] = useState(getInitialDocs);
+  const [documents, setDocuments] = useState(() => buildDocsFromData(data));
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [previewDoc, setPreviewDoc] = useState(null);
+
+  // Sync documents list whenever backend DB payload updates (without stale localStorage shadowing)
+  useEffect(() => {
+    setDocuments(buildDocsFromData(data));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data?.documentList, data?.licenseList, data?.drivingLicenseCopy, data?.documents, employeeCode]);
 
   // Form State for new document
   const [formDocType, setFormDocType] = useState('Driving License');
   const [formDocNo, setFormDocNo] = useState('');
   const [formDate, setFormDate] = useState(new Date().toISOString().split('T')[0]);
   const [formFile, setFormFile] = useState('');
+  const [formPendingFile, setFormPendingFile] = useState(null);
   const [formFileName, setFormFileName] = useState('');
   const [uploadError, setUploadError] = useState('');
-  const [isUploading, setIsUploading] = useState(false);
 
-  // Save changes to parent data & storage
+  // Save changes to parent data (uploaded & persisted when user clicks Save)
   const syncWithParent = (updatedDocs) => {
     setDocuments(updatedDocs);
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(updatedDocs));
-    } catch {}
 
     const newLicenses = updatedDocs
       .filter(d => d.category === 'license')
       .map(d => ({
+        id: d.id,
         licenseType: d.name,
         licenseNo: d.number,
         expiryDate: d.date,
         photo: d.file,
+        file: d.file,
+        _pendingFile: d._pendingFile || null,
+        fileName: d.fileName,
         isHidden: d.isHidden
       }));
 
     const newDocs = updatedDocs
       .filter(d => d.category !== 'license')
       .map(d => ({
+        id: d.id,
+        category: d.category || 'document',
         name: d.name,
         photo: d.file,
+        file: d.file,
+        _pendingFile: d._pendingFile || null,
         number: d.number,
         date: d.date,
-        isHidden: d.isHidden
+        isHidden: d.isHidden,
+        fileName: d.fileName,
+        title: d.title
       }));
+
+    // Keep structured data.documents visibility synced with Hidden/Visible toggle
+    let nextStructuredDocs = data.documents;
+    if (data.documents && typeof data.documents === 'object' && !Array.isArray(data.documents)) {
+      nextStructuredDocs = { ...data.documents };
+      Object.keys(nextStructuredDocs).forEach((docKey) => {
+        const val = nextStructuredDocs[docKey];
+        if (!val || typeof val !== 'object') return;
+        const matchedItems = updatedDocs.filter(
+          (d) => typeof d.id === 'string' && d.id.startsWith(`doc-struct-${docKey}-`)
+        );
+        if (matchedItems.length > 0) {
+          nextStructuredDocs[docKey] = {
+            ...val,
+            isHidden: matchedItems.every((m) => m.isHidden !== false)
+          };
+        } else if (val.isHidden === false) {
+          nextStructuredDocs[docKey] = { ...val, isHidden: true };
+        }
+      });
+    }
 
     const firstLic = newLicenses[0] || {};
     onChange({
       ...data,
+      documents: nextStructuredDocs,
       licenseList: newLicenses,
       documentList: newDocs,
-      licenseType: firstLic.licenseType || data.licenseType || 'Driving License',
-      drivingLicenseNo: firstLic.licenseNo || data.drivingLicenseNo || '',
-      dlExpiryDate: firstLic.expiryDate || data.dlExpiryDate || '',
-      drivingLicenseCopy: firstLic.photo || data.drivingLicenseCopy || ''
+      licenseType: firstLic.licenseType || '',
+      drivingLicenseNo: firstLic.licenseNo || '',
+      dlExpiryDate: firstLic.expiryDate || '',
+      drivingLicenseCopy: firstLic.photo || ''
     });
   };
 
@@ -242,10 +288,12 @@ function DocumentsStep({ data, onChange, designation, documentTypes = [] }) {
 
   // Download File / Document
   const handleDownloadDoc = (doc) => {
-    if (doc.file) {
+    const resolvedUrl = resolveFileUrl(doc.file);
+    if (resolvedUrl) {
       const link = document.createElement('a');
-      link.href = doc.file;
+      link.href = resolvedUrl;
       link.target = '_blank';
+      link.rel = 'noopener noreferrer';
       link.download = doc.fileName || `${doc.name || 'document'}.pdf`;
       document.body.appendChild(link);
       link.click();
@@ -275,13 +323,14 @@ function DocumentsStep({ data, onChange, designation, documentTypes = [] }) {
     setFormDocNo('');
     setFormDate(new Date().toISOString().split('T')[0]);
     setFormFile('');
+    setFormPendingFile(null);
     setFormFileName('');
     setUploadError('');
     setIsModalOpen(true);
   };
 
-  // Handle file selection with validation and Cloudflare R2 Upload
-  const handleFileInputChange = async (e) => {
+  // Validate and stage file locally until the user clicks Save
+  const handleFileInputChange = (e) => {
     setUploadError('');
     const file = e.target.files?.[0];
     if (file) {
@@ -308,26 +357,10 @@ function DocumentsStep({ data, onChange, designation, documentTypes = [] }) {
         return;
       }
 
+      const previewUrl = URL.createObjectURL(file);
       setFormFileName(file.name);
-      setIsUploading(true);
-
-      try {
-        const uploaded = await storageService.uploadFile(file, 'documents', data?.companyId || '');
-        if (uploaded?.url) {
-          setFormFile(uploaded.url);
-        } else {
-          throw new Error('Upload URL missing');
-        }
-      } catch (err) {
-        console.warn('Direct Cloudflare R2 upload fallback to local:', err.message);
-        const reader = new FileReader();
-        reader.onloadend = () => {
-          setFormFile(reader.result);
-        };
-        reader.readAsDataURL(file);
-      } finally {
-        setIsUploading(false);
-      }
+      setFormPendingFile(file);
+      setFormFile(previewUrl);
     }
   };
 
@@ -359,6 +392,7 @@ function DocumentsStep({ data, onChange, designation, documentTypes = [] }) {
       number: formDocNo,
       date: formDate,
       file: formFile,
+      _pendingFile: formPendingFile,
       isHidden: true,
       title: `${formDocType.toUpperCase()}${formDocNo ? ` [${formDocNo}]` : ''} uploaded on ${dateFormatted}`,
       fileName: cleanFileName
@@ -445,8 +479,20 @@ function DocumentsStep({ data, onChange, designation, documentTypes = [] }) {
                   </span>
                 </div>
 
-                {/* Right Side: Download & Delete Buttons */}
+                {/* Right Side: Preview, Download & Delete Buttons */}
                 <div className={styles.docActions}>
+                  {doc.file && (
+                    <button
+                      type="button"
+                      className={styles.downloadBtn}
+                      onClick={() => setPreviewDoc(doc)}
+                      title="Preview Document"
+                    >
+                      <Eye size={13} />
+                      <span>Preview</span>
+                    </button>
+                  )}
+
                   <button
                     type="button"
                     className={styles.downloadBtn}
@@ -630,10 +676,9 @@ function DocumentsStep({ data, onChange, designation, documentTypes = [] }) {
                 <button
                   type="submit"
                   className={styles.saveBtn}
-                  disabled={isUploading}
                 >
                   <Check size={14} />
-                  <span>{isUploading ? 'Uploading to Cloudflare R2...' : 'Save Document'}</span>
+                  <span>Save Document</span>
                 </button>
               </div>
             </form>
@@ -658,31 +703,50 @@ function DocumentsStep({ data, onChange, designation, documentTypes = [] }) {
               </button>
             </div>
             <div className={styles.modalBody} style={{ alignItems: 'center' }}>
-              {previewDoc.file && (previewDoc.file.startsWith('data:image/') || previewDoc.file.match(/\.(jpeg|jpg|png|webp|gif)/i)) ? (
-                <img
-                  src={previewDoc.file}
-                  alt={previewDoc.name}
-                  className={styles.previewImg}
-                />
-              ) : previewDoc.file && previewDoc.file.match(/\.pdf/i) ? (
-                <iframe
-                  src={previewDoc.file}
-                  title={previewDoc.name}
-                  style={{ width: '100%', height: '500px', border: 'none', borderRadius: '8px' }}
-                />
-              ) : (
-                <div style={{ padding: '30px', textAlign: 'center' }}>
-                  <p style={{ fontWeight: 600 }}>{previewDoc.fileName || previewDoc.name}</p>
-                  <button
-                    type="button"
-                    className={styles.downloadBtn}
-                    onClick={() => handleDownloadDoc(previewDoc)}
-                  >
-                    <Download size={14} />
-                    <span>Download / View File</span>
-                  </button>
-                </div>
-              )}
+              {(() => {
+                const resolvedPreviewUrl = resolveFileUrl(previewDoc.file);
+                const hint = `${previewDoc.file || ''} ${previewDoc.fileName || ''}`;
+                const isImage = resolvedPreviewUrl && (
+                  resolvedPreviewUrl.startsWith('data:image/') ||
+                  /\.(jpeg|jpg|png|webp|gif)(\?|$)/i.test(hint)
+                );
+                const isPdf = resolvedPreviewUrl && (
+                  resolvedPreviewUrl.startsWith('data:application/pdf') ||
+                  /\.pdf(\?|$)/i.test(hint)
+                );
+
+                if (isImage) {
+                  return (
+                    <img
+                      src={resolvedPreviewUrl}
+                      alt={previewDoc.name}
+                      className={styles.previewImg}
+                    />
+                  );
+                }
+                if (isPdf) {
+                  return (
+                    <iframe
+                      src={resolvedPreviewUrl}
+                      title={previewDoc.name}
+                      style={{ width: '100%', height: '500px', border: 'none', borderRadius: '8px' }}
+                    />
+                  );
+                }
+                return (
+                  <div style={{ padding: '30px', textAlign: 'center' }}>
+                    <p style={{ fontWeight: 600 }}>{previewDoc.fileName || previewDoc.name}</p>
+                    <button
+                      type="button"
+                      className={styles.downloadBtn}
+                      onClick={() => handleDownloadDoc(previewDoc)}
+                    >
+                      <Download size={14} />
+                      <span>Download / View File</span>
+                    </button>
+                  </div>
+                );
+              })()}
             </div>
           </div>
         </div>

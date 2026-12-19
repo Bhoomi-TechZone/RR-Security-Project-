@@ -23,11 +23,12 @@ import {
   deleteDailyPunch,
   uploadDailyPunchesExcel,
 } from '../controllers/attendanceController.js';
-import { protect, adminOnly } from '../middleware/authMiddleware.js';
+import { protect, adminOnly, enforceUserPermissions } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
 
 router.use(protect);
+router.use(enforceUserPermissions('attendance'));
 
 router.get('/months', getAttendanceMonths);
 router.get('/monthly-context', getMonthlyAttendanceContext);

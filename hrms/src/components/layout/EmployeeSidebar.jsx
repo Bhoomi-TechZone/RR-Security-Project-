@@ -8,6 +8,7 @@ import {
   CalendarDays,
   FileSignature,
   FileText,
+  FolderCheck,
   LayoutDashboard,
   LogOut,
   Receipt,
@@ -74,6 +75,7 @@ const ALL_NAV_ITEMS = [
   { path: '/employee/uniforms', name: 'Uniforms', icon: Shirt, key: 'allowAssetsUniform' },
   { path: '/employee/assets', name: 'Assets', icon: Shield, key: 'allowAssetsUniform' },
   { path: '/employee/letters', name: 'HR Letters', icon: FileSignature },
+  { path: '/employee/documents', name: 'My Documents', icon: FolderCheck },
   { path: '/employee/notifications', name: 'Notifications', icon: Bell, key: 'allowNotifications' }
 ];
 

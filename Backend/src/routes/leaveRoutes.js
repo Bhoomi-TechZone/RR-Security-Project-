@@ -12,11 +12,12 @@ import {
   getEmployeeLeaveBalances,
   assignLeavePolicy,
 } from '../controllers/leaveController.js';
-import { protect, adminOnly } from '../middleware/authMiddleware.js';
+import { protect, adminOnly, enforceUserPermissions } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
 
 router.use(protect);
+router.use(enforceUserPermissions('leave'));
 
 // Leave Types Master
 router

@@ -1,5 +1,5 @@
 import express from 'express';
-import { protect } from '../middleware/authMiddleware.js';
+import { protect, adminOnly } from '../middleware/authMiddleware.js';
 import {
   getReportOverview,
   getFilterOptions,
@@ -59,6 +59,7 @@ const router = express.Router();
 
 // Allow authenticated requests (with fallback in authMiddleware)
 router.use(protect);
+router.use(adminOnly);
 
 router.get('/overview', getReportOverview);
 router.get('/filter-options', getFilterOptions);
