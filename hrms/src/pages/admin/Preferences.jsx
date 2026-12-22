@@ -4,7 +4,7 @@ import {
   SlidersHorizontal, UserCheck, ShieldCheck, Mail, Bell, 
   GitMerge, CheckCircle2, AlertCircle, Save, RotateCcw, 
   Send, Eye, EyeOff, Plus, Trash2, ArrowUp, ArrowDown, 
-  ArrowRight, Info, ShieldAlert, Sparkles, X, Check, Loader2, ClipboardCheck
+  ArrowLeft, ArrowRight, Info, ShieldAlert, Sparkles, X, Check, Loader2, ClipboardCheck
 } from 'lucide-react';
 import styles from './Preferences.module.css';
 
@@ -76,6 +76,7 @@ function Preferences() {
   const { canEdit } = usePermissions();
   const companyId = activeCompany?.companyId || activeCompany?.id || 'RRS8392014SEC';
   const isFromOrgSettings = location.state?.fromOrganisationSettings === true;
+  const isUserPanel = location.pathname.startsWith('/user');
 
   // Active Tab from query param or default 'employee-portal'
   const initialTab = searchParams.get('tab') || 'employee-portal';
@@ -515,25 +516,39 @@ function Preferences() {
               );
             })()}
           </div>
+          {activeTab === 'attendance-settings' && location.state?.fromMastersSetup && (
+            <div className={styles.headerActions}>
+              <button
+                type="button"
+                className={styles.backMastersBtn}
+                onClick={() => navigate(isUserPanel ? '/user/company-setup?category=all-masters-setup' : '/admin/company-setup?category=all-masters-setup')}
+              >
+                <ArrowLeft size={13} />
+                <span>{isUserPanel ? 'Back to Masters' : 'Back to All Masters Setup'}</span>
+              </button>
+            </div>
+          )}
         </header>
 
-        {/* Section Tabs inside Preferences */}
-        <div className={styles.subTabs}>
-          {TABS.map((t) => {
-            const TabIcon = t.icon;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                className={`${activeTab === t.id ? styles.subTabActive : styles.subTab} ${styles[t.colorClass]}`}
-                onClick={() => handleTabChange(t.id)}
-              >
-                <TabIcon size={16} />
-                <span>{t.label}</span>
-              </button>
-            );
-          })}
-        </div>
+        {/* Section Tabs inside Preferences (hidden when opened directly on Attendance Settings from Masters Setup) */}
+        {!(activeTab === 'attendance-settings' && location.state?.fromMastersSetup) && (
+          <div className={styles.subTabs}>
+            {TABS.map((t) => {
+              const TabIcon = t.icon;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  className={`${activeTab === t.id ? styles.subTabActive : styles.subTab} ${styles[t.colorClass]}`}
+                  onClick={() => handleTabChange(t.id)}
+                >
+                  <TabIcon size={16} />
+                  <span>{t.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* TAB CONTENTS */}
         <div className={styles.tabContent}>

@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  Receipt, Plus, Download, Tag, BarChart3, Check, X, AlertCircle, Loader2, RefreshCw
+  Receipt, Plus, Download, Tag, BarChart3, Check, X, AlertCircle, Loader2, RefreshCw, ArrowLeft
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import styles from './Reimbursements.module.css';
@@ -29,11 +29,12 @@ import ReimbursementPaymentForm from '../../components/reimbursements/Reimbursem
 import ExpenseTypeManager from '../../components/reimbursements/ExpenseTypeManager';
 import ReimbursementReports from '../../components/reimbursements/ReimbursementReports';
 
-export default function Reimbursements() {
+export default function Reimbursements({ embedded = false }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const { canAdd, canEdit, canDelete, canExport, canApprove } = usePermissions();
+  const isUserPanel = location.pathname.startsWith('/user');
   const { activeCompanyId, activeCompany } = useCompany();
   const compId = activeCompanyId || activeCompany?.companyId || 'RRS8392014SEC';
 
@@ -58,7 +59,11 @@ export default function Reimbursements() {
 
   useEffect(() => {
     const tabParam = searchParams.get('tab');
-    if (tabParam && ['claims', 'expense-types', 'reports'].includes(tabParam)) {
+    if (tabParam === 'reports') {
+      navigate(`${isUserPanel ? '/user' : '/admin'}/reports?tab=reimbursements`, { replace: true });
+      return;
+    }
+    if (tabParam && ['claims', 'expense-types'].includes(tabParam)) {
       setActiveTab(tabParam);
     } else {
       setActiveTab('claims');
@@ -80,7 +85,7 @@ export default function Reimbursements() {
     } else {
       setSubStatusFilter('All');
     }
-  }, [searchParams]);
+  }, [searchParams, navigate, isUserPanel]);
 
   const handleTabChange = (newTab) => {
     setActiveTab(newTab);
@@ -397,8 +402,7 @@ export default function Reimbursements() {
     showToast('Reimbursement report exported to Excel.');
   };
 
-  return (
-    <AdminLayout>
+  const content = (
       <div className={styles.pageContainer}>
         
         {/* Toast Notification */}
@@ -431,34 +435,61 @@ export default function Reimbursements() {
               <button 
                 type="button" 
                 className={styles.breadcrumbLink}
-                onClick={() => navigate('/admin/dashboard')}
+                onClick={() => navigate(isUserPanel ? '/user/dashboard' : '/admin/dashboard')}
               >
-                Admin
+                {isUserPanel ? 'User' : 'Admin'}
               </button>
               <span>/</span>
-              <button 
-                type="button" 
-                className={styles.breadcrumbLink}
-                onClick={() => navigate('/admin/payroll')}
-              >
-                Payroll
-              </button>
-              <span>/</span>
-              <span>Reimbursements</span>
+              {embedded ? (
+                <>
+                  <button
+                    type="button"
+                    className={styles.breadcrumbLink}
+                    onClick={() => navigate(isUserPanel ? '/user/hr-management/requests' : '/admin/hr-management/requests')}
+                  >
+                    Requests
+                  </button>
+                  <span>/</span>
+                </>
+              ) : (
+                <>
+                  <button 
+                    type="button" 
+                    className={styles.breadcrumbLink}
+                    onClick={() => navigate(isUserPanel ? '/user/payroll' : '/admin/payroll')}
+                  >
+                    Payroll
+                  </button>
+                  <span>/</span>
+                </>
+              )}
+              <span>{activeTab === 'expense-types' ? 'Expense Types Master' : 'Reimbursements'}</span>
             </nav>
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
               <RequestBackButton />
               <h1 className={styles.pageTitle}>
                 <Receipt size={18} />
-                <span>Reimbursement Management</span>
+                <span>{activeTab === 'expense-types' ? 'Expense Types Master' : 'Reimbursement Management'}</span>
               </h1>
             </div>
             <p className={styles.pageSubtitle}>
-              Manage employee expense claims, multi-tier approvals, payments and reimbursement records.
+              {activeTab === 'expense-types'
+                ? 'Define policy caps, receipt mandatory rules, and GL billing codes for claims.'
+                : 'Manage employee expense claims, multi-tier approvals, payments and reimbursement records.'}
             </p>
           </div>
 
           <div className={styles.headerActions}>
+            {embedded && (
+              <button
+                type="button"
+                className={styles.peachBtn}
+                onClick={() => navigate(isUserPanel ? '/user/hr-management/requests' : '/admin/hr-management/requests')}
+              >
+                <ArrowLeft size={13} />
+                <span>Back to Requests</span>
+              </button>
+            )}
             <button
               type="button"
               className={styles.refreshBtn}
@@ -469,43 +500,40 @@ export default function Reimbursements() {
             >
               <RefreshCw size={13} className={isLoading ? styles.spinning : ''} />
             </button>
-            {activeTab === 'claims' && (
+            {activeTab === 'claims' && canExport('reimbursements') && (
+              <button
+                type="button"
+                className={styles.peachBtn}
+                onClick={() => handleExport('excel')}
+                title="Export Reimbursement Register"
+              >
+                <Download size={13} />
+                <span>Export Report</span>
+              </button>
+            )}
+            {activeTab === 'expense-types' && (
               <>
-                {canExport('reimbursements') && (
+                {location.state?.fromMastersSetup && (
                   <button
                     type="button"
                     className={styles.peachBtn}
-                    onClick={() => handleExport('excel')}
-                    title="Export Reimbursement Register"
+                    onClick={() => navigate(isUserPanel ? '/user/company-setup?category=all-masters-setup' : '/admin/company-setup?category=all-masters-setup')}
                   >
-                    <Download size={13} />
-                    <span>Export Report</span>
+                    <ArrowLeft size={13} />
+                    <span>{isUserPanel ? 'Back to Masters' : 'Back to All Masters Setup'}</span>
                   </button>
                 )}
                 {canAdd('reimbursements') && (
                   <button
                     type="button"
                     className={styles.btnPrimary}
-                    onClick={() => {
-                      setEditingClaim(null);
-                      setIsCreateModalOpen(true);
-                    }}
+                    onClick={() => setAddExpenseTypeTrigger((c) => c + 1)}
                   >
                     <Plus size={13} />
-                    <span>Create Reimbursement</span>
+                    <span>Add Expense Type</span>
                   </button>
                 )}
               </>
-            )}
-            {activeTab === 'expense-types' && canAdd('reimbursements') && (
-              <button
-                type="button"
-                className={styles.btnPrimary}
-                onClick={() => setAddExpenseTypeTrigger((c) => c + 1)}
-              >
-                <Plus size={13} />
-                <span>Add Expense Type</span>
-              </button>
             )}
             {activeTab === 'reports' && canExport('reimbursements') && (
               <>
@@ -667,8 +695,9 @@ export default function Reimbursements() {
         )}
 
       </div>
-    </AdminLayout>
   );
+
+  return embedded ? content : <AdminLayout>{content}</AdminLayout>;
 }
 
 // ----------------------------------------------------------------------

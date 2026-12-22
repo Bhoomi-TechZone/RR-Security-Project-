@@ -1,8 +1,10 @@
 import React, { useState, useMemo } from 'react';
 import styles from '../../pages/admin/Reimbursements.module.css';
 
-export default function ReimbursementReports({ claims, expenseTypes, onExport }) {
-  const [reportView, setReportView] = useState('expense-type'); // 'expense-type', 'department', 'client-site', 'employee'
+export default function ReimbursementReports({ claims, expenseTypes, onExport, controlledView, hideToolbar = false }) {
+  const [internalView, setInternalView] = useState('expense-type'); // 'expense-type', 'department', 'client-site', 'employee'
+  const reportView = controlledView || internalView;
+  const setReportView = setInternalView;
 
   // Aggregations
   const expenseTypeReport = useMemo(() => {
@@ -100,24 +102,26 @@ export default function ReimbursementReports({ claims, expenseTypes, onExport })
     <div className={styles.reportsContainer}>
       
       {/* Sub-nav view selector dropdown */}
-      <div className={styles.toolbarCard}>
-        <div className={styles.filtersGrid} style={{ paddingTop: 0, borderTop: 'none', maxWidth: '280px' }}>
-          <div className={styles.filterGroup}>
-            <label className={styles.filterLabel} htmlFor="reimbursement-report-view">Report View</label>
-            <select
-              id="reimbursement-report-view"
-              className={styles.filterSelect}
-              value={reportView}
-              onChange={(e) => setReportView(e.target.value)}
-            >
-              <option value="expense-type">By Expense Category</option>
-              <option value="department">By Department</option>
-              <option value="client-site">By Client / Site</option>
-              <option value="employee">By Employee</option>
-            </select>
+      {!hideToolbar && (
+        <div className={styles.toolbarCard}>
+          <div className={styles.filtersGrid} style={{ paddingTop: 0, borderTop: 'none', maxWidth: '280px' }}>
+            <div className={styles.filterGroup}>
+              <label className={styles.filterLabel} htmlFor="reimbursement-report-view">Report View</label>
+              <select
+                id="reimbursement-report-view"
+                className={styles.filterSelect}
+                value={reportView}
+                onChange={(e) => setReportView(e.target.value)}
+              >
+                <option value="expense-type">By Expense Category</option>
+                <option value="department">By Department</option>
+                <option value="client-site">By Client / Site</option>
+                <option value="employee">By Employee</option>
+              </select>
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* Reports Table based on active subview */}
       <div className={styles.tableContainer}>
