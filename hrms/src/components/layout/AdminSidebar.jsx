@@ -221,7 +221,7 @@ const NAV_GROUPS = [
       },
       {
         path: '/admin/notifications?tab=notifications',
-        name: 'Notifications',
+        name: 'Notification Logs',
         icon: Bell,
         moduleKey: 'notifications'
       },
