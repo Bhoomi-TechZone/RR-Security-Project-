@@ -31,15 +31,6 @@ export default function ExpenseTypeManager({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      <div>
-        <h2 style={{ fontSize: '16px', fontWeight: 700, margin: 0, color: '#0f172a' }}>
-          Configured Expense Categories &amp; Policy Limits
-        </h2>
-        <p style={{ fontSize: '13px', color: '#64748b', margin: '4px 0 0' }}>
-          Define policy caps, receipt mandatory rules, and GL billing codes for claims.
-        </p>
-      </div>
-
       <div className={styles.tableContainer}>
         <table className={styles.dataTable}>
           <thead>

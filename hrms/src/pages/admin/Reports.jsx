@@ -249,6 +249,7 @@ import PfForm2ReportView from '../../components/reports/PfForm2ReportView';
 import { downloadPfForm2Pdf } from '../../utils/pfForm2Export';
 import StatutoryReports from '../../components/payroll/StatutoryReports';
 import EmployeeEventsReportView from '../../components/reports/EmployeeEventsReportView';
+import ReimbursementAnalyticsReportView from '../../components/reports/ReimbursementAnalyticsReportView';
 import companyStyles from '../../components/companies/CompanyForm.module.css';
 import styles from './Reports.module.css';
 
@@ -1012,6 +1013,12 @@ const reportMeta = {
     description: 'View inventory stock, issued uniforms, assets, returns and valuations.',
     filters: ['category', 'itemType', 'status'],
     placeholder: 'Search item name, code, brand, category or location...'
+  },
+  reimbursements: {
+    title: 'Reimbursement & Expense Analytics',
+    description: 'Analyze employee reimbursement claims by expense category, department, client site, and employee.',
+    filters: [],
+    placeholder: 'Search...'
   }
 };
 
@@ -1023,6 +1030,7 @@ const REPORT_CATEGORIES = [
   { id: 'billing', label: 'Billing Report' },
   { id: 'employee', label: 'Employee Reports' },
   { id: 'inventory', label: 'Inventory Report' },
+  { id: 'reimbursements', label: 'Expense Report' },
   { id: 'pf', label: 'PF Reports' },
   { id: 'esi', label: 'ESI Reports' },
   { id: 'labour-laws', label: 'Labour Laws Reports' }
@@ -1068,6 +1076,14 @@ const ALL_REPORTS_CATALOG = [
     desc: 'Stock levels, issued assets, and item valuations.',
     category: 'inventory',
     targetTab: 'inventory',
+    formats: ['excel', 'pdf']
+  },
+  {
+    id: 'reimbursements',
+    title: 'Reimbursement & Expense Analytics',
+    desc: 'Expense category, department, client site, and employee-wise reimbursement summary.',
+    category: 'reimbursements',
+    targetTab: 'reimbursements',
     formats: ['excel', 'pdf']
   },
 
@@ -7188,6 +7204,13 @@ function Reports() {
 
             {activeReport === 'employee-events' || activeReport === 'employee-events-report' ? (
               <EmployeeEventsReportView
+                companyId={activeCompanyId}
+                activeCompany={activeCompany}
+                filterOptions={filterOptions}
+                onToast={(msg) => setToastMessage(msg)}
+              />
+            ) : activeReport === 'reimbursements' ? (
+              <ReimbursementAnalyticsReportView
                 companyId={activeCompanyId}
                 activeCompany={activeCompany}
                 filterOptions={filterOptions}

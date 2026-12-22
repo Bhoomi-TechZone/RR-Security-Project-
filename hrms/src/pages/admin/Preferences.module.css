@@ -70,6 +70,28 @@
   gap: 10px;
 }
 
+.backMastersBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #1e293b;
+  background: #f3c995;
+  border: 1px solid #f3c995;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.backMastersBtn:hover {
+  background: #e8b87d;
+  border-color: #e8b87d;
+}
+
 /* Section Tabs (matching Uniform Management & Policies) */
 .subTabs {
   display: flex;

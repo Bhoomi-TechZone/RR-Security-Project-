@@ -90,12 +90,18 @@ export default function MyReimbursements() {
   const [form, setForm] = useState({
     expenseType: '',
     expenseDate: new Date().toISOString().slice(0, 10),
+    payrollMonth: new Date().toISOString().slice(0, 7),
     merchant: '',
     claimedAmount: '',
     receiptName: '',
     billAttachmentUrl: '',
     description: ''
   });
+
+  const activeExpenseMeta = useMemo(
+    () => expenseTypes.find((t) => t.name === form.expenseType) || expenseTypes[0] || null,
+    [expenseTypes, form.expenseType]
+  );
 
   const showToast = (message, type = 'success') => setToast({ show: true, message, type });
 
@@ -195,6 +201,7 @@ export default function MyReimbursements() {
         expenseType: form.expenseType || expenseTypes[0]?.name || 'General Expense',
         expenseCategory: selectedCategory?.category || 'Operations',
         expenseDate: form.expenseDate,
+        payrollMonth: form.payrollMonth,
         merchantName: form.merchant.trim(),
         claimedAmount: amt,
         receiptName: form.receiptName || '',
@@ -208,6 +215,7 @@ export default function MyReimbursements() {
       setForm({
         expenseType: expenseTypes[0]?.name || '',
         expenseDate: new Date().toISOString().slice(0, 10),
+        payrollMonth: new Date().toISOString().slice(0, 7),
         merchant: '',
         claimedAmount: '',
         receiptName: '',
@@ -526,6 +534,7 @@ export default function MyReimbursements() {
                   <input
                     type="date"
                     className={styles.input}
+                    max={new Date().toISOString().slice(0, 10)}
                     value={form.expenseDate}
                     onChange={(e) => setForm({ ...form, expenseDate: e.target.value })}
                     required
@@ -553,11 +562,27 @@ export default function MyReimbursements() {
                     placeholder="e.g., 1200"
                     required
                   />
+                  {activeExpenseMeta && (
+                    <span style={{ fontSize: '11.5px', color: '#64748b', marginTop: '4px', display: 'block' }}>
+                      Policy Limit: <strong>₹{Number(activeExpenseMeta.maxLimit || 0).toLocaleString('en-IN')}</strong>
+                    </span>
+                  )}
+                </div>
+                <div className={styles.field}>
+                  <label className={styles.fieldLabel}>Payroll Month</label>
+                  <input
+                    type="month"
+                    className={styles.input}
+                    value={form.payrollMonth}
+                    onChange={(e) => setForm({ ...form, payrollMonth: e.target.value })}
+                  />
                 </div>
               </div>
 
               <div className={styles.field}>
-                <label className={styles.fieldLabel}>Upload Bill / Receipt</label>
+                <label className={styles.fieldLabel}>
+                  Upload Bill / Receipt {activeExpenseMeta?.requiresReceipt ? '*' : ''}
+                </label>
                 <label className={styles.uploadBox}>
                   <Upload size={16} />
                   <span>{form.receiptName || 'Click to attach invoice PDF or photo'}</span>

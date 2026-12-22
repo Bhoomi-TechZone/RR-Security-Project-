@@ -5,7 +5,7 @@ import {
   Calendar, UserCheck, Sparkles, Hash, SlidersHorizontal, ShieldCheck,
   Search, ArrowRight, ArrowLeft, Layers, DollarSign, Clock, CalendarDays, Calculator,
   Landmark, Shield, Gift, HeartHandshake, FileCheck, Award,
-  CalendarOff, CalendarHeart, Briefcase, IndianRupee
+  CalendarOff, CalendarHeart, Briefcase, IndianRupee, Receipt
 } from 'lucide-react';
 import styles from './CompanySetup.module.css';
 
@@ -220,6 +220,18 @@ const SETUP_MODULES = [
     iconBg: '#eff6ff',
     iconColor: '#2563eb',
     route: '/admin/payroll?tab=structure',
+    isExternal: true
+  },
+  {
+    id: 'expense-types',
+    title: 'Expense Types',
+    desc: 'Define reimbursement expense categories, policy caps, receipt mandatory rules, and GL billing codes.',
+    category: 'all-masters-setup',
+    icon: Receipt,
+    badge: 'Reimbursements',
+    iconBg: '#ecfdf5',
+    iconColor: '#059669',
+    route: '/admin/reimbursements?tab=expense-types',
     isExternal: true
   },
 
@@ -1134,7 +1146,10 @@ function CompanySetup() {
                           <button
                             type="button"
                             className={styles.cardOpenBtn}
-                            onClick={() => navigate(isUserPanel ? item.route.replace(/^\/admin/, '/user') : item.route)}
+                            onClick={() => navigate(
+                              isUserPanel ? item.route.replace(/^\/admin/, '/user') : item.route,
+                              { state: { fromMastersSetup: item.category === 'all-masters-setup' } }
+                            )}
                           >
                             Configure <ArrowRight size={13} />
                           </button>

@@ -8,6 +8,7 @@ import {
   Info,
   Plus,
   Search,
+  Upload,
   X,
   XCircle
 } from 'lucide-react';
@@ -16,6 +17,7 @@ import { useCompany } from '../../context/CompanyContext';
 import authService from '../../services/authService';
 import leaveService from '../../services/leaveService';
 import reimbursementService from '../../services/reimbursementService';
+import storageService from '../../services/storageService';
 import hrRequestService from '../../services/hrRequestService';
 import { leaveTypeOptions } from '../../data/leaveTypes';
 import { employeeLeaveBalances, currentEmployeeProfile } from '../../data/employeeLeaveData';
@@ -82,6 +84,7 @@ export default function EmployeeRequestCategory() {
   const [loading, setLoading] = useState(true);
   const [moduleLeaveTypes, setModuleLeaveTypes] = useState([]);
   const [moduleExpenseTypes, setModuleExpenseTypes] = useState([]);
+  const [expenseTypeObjects, setExpenseTypeObjects] = useState([]);
   const [typeFilter, setTypeFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('Pending');
   const [fromDate, setFromDate] = useState('');
@@ -98,12 +101,20 @@ export default function EmployeeRequestCategory() {
   const [newForm, setNewForm] = useState({
     date: todayStr,
     toDate: todayStr,
+    payrollMonth: todayStr.slice(0, 7),
     subType: '',
     amountOrValue: '',
     extraField1: '',
     extraField2: '',
+    receiptName: '',
+    billAttachmentUrl: '',
     reason: ''
   });
+
+  const activeExpenseMeta = useMemo(
+    () => expenseTypeObjects.find((t) => t.name === newForm.subType) || expenseTypeObjects[0] || null,
+    [expenseTypeObjects, newForm.subType]
+  );
   const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
 
   const loadCategoryRequests = useCallback(async () => {
@@ -144,7 +155,9 @@ export default function EmployeeRequestCategory() {
         .getExpenseTypes(compId)
         .then((types) => {
           if (!cancelled && Array.isArray(types)) {
-            setModuleExpenseTypes(types.map((t) => t.name).filter(Boolean));
+            const active = types.filter((t) => t.status !== 'Inactive');
+            setExpenseTypeObjects(active);
+            setModuleExpenseTypes(active.map((t) => t.name).filter(Boolean));
           }
         })
         .catch(() => {});
@@ -242,7 +255,7 @@ export default function EmployeeRequestCategory() {
       return d.toISOString().slice(0, 10);
     })();
     const defaultSubTypeMap = {
-      'reimbursement': 'Travel & Conveyance',
+      'reimbursement': expenseTypeObjects[0]?.name || 'Travel & Conveyance',
       'letter-request': 'Salary Certificate',
       'time-relaxation': 'Late Arrival',
       'it-declaration': 'Old Tax Regime',
@@ -257,6 +270,7 @@ export default function EmployeeRequestCategory() {
     setNewForm({
       date: todayStr,
       toDate: categoryId === 'resignation' ? defaultLwd : todayStr,
+      payrollMonth: todayStr.slice(0, 7),
       subType: defaultSubTypeMap[categoryId] || '',
       amountOrValue:
         categoryId === 'time-relaxation'
@@ -284,9 +298,27 @@ export default function EmployeeRequestCategory() {
           : categoryId === 'letter-request'
           ? 'Normal'
           : '',
+      receiptName: '',
+      billAttachmentUrl: '',
       reason: ''
     });
     setShowNewModal(true);
+  };
+
+  const handleReimbursementReceiptChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setNewForm((prev) => ({ ...prev, receiptName: file.name }));
+    try {
+      const uploaded = await storageService.uploadFile(file, 'documents', compId);
+      setNewForm((prev) => ({
+        ...prev,
+        receiptName: file.name,
+        billAttachmentUrl: uploaded?.url || ''
+      }));
+    } catch {
+      // keep filename even if upload falls back
+    }
   };
 
   const resignationTimelineText = useMemo(() => {
@@ -392,6 +424,10 @@ export default function EmployeeRequestCategory() {
         Tenure: tenure
       };
     } else if (categoryId === 'reimbursement') {
+      if (activeExpenseMeta?.requiresReceipt && !newForm.receiptName) {
+        showToast(`Receipt upload is mandatory for ${activeExpenseMeta.name}.`, 'error');
+        return;
+      }
       const amt = newForm.amountOrValue.trim() || '0';
       summary = `${newForm.subType}${newForm.extraField1 ? ` – ${newForm.extraField1.trim()}` : ''}`;
       amountOrMetric = `₹${amt}`;
@@ -400,7 +436,8 @@ export default function EmployeeRequestCategory() {
         'Expense Type': newForm.subType,
         'Merchant / Vendor': newForm.extraField1.trim() || '—',
         'Claimed Amount': amountOrMetric,
-        'Bill / Receipt': newForm.extraField2.trim() || 'Attached'
+        'Payroll Month': newForm.payrollMonth || todayStr.slice(0, 7),
+        'Bill / Receipt': newForm.receiptName || 'Not Attached'
       };
     } else if (categoryId === 'it-declaration') {
       const amt = newForm.amountOrValue.trim() || '0';
@@ -493,6 +530,13 @@ export default function EmployeeRequestCategory() {
             ? `${newForm.subType}${newForm.reason.trim() ? ` — ${newForm.reason.trim()}` : ''}`
             : newForm.reason.trim(),
         details,
+        ...(categoryId === 'reimbursement'
+          ? {
+              payrollMonth: newForm.payrollMonth,
+              receiptName: newForm.receiptName,
+              billAttachmentUrl: newForm.billAttachmentUrl
+            }
+          : {}),
         ...(categoryId === 'bank-change'
           ? {
               metadata: {
@@ -1060,12 +1104,20 @@ export default function EmployeeRequestCategory() {
                         onChange={(e) => setNewForm({ ...newForm, subType: e.target.value })}
                       >
                         {categoryId === 'reimbursement' && (
-                          <>
-                            <option>Travel & Conveyance</option>
-                            <option>Medical</option>
-                            <option>Food & Refreshment</option>
-                            <option>Site Operations</option>
-                          </>
+                          expenseTypeObjects.length > 0 ? (
+                            expenseTypeObjects.map((t) => (
+                              <option key={t._id || t.id || t.code || t.name} value={t.name}>
+                                {t.name} (Cap: ₹{Number(t.maxLimit || 0).toLocaleString('en-IN')})
+                              </option>
+                            ))
+                          ) : (
+                            <>
+                              <option>Travel &amp; Conveyance</option>
+                              <option>Medical</option>
+                              <option>Food &amp; Refreshment</option>
+                              <option>Site Operations</option>
+                            </>
+                          )
                         )}
                         {categoryId === 'letter-request' && (
                           <>
@@ -1191,10 +1243,13 @@ export default function EmployeeRequestCategory() {
                             ? 'Worked On Date'
                             : categoryId === 'resignation'
                             ? 'Resignation Date'
+                            : categoryId === 'reimbursement'
+                            ? 'Expense Date *'
                             : 'Date / From Date'}
                         </label>
                         <input
                           type="date"
+                          max={categoryId === 'reimbursement' ? todayStr : undefined}
                           className={styles.commentsInput}
                           value={newForm.date}
                           onChange={(e) => setNewForm({ ...newForm, date: e.target.value })}
@@ -1355,6 +1410,20 @@ export default function EmployeeRequestCategory() {
                               onChange={(e) => setNewForm({ ...newForm, amountOrValue: e.target.value })}
                               placeholder="e.g., 1200"
                             />
+                            {activeExpenseMeta && (
+                              <span style={{ fontSize: '11.5px', color: '#64748b', marginTop: '3px', display: 'block' }}>
+                                Policy Limit: <strong>₹{Number(activeExpenseMeta.maxLimit || 0).toLocaleString('en-IN')}</strong>
+                              </span>
+                            )}
+                          </div>
+                          <div className={styles.formGroup}>
+                            <label>Payroll Month</label>
+                            <input
+                              type="month"
+                              className={styles.commentsInput}
+                              value={newForm.payrollMonth}
+                              onChange={(e) => setNewForm({ ...newForm, payrollMonth: e.target.value })}
+                            />
                           </div>
                         </>
                       )}
@@ -1429,6 +1498,37 @@ export default function EmployeeRequestCategory() {
                         )}
                     </div>
                   ))}
+
+                  {categoryId === 'reimbursement' && (
+                    <div className={styles.formGroup}>
+                      <label>
+                        Bill / Receipt Attachment {activeExpenseMeta?.requiresReceipt ? '*' : ''}
+                      </label>
+                      <label
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '8px',
+                          padding: '10px 12px',
+                          border: '1px dashed #cbd5e1',
+                          borderRadius: '6px',
+                          background: '#f8fafc',
+                          cursor: 'pointer',
+                          fontSize: '13px',
+                          color: '#334155'
+                        }}
+                      >
+                        <Upload size={15} />
+                        <span>{newForm.receiptName || 'Click to attach invoice PDF or photo (JPG, PNG, PDF)'}</span>
+                        <input
+                          type="file"
+                          accept=".pdf,.jpg,.jpeg,.png"
+                          style={{ display: 'none' }}
+                          onChange={handleReimbursementReceiptChange}
+                        />
+                      </label>
+                    </div>
+                  )}
 
                   <div className={styles.formGroup}>
                     <label>

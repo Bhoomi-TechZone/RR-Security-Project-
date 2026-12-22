@@ -195,18 +195,6 @@ const USER_NAV_GROUPS = [
         moduleKey: 'advances_loans'
       },
       { 
-        path: '/user/reimbursements', 
-        name: 'Reimbursements', 
-        icon: Receipt, 
-        moduleKey: 'reimbursements',
-        hasDropdown: true,
-        subItems: [
-          { path: '/user/reimbursements', name: 'All Claims' },
-          { path: '/user/reimbursements?tab=expense-types', name: 'Expense Types Master' },
-          { path: '/user/reimbursements?tab=reports', name: 'Reports & Analytics' },
-        ]
-      },
-      { 
         path: '/user/overtime', 
         name: 'Overtime', 
         icon: Timer, 
