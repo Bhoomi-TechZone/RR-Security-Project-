@@ -9,6 +9,7 @@ import Client from '../models/clientModel.js';
 import Role from '../models/roleModel.js';
 import PasswordResetToken from '../models/passwordResetTokenModel.js';
 import { sendPasswordResetEmail } from '../services/emailService.js';
+import { resolveUserRoleDetails } from '../middleware/authMiddleware.js';
 
 
 /**
@@ -18,6 +19,29 @@ const generateToken = (id, role, rememberMe = false) => {
   const secret = process.env.JWT_SECRET || 'novaspark_hrms_super_secure_jwt_secret_key_2026';
   const expiresIn = rememberMe ? '30d' : (process.env.JWT_EXPIRES_IN || '7d');
   return jwt.sign({ id, role }, secret, { expiresIn });
+};
+
+/**
+ * Format current timestamp cleanly for lastLogin persistence & UI display (YYYY-MM-DD hh:mm AM/PM)
+ */
+const formatLoginTimestamp = () => {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true
+    }).formatToParts(new Date());
+    const get = (t) => parts.find((p) => p.type === t)?.value || '';
+    const dateStr = `${get('year')}-${get('month')}-${get('day')}`;
+    const period = get('dayPeriod') ? ` ${get('dayPeriod').toUpperCase()}` : '';
+    return `${dateStr} ${get('hour')}:${get('minute')}${period}`.trim();
+  } catch (_) {
+    return new Date().toISOString().replace('T', ' ').slice(0, 16);
+  }
 };
 
 /**
@@ -103,6 +127,8 @@ export const login = async (req, res) => {
 
       if (isMatch) {
         const token = generateToken(user._id, user.role || 'admin', !!rememberMe);
+        const loginTimestamp = formatLoginTimestamp();
+        await User.updateOne({ _id: user._id }, { $set: { lastLogin: loginTimestamp } }).catch(() => {});
         
         let roleDoc = null;
         let permissions = { '*': ['*'] };
@@ -124,6 +150,7 @@ export const login = async (req, res) => {
 
         const safeUser = {
           ...user.toJSON(),
+          lastLogin: loginTimestamp,
           role: user.role || 'admin',
           companyId: isMasterAdmin ? 'RRS8392014SEC' : (user.companyId || ''),
           companyName: isMasterAdmin ? 'RR Security & Facilities' : (user.companyName || ''),
@@ -307,34 +334,20 @@ export const login = async (req, res) => {
 
       if (isMatch) {
         const token = generateToken(userRoleDoc._id, 'user', !!rememberMe);
-        
-        let roleDoc = null;
-        if (userRoleDoc.roleId || userRoleDoc.roleName) {
-          roleDoc = await Role.findOne({
-            companyId: userRoleDoc.companyId,
-            $or: [
-              { roleId: userRoleDoc.roleId },
-              ...(mongoose.Types.ObjectId.isValid(userRoleDoc.roleId) ? [{ _id: userRoleDoc.roleId }] : []),
-              { name: userRoleDoc.roleName }
-            ]
-          });
+        const loginTimestamp = formatLoginTimestamp();
+        await UserRole.updateOne(
+          { _id: userRoleDoc._id },
+          { $set: { lastLogin: loginTimestamp } }
+        ).catch(() => {});
 
-          if (!roleDoc) {
-            roleDoc = await Role.findOne({
-              $or: [
-                { roleId: userRoleDoc.roleId },
-                { name: userRoleDoc.roleName }
-              ]
-            });
-          }
-        }
+        const { roleName: resolvedRoleName, permissions } = await resolveUserRoleDetails(userRoleDoc);
 
-        const permissions = roleDoc?.permissions || {};
         const safeRoleUser = {
           ...userRoleDoc.toJSON(),
+          lastLogin: loginTimestamp,
           role: 'user',
           roleId: userRoleDoc.roleId,
-          roleName: roleDoc?.name || userRoleDoc.roleName || 'Custom Role',
+          roleName: resolvedRoleName,
           permissions,
           redirect: '/user/dashboard'
         };
@@ -376,22 +389,7 @@ export const getMe = async (req, res) => {
       const uRole = (mongoose.Types.ObjectId.isValid(rawId) ? await UserRole.findById(rawId) : null) ||
                     await UserRole.findOne({ userId: req.user.userId || rawId });
       if (uRole) {
-        let roleDoc = null;
-        if (uRole.roleId || uRole.roleName) {
-          roleDoc = await Role.findOne({
-            companyId: uRole.companyId,
-            $or: [
-              { roleId: uRole.roleId },
-              ...(mongoose.Types.ObjectId.isValid(uRole.roleId) ? [{ _id: uRole.roleId }] : []),
-              { name: uRole.roleName }
-            ]
-          }) || await Role.findOne({
-            $or: [
-              { roleId: uRole.roleId },
-              { name: uRole.roleName }
-            ]
-          });
-        }
+        const { roleName: resolvedRoleName, permissions } = await resolveUserRoleDetails(uRole);
 
         return res.status(200).json({
           success: true,
@@ -399,8 +397,8 @@ export const getMe = async (req, res) => {
             ...uRole.toJSON(),
             role: 'user',
             roleId: uRole.roleId,
-            roleName: roleDoc?.name || uRole.roleName || 'Custom Role',
-            permissions: roleDoc?.permissions || {},
+            roleName: resolvedRoleName,
+            permissions,
             redirect: '/user/dashboard'
           }
         });

@@ -7,6 +7,7 @@ export function PermissionProvider({ children }) {
   const [currentUser, setCurrentUser] = useState(() => {
     return authService.getCurrentUser();
   });
+  const [isLoading, setIsLoading] = useState(() => Boolean(authService.getToken()));
 
   const refreshPermissions = useCallback(async () => {
     try {
@@ -17,6 +18,8 @@ export function PermissionProvider({ children }) {
       }
     } catch (e) {
       console.warn('Failed to refresh permissions from profile:', e);
+    } finally {
+      setIsLoading(false);
     }
   }, []);
 
@@ -98,6 +101,7 @@ export function PermissionProvider({ children }) {
     currentUser,
     setCurrentUser,
     isAdmin,
+    isLoading,
     userRole: currentUser?.role === 'admin' ? 'Administrator' : (currentUser?.roleName || 'User'),
     permissions,
     hasPermission,

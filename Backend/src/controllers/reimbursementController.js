@@ -3,6 +3,12 @@ import { ReimbursementClaim, ExpenseType } from '../models/reimbursementModel.js
 import Employee from '../models/employeeModel.js';
 import { createSystemNotification } from './notificationController.js';
 import { rejectIfPeriodClosed } from '../services/periodLockService.js';
+import {
+  getCompanyApprovalWorkflow,
+  canUserViewReimbursementClaim,
+  canUserActOnReimbursementClaim,
+  applyReimbursementApprovalStep,
+} from '../services/approvalWorkflowService.js';
 
 const isMasterRRUser = (user) => {
   if (!user || !user.email) return false;
@@ -130,10 +136,43 @@ export const getReimbursementClaims = async (req, res) => {
 
     const claims = await ReimbursementClaim.find(query).sort({ createdAt: -1 });
 
+    let filteredClaims = claims;
+    let fallbackWorkflow = null;
+    const empMap = new Map();
+
+    if (user.role === 'user') {
+      fallbackWorkflow = await getCompanyApprovalWorkflow(companyId, 'reimbursement');
+      const empIds = Array.from(new Set(claims.map((c) => c.employeeId).filter(Boolean)));
+      if (empIds.length > 0) {
+        const emps = await Employee.find({
+          companyId,
+          $or: [{ employeeId: { $in: empIds } }, { employeeCode: { $in: empIds } }],
+        })
+          .select('employeeId employeeCode reportingManager')
+          .lean();
+        emps.forEach((e) => {
+          if (e.employeeId) empMap.set(e.employeeId, e);
+          if (e.employeeCode) empMap.set(e.employeeCode, e);
+        });
+      }
+      filteredClaims = claims.filter((c) =>
+        canUserViewReimbursementClaim(user, c, fallbackWorkflow, empMap.get(c.employeeId))
+      );
+    }
+
     return res.status(200).json({
       success: true,
-      count: claims.length,
-      claims: claims.map((c) => c.toJSON()),
+      count: filteredClaims.length,
+      claims: filteredClaims.map((c) => {
+        const obj = c.toJSON();
+        obj.canApproveCurrentLevel = canUserActOnReimbursementClaim(
+          user,
+          c,
+          fallbackWorkflow,
+          empMap.get(c.employeeId)
+        );
+        return obj;
+      }),
     });
   } catch (error) {
     console.error('Error fetching reimbursement claims:', error);
@@ -192,6 +231,8 @@ export const createReimbursementClaim = async (req, res) => {
       return;
     }
 
+    const workflow = await getCompanyApprovalWorkflow(companyId, 'reimbursement');
+
     const newClaim = await ReimbursementClaim.create({
       companyId,
       adminEmail,
@@ -223,6 +264,10 @@ export const createReimbursementClaim = async (req, res) => {
       reimbursementHead: data.reimbursementHead || '',
       taxable: Boolean(data.taxable),
       approvalStatus: data.approvalStatus || 'Pending Approval',
+      workflowType: workflow.workflowType,
+      approvalLevels: workflow.approvalLevels,
+      currentApprovalLevel: workflow.currentApprovalLevel,
+      pendingApproverRole: workflow.pendingApproverRole,
       paymentStatus: 'Unpaid',
       paymentMethod: '—',
       auditTrail: [
@@ -230,7 +275,7 @@ export const createReimbursementClaim = async (req, res) => {
           action: 'Claim Submitted',
           by: user?.name || user?.email || 'Employee / Admin',
           date: new Date().toISOString().slice(0, 10),
-          notes: `Expense of ₹${claimedAmt.toLocaleString('en-IN')} submitted for ${data.expenseType}.`,
+          notes: `Expense of ₹${claimedAmt.toLocaleString('en-IN')} submitted for ${data.expenseType}. Routed to Level 1 (${workflow.pendingApproverRole}).`,
         },
       ],
     });
@@ -244,7 +289,7 @@ export const createReimbursementClaim = async (req, res) => {
         recipientId: 'admin',
         type: 'reimbursement',
         title: `New Reimbursement Claim: ${data.expenseType || 'Expense'}`,
-        message: `${empName} (${empCode || data.employeeId}) submitted a claim of ₹${claimedAmt.toLocaleString('en-IN')} for ${data.expenseType}.`,
+        message: `${empName} (${empCode || data.employeeId}) submitted a claim of ₹${claimedAmt.toLocaleString('en-IN')} for ${data.expenseType}. Awaiting Level 1 (${workflow.pendingApproverRole}) approval.`,
         employeeId: empCode || data.employeeId,
         employeeName: empName,
         clientName: clientName || '',
@@ -432,56 +477,57 @@ export const reviewReimbursementClaim = async (req, res) => {
       return;
     }
 
-    const today = new Date().toISOString().slice(0, 10);
-    const adminName = user?.name || user?.email || 'Admin Approver';
+    const actionRemarks =
+      action === 'reject'
+        ? rejectionReason || remarks
+        : action === 'send_back'
+          ? sendBackReason || remarks
+          : remarks;
 
-    if (action === 'approve') {
-      const finalAmt = Number(approvedAmount !== undefined ? approvedAmount : claim.claimedAmount);
-      claim.approvalStatus = 'Approved';
-      claim.approvedAmount = finalAmt;
-      claim.paymentStatus = 'Ready for Payment';
-      claim.approverName = adminName;
-      claim.approverRemarks = remarks || 'Approved after policy verification.';
-      claim.approvedDate = today;
-      claim.rejectionReason = '';
-      claim.sendBackReason = '';
+    const stepResult = await applyReimbursementApprovalStep({
+      claim,
+      user,
+      action,
+      approvedAmount,
+      remarks: actionRemarks,
+    });
 
-      claim.auditTrail.push({
-        action: 'Claim Approved',
-        by: adminName,
-        date: today,
-        notes: `Approved for ₹${finalAmt.toLocaleString('en-IN')}. ${remarks || ''}`,
-      });
-    } else if (action === 'reject') {
-      claim.approvalStatus = 'Rejected';
-      claim.approvedAmount = 0;
-      claim.paymentStatus = 'Unpaid';
-      claim.approverName = adminName;
-      claim.rejectionReason = rejectionReason || remarks || 'Claim rejected due to policy non-compliance.';
-      claim.approvedDate = today;
-
-      claim.auditTrail.push({
-        action: 'Claim Rejected',
-        by: adminName,
-        date: today,
-        notes: `Rejected: ${claim.rejectionReason}`,
-      });
-    } else if (action === 'send_back') {
-      claim.approvalStatus = 'Sent Back';
-      claim.approverName = adminName;
-      claim.sendBackReason = sendBackReason || remarks || 'Clarification / original receipt required.';
-
-      claim.auditTrail.push({
-        action: 'Claim Sent Back',
-        by: adminName,
-        date: today,
-        notes: `Sent Back: ${claim.sendBackReason}`,
+    if (!stepResult.ok) {
+      return res.status(stepResult.statusCode || 403).json({
+        success: false,
+        message: stepResult.message,
       });
     }
 
     await claim.save();
 
-    // Dynamically notify employee of review outcome
+    if (action === 'approve' && !stepResult.isFinalApproval) {
+      try {
+        await createSystemNotification({
+          companyId: claim.companyId,
+          adminEmail: claim.adminEmail,
+          recipientRole: 'admin',
+          recipientId: 'admin',
+          employeeId: claim.employeeId,
+          employeeName: claim.employeeName,
+          type: 'reimbursement',
+          title: `Reimbursement Escalated to ${stepResult.nextRole} (Level ${stepResult.nextLevel})`,
+          message: `Claim ${claim.claimId} (${claim.expenseType}) approved by ${stepResult.completedRole}. Now awaiting ${stepResult.nextRole} approval.`,
+          targetModule: 'reimbursements',
+          targetUrl: '/admin/reimbursements',
+          referenceId: claim.claimId,
+          priority: 'normal'
+        });
+      } catch {}
+
+      return res.status(200).json({
+        success: true,
+        message: `✓ Level approved by ${stepResult.completedRole}. Forwarded to ${stepResult.nextRole} (Level ${stepResult.nextLevel}).`,
+        claim: claim.toJSON(),
+      });
+    }
+
+    // Dynamically notify employee of final review outcome (Approved / Rejected / Sent Back)
     if (claim.employeeId) {
       await createSystemNotification({
         companyId: claim.companyId,

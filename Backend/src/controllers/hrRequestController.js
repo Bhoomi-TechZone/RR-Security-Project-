@@ -10,6 +10,13 @@ import Separation from '../models/separationModel.js';
 import Transfer from '../models/transferModel.js';
 import Employee from '../models/employeeModel.js';
 import { createSystemNotification } from './notificationController.js';
+import {
+  getCompanyApprovalWorkflow,
+  canUserViewReimbursementClaim,
+  canUserActOnReimbursementClaim,
+  buildReimbursementStageLabel,
+  applyReimbursementApprovalStep,
+} from '../services/approvalWorkflowService.js';
 
 const isMasterRRUser = (user) => {
   if (!user || !user.email) return false;
@@ -293,7 +300,7 @@ const normalizeLoan = (doc) => {
   };
 };
 
-const normalizeReimbursement = (doc) => {
+const normalizeReimbursement = (doc, viewerUser = null, fallbackWorkflow = null, employeeDoc = null) => {
   const raw = String(doc.approvalStatus || 'Pending Approval').toLowerCase();
   const status = raw.includes('approved')
     ? 'Approved'
@@ -302,6 +309,10 @@ const normalizeReimbursement = (doc) => {
       : raw.includes('withdrawn')
         ? 'Cancelled'
         : 'Pending';
+  const stage = buildReimbursementStageLabel(doc, fallbackWorkflow);
+  const canApproveCurrentLevel = viewerUser
+    ? canUserActOnReimbursementClaim(viewerUser, doc, fallbackWorkflow, employeeDoc)
+    : false;
   return {
     id: doc.claimId || doc._id.toString(),
     _id: doc._id.toString(),
@@ -316,11 +327,16 @@ const normalizeReimbursement = (doc) => {
     summary: `${doc.expenseType || 'Expense'}${doc.merchantName ? ` – ${doc.merchantName}` : ''}`,
     amountOrMetric: `₹${Number(doc.claimedAmount || 0).toLocaleString('en-IN')}`,
     priority: Number(doc.claimedAmount || 0) >= 5000 ? 'High' : 'Normal',
-    stage:
-      status === 'Pending'
-        ? 'Pending HR / Accounts Approval'
-        : `${status} by HR / Accounts`,
+    stage,
     status,
+    workflowType: doc.workflowType || 'multi',
+    approvalLevels: Array.isArray(doc.approvalLevels) && doc.approvalLevels.length > 0
+      ? doc.approvalLevels
+      : (fallbackWorkflow?.approvalLevels || []),
+    currentApprovalLevel: doc.currentApprovalLevel || null,
+    pendingApproverRole: doc.pendingApproverRole || '',
+    canApproveCurrentLevel,
+    billAttachmentUrl: doc.billAttachmentUrl || '',
     reason: doc.description || doc.purpose || '',
     remarks: doc.approverRemarks || doc.rejectionReason || '',
     actionBy: doc.approverName || '',
@@ -330,6 +346,7 @@ const normalizeReimbursement = (doc) => {
       'Expense Type': doc.expenseType || 'General',
       'Merchant / Vendor': doc.merchantName || '—',
       'Claimed Amount': `₹${Number(doc.claimedAmount || 0).toLocaleString('en-IN')}`,
+      ...(doc.payrollMonth ? { 'Payroll Month': doc.payrollMonth } : {}),
       'Bill / Receipt': doc.receiptName || (doc.billAttachmentUrl ? 'Attached' : '—'),
     },
   };
@@ -490,7 +507,7 @@ export const getHrRequestsSummary = async (req, res) => {
       leaveCount,
       overtimeCount,
       loanCount,
-      reimbCount,
+      pendingReimbs,
       pendingInv,
       sepCount,
       transferCount,
@@ -500,7 +517,7 @@ export const getHrRequestsSummary = async (req, res) => {
       Leave.countDocuments({ companyId, status: { $regex: /^pending/i }, ...empFilter }),
       Overtime.countDocuments({ companyId, status: { $regex: /^pending$/i }, ...empFilter }),
       AdvanceLoanRequest.countDocuments({ companyId, type: 'loan', status: { $regex: /^pending$/i }, ...empFilter }),
-      ReimbursementClaim.countDocuments({ companyId, approvalStatus: { $regex: /^pending/i }, ...empFilter }),
+      ReimbursementClaim.find({ companyId, approvalStatus: { $regex: /^pending|sent back|submitted/i }, ...empFilter }).lean(),
       InventoryRequest.find({ companyId, recordType: 'request', status: { $regex: /^pending/i }, ...empFilter })
         .select('requestType category')
         .lean(),
@@ -515,6 +532,28 @@ export const getHrRequestsSummary = async (req, res) => {
         { $group: { _id: '$categoryId', count: { $sum: 1 } } },
       ]),
     ]);
+
+    let reimbCount = Array.isArray(pendingReimbs) ? pendingReimbs.length : 0;
+    if (user?.role === 'user' && Array.isArray(pendingReimbs) && pendingReimbs.length > 0) {
+      const fallbackWorkflow = await getCompanyApprovalWorkflow(companyId, 'reimbursement');
+      const empIds = Array.from(new Set(pendingReimbs.map((c) => c.employeeId).filter(Boolean)));
+      const empMap = new Map();
+      if (empIds.length > 0) {
+        const emps = await Employee.find({
+          companyId,
+          $or: [{ employeeId: { $in: empIds } }, { employeeCode: { $in: empIds } }],
+        })
+          .select('employeeId employeeCode reportingManager')
+          .lean();
+        emps.forEach((e) => {
+          if (e.employeeId) empMap.set(e.employeeId, e);
+          if (e.employeeCode) empMap.set(e.employeeCode, e);
+        });
+      }
+      reimbCount = pendingReimbs.filter((c) =>
+        canUserActOnReimbursementClaim(user, c, fallbackWorkflow, empMap.get(c.employeeId))
+      ).length;
+    }
 
     let assetCount = 0;
     let uniformCount = 0;
@@ -609,10 +648,36 @@ export const getHrRequests = async (req, res) => {
 
     if (targets.includes('reimbursement')) {
       tasks.push(
-        ReimbursementClaim.find({ companyId, ...empFilter })
-          .sort({ createdAt: -1 })
-          .lean()
-          .then((docs) => results.push(...docs.map(normalizeReimbursement)))
+        (async () => {
+          const docs = await ReimbursementClaim.find({ companyId, ...empFilter })
+            .sort({ createdAt: -1 })
+            .lean();
+          const fallbackWorkflow = await getCompanyApprovalWorkflow(companyId, 'reimbursement');
+          const empMap = new Map();
+          if (user?.role === 'user' && docs.length > 0) {
+            const empIds = Array.from(new Set(docs.map((c) => c.employeeId).filter(Boolean)));
+            if (empIds.length > 0) {
+              const emps = await Employee.find({
+                companyId,
+                $or: [{ employeeId: { $in: empIds } }, { employeeCode: { $in: empIds } }],
+              })
+                .select('employeeId employeeCode reportingManager')
+                .lean();
+              emps.forEach((e) => {
+                if (e.employeeId) empMap.set(e.employeeId, e);
+                if (e.employeeCode) empMap.set(e.employeeCode, e);
+              });
+            }
+          }
+          const visibleDocs = user?.role === 'user'
+            ? docs.filter((c) => canUserViewReimbursementClaim(user, c, fallbackWorkflow, empMap.get(c.employeeId)))
+            : docs;
+          results.push(
+            ...visibleDocs.map((c) =>
+              normalizeReimbursement(c, user, fallbackWorkflow, empMap.get(c.employeeId))
+            )
+          );
+        })()
       );
     }
 
@@ -793,6 +858,7 @@ export const createHrRequest = async (req, res) => {
     } else if (categoryId === 'reimbursement') {
       const claimedAmount = Number(String(body.claimedAmount || body.amountOrValue || 0).replace(/[^\d.]/g, '')) || 0;
       const claimId = `CLM-${new Date().getFullYear()}-${Date.now().toString().slice(-4)}`;
+      const workflow = await getCompanyApprovalWorkflow(companyId, 'reimbursement');
       const doc = await ReimbursementClaim.create({
         companyId,
         adminEmail: user?.adminEmail || user?.email || 'admin@rrsecurity.com',
@@ -807,15 +873,29 @@ export const createHrRequest = async (req, res) => {
         expenseType: body.expenseType || body.subType || 'Travel & Conveyance',
         expenseDate: body.date || todayStr,
         claimMonth: (body.date || todayStr).slice(0, 7),
+        payrollMonth: body.payrollMonth || (body.date || todayStr).slice(0, 7),
         claimedAmount,
         merchantName: body.merchantName || body.extraField1 || '',
         receiptName: body.receiptName || body.extraField2 || '',
+        billAttachmentUrl: body.billAttachmentUrl || '',
         description: body.reason || '',
         purpose: body.reason || '',
         approvalStatus: 'Pending Approval',
+        workflowType: workflow.workflowType,
+        approvalLevels: workflow.approvalLevels,
+        currentApprovalLevel: workflow.currentApprovalLevel,
+        pendingApproverRole: workflow.pendingApproverRole,
         paymentStatus: 'Unpaid',
+        auditTrail: [
+          {
+            action: 'Claim Submitted',
+            by: employeeName,
+            date: todayStr,
+            notes: `Expense of ₹${claimedAmount.toLocaleString('en-IN')} submitted. Routed to Level 1 (${workflow.pendingApproverRole}).`,
+          },
+        ],
       });
-      createdNormalized = normalizeReimbursement(doc);
+      createdNormalized = normalizeReimbursement(doc, user, workflow, empDoc);
     } else if (categoryId === 'asset-requisition' || categoryId === 'uniform') {
       const isAsset = categoryId === 'asset-requisition';
       const requestId = `INV-${Date.now().toString().slice(-6)}`;
@@ -898,18 +978,24 @@ export const createHrRequest = async (req, res) => {
 
     // Non-blocking admin notification
     try {
+      const isReimbursement = categoryId === 'reimbursement';
+      const pendingRoleText = createdNormalized.pendingApproverRole
+        ? ` • Pending Level ${createdNormalized.currentApprovalLevel || 1} (${createdNormalized.pendingApproverRole})`
+        : '';
       await createSystemNotification({
         companyId,
         adminEmail: user?.adminEmail || user?.email || 'admin@rrsecurity.com',
         recipientRole: 'admin',
         recipientId: 'admin',
-        type: 'hr-request',
+        type: isReimbursement ? 'reimbursement' : 'hr-request',
         title: `New ${createdNormalized.categoryLabel} Request`,
-        message: `${employeeName} (${employeeId}) submitted: ${createdNormalized.summary}`,
+        message: `${employeeName} (${employeeId}) submitted: ${createdNormalized.summary}${pendingRoleText}`,
         employeeId,
         employeeName,
-        targetModule: 'hr-requests',
-        targetUrl: `/admin/hr-management/requests/${categoryId}`,
+        targetModule: isReimbursement ? 'reimbursements' : 'hr-requests',
+        targetUrl: isReimbursement
+          ? '/admin/reimbursements'
+          : `/admin/hr-management/requests/${categoryId}`,
         referenceId: createdNormalized.id,
         priority: createdNormalized.priority === 'High' ? 'important' : 'normal',
       });
@@ -1069,22 +1155,41 @@ export const actionHrRequest = async (req, res) => {
         $or: [...(isValidObjId ? [{ _id: id }] : []), { claimId: id }],
       });
       if (doc) {
-        if (action === 'Approved') {
-          doc.approvalStatus = 'Approved';
-          doc.approvedAmount = doc.approvedAmount || doc.claimedAmount;
-          doc.paymentStatus = 'Ready for Payment';
-          doc.approverRemarks = remarks || 'Approved by HR / Admin';
-        } else if (action === 'Rejected') {
-          doc.approvalStatus = 'Rejected';
-          doc.approvedAmount = 0;
-          doc.rejectionReason = remarks || 'Rejected by HR / Admin';
-        } else {
+        if (action === 'Cancelled') {
           doc.approvalStatus = 'Withdrawn';
+          doc.currentApprovalLevel = null;
+          doc.pendingApproverRole = '';
+          doc.approverName = adminName;
+          doc.approvedDate = todayStr;
+          await doc.save();
+          return res.status(200).json({ success: true, request: normalizeReimbursement(doc, user) });
         }
-        doc.approverName = adminName;
-        doc.approvedDate = todayStr;
+
+        const stepAction = action === 'Approved' ? 'approve' : 'reject';
+        const stepResult = await applyReimbursementApprovalStep({
+          claim: doc,
+          user,
+          action: stepAction,
+          remarks,
+        });
+
+        if (!stepResult.ok) {
+          return res.status(stepResult.statusCode || 403).json({
+            success: false,
+            message: stepResult.message,
+          });
+        }
+
         await doc.save();
-        return res.status(200).json({ success: true, request: normalizeReimbursement(doc) });
+
+        const fallbackWorkflow = await getCompanyApprovalWorkflow(companyId, 'reimbursement');
+        return res.status(200).json({
+          success: true,
+          message: stepResult.isFinalApproval
+            ? `Claim ${doc.claimId} ${doc.approvalStatus.toLowerCase()}.`
+            : `Level approved by ${stepResult.completedRole}. Forwarded to ${stepResult.nextRole} (Level ${stepResult.nextLevel}).`,
+          request: normalizeReimbursement(doc, user, fallbackWorkflow),
+        });
       }
     }
 

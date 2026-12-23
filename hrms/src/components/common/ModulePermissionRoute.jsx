@@ -11,10 +11,20 @@ import styles from './ModulePermissionRoute.module.css';
 function ModulePermissionRoute({ moduleKey, actionKey = 'view', moduleTitle, children }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { hasPermission, isAdmin, userRole } = usePermissions();
+  const { hasPermission, isAdmin, isLoading, userRole } = usePermissions();
 
   if (isAdmin || !moduleKey || hasPermission(moduleKey, actionKey)) {
     return <>{children}</>;
+  }
+
+  if (isLoading) {
+    return (
+      <div className={styles.restrictedContainer}>
+        <div className={styles.restrictedCard}>
+          <p className={styles.description}>Loading assigned permissions...</p>
+        </div>
+      </div>
+    );
   }
 
   const dashboardPath = location.pathname.startsWith('/user') ? '/user/dashboard' : '/admin/dashboard';

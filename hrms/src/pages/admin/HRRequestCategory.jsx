@@ -21,6 +21,7 @@ import Toast from '../../components/common/Toast';
 import { useCompany } from '../../context/CompanyContext';
 import { usePermissions } from '../../context/PermissionContext';
 import authService from '../../services/authService';
+import { resolveFileUrl } from '../../services/storageService';
 import { workLocationService } from '../../services/workLocationService';
 import leaveService from '../../services/leaveService';
 import reimbursementService from '../../services/reimbursementService';
@@ -73,7 +74,7 @@ export default function HRRequestCategory() {
   const currentUser = authService.getCurrentUser() || {};
   const adminName = currentUser?.name || currentUser?.employeeName || 'Administrator';
   const { activeCompanyId, activeCompany } = useCompany();
-  const { canDelete, canApprove } = usePermissions();
+  const { isAdmin, canDelete, canApprove } = usePermissions();
   const allowDeleteReq = canDelete('hr_management');
   const allowApproveReq = canApprove('hr_management');
   const compId = activeCompanyId || activeCompany?.companyId || activeCompany?.id || currentUser?.companyId || 'RRS8392014SEC';
@@ -368,12 +369,19 @@ export default function HRRequestCategory() {
       );
       setSelectedRequest(null);
       setModalRemarks('');
-      showToast(
-        action === 'Approved'
-          ? `${selectedRequest.id} approved successfully.`
-          : `${selectedRequest.id} rejected.`,
-        action === 'Approved' ? 'success' : 'warning'
-      );
+      if (action === 'Approved' && updated?.status === 'Pending') {
+        showToast(
+          `Level approved! Forwarded to ${updated.pendingApproverRole || 'next approver'} (${updated.stage || 'Pending'}).`,
+          'info'
+        );
+      } else {
+        showToast(
+          action === 'Approved'
+            ? `${selectedRequest.id} approved successfully.`
+            : `${selectedRequest.id} rejected.`,
+          action === 'Approved' ? 'success' : 'warning'
+        );
+      }
     } catch (err) {
       showToast(err.message || 'Failed to update request status.', 'error');
     } finally {
@@ -716,6 +724,21 @@ export default function HRRequestCategory() {
                             <td>Comments</td>
                             <td>{selectedRequest.reason || selectedRequest.summary || '—'}</td>
                           </tr>
+                          {selectedRequest.billAttachmentUrl && (
+                            <tr>
+                              <td>Uploaded Bill</td>
+                              <td>
+                                <a
+                                  href={resolveFileUrl(selectedRequest.billAttachmentUrl)}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  style={{ color: '#2563eb', fontWeight: 600, textDecoration: 'underline' }}
+                                >
+                                  View / Download Attached Bill
+                                </a>
+                              </td>
+                            </tr>
+                          )}
                         </tbody>
                       </table>
                     </div>
@@ -725,7 +748,49 @@ export default function HRRequestCategory() {
                   <div className={styles.modalSection}>
                     <h4 className={styles.sectionLabel}>Approval Workflow</h4>
                     <div className={styles.workflowBox}>
-                      {selectedRequest.status === 'Pending' ? (
+                      {Array.isArray(selectedRequest.approvalLevels) && selectedRequest.approvalLevels.length > 0 ? (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', width: '100%' }}>
+                          <div style={{ fontWeight: 600, color: '#0f172a', marginBottom: '2px' }}>
+                            {selectedRequest.stage}
+                          </div>
+                          {selectedRequest.approvalLevels.map((lvl) => (
+                            <div
+                              key={lvl.level}
+                              style={{
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                fontSize: '12.5px',
+                                padding: '4px 8px',
+                                borderRadius: '5px',
+                                background:
+                                  lvl.status === 'Approved'
+                                    ? '#ecfdf5'
+                                    : lvl.status === 'Rejected'
+                                      ? '#fef2f2'
+                                      : Number(selectedRequest.currentApprovalLevel) === Number(lvl.level)
+                                        ? '#eff6ff'
+                                        : '#f8fafc',
+                                color: '#1e293b',
+                              }}
+                            >
+                              <span>
+                                <strong>Level {lvl.level}: {lvl.role}</strong>
+                                {lvl.actionBy ? ` (${lvl.actionBy})` : ''}
+                              </span>
+                              <span style={{ fontWeight: 600 }}>
+                                {lvl.status === 'Approved'
+                                  ? '✓ Approved'
+                                  : lvl.status === 'Rejected'
+                                    ? '✕ Rejected'
+                                    : Number(selectedRequest.currentApprovalLevel) === Number(lvl.level)
+                                      ? '⏳ Current'
+                                      : 'Pending'}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      ) : selectedRequest.status === 'Pending' ? (
                         <span>{selectedRequest.stage || 'No approver assigned.'}</span>
                       ) : (
                         <span>
@@ -741,26 +806,36 @@ export default function HRRequestCategory() {
                   {selectedRequest.status === 'Pending' ? (
                     <div className={styles.takeActionBox}>
                       <h4 className={styles.takeActionHeading}>Take Action</h4>
-                      <label htmlFor="take-action-comments" className={styles.commentsLabel}>
-                        Comments
-                      </label>
-                      <input
-                        id="take-action-comments"
-                        type="text"
-                        value={modalRemarks}
-                        onChange={(e) => setModalRemarks(e.target.value)}
-                        placeholder="Enter comments or remarks..."
-                        className={styles.commentsInput}
-                      />
+                      {allowApproveReq && (isAdmin || selectedRequest.canApproveCurrentLevel !== false) ? (
+                        <>
+                          <label htmlFor="take-action-comments" className={styles.commentsLabel}>
+                            Comments
+                          </label>
+                          <input
+                            id="take-action-comments"
+                            type="text"
+                            value={modalRemarks}
+                            onChange={(e) => setModalRemarks(e.target.value)}
+                            placeholder="Enter comments or remarks..."
+                            className={styles.commentsInput}
+                          />
+                        </>
+                      ) : (
+                        <p style={{ margin: '4px 0 8px', fontSize: '12.5px', color: '#64748b' }}>
+                          {selectedRequest.pendingApproverRole
+                            ? `Awaiting approval from configured role: ${selectedRequest.pendingApproverRole}.`
+                            : 'View-only mode for your role.'}
+                        </p>
+                      )}
                       <div className={styles.takeActionButtons}>
                         <button
                           type="button"
                           className={styles.cancelTextBtn}
                           onClick={() => setSelectedRequest(null)}
                         >
-                          {allowApproveReq ? 'Cancel' : 'Close'}
+                          {allowApproveReq && (isAdmin || selectedRequest.canApproveCurrentLevel !== false) ? 'Cancel' : 'Close'}
                         </button>
-                        {allowApproveReq && (
+                        {allowApproveReq && (isAdmin || selectedRequest.canApproveCurrentLevel !== false) && (
                           <>
                             <button
                               type="button"

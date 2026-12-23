@@ -15,6 +15,7 @@ import ConfirmModal from '../../components/common/ConfirmModal';
 import { useCompany } from '../../context/CompanyContext';
 import { usePermissions } from '../../context/PermissionContext';
 import preferenceService from '../../services/preferenceService';
+import roleService from '../../services/roleService';
 
 // Initial Mock data
 import { 
@@ -118,6 +119,36 @@ function Preferences() {
 
   // 5. Approval Settings State
   const [approvalConfig, setApprovalConfig] = useState(mockApprovalConfig);
+  const [companyRoles, setCompanyRoles] = useState([]);
+
+  const approverRoleOptions = React.useMemo(() => {
+    const merged = [];
+    const seen = new Set();
+    const addRole = (name) => {
+      const clean = String(name || '').trim();
+      if (!clean) return;
+      const key = clean.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        merged.push(clean);
+      }
+    };
+    companyRoles
+      .filter((r) => String(r.status || 'Active').toLowerCase() !== 'inactive')
+      .forEach((r) => addRole(r.name));
+    APPROVER_ROLES.forEach(addRole);
+    return merged;
+  }, [companyRoles]);
+
+  useEffect(() => {
+    if (!companyId) return;
+    roleService
+      .getRoles(companyId)
+      .then((list) => {
+        if (Array.isArray(list)) setCompanyRoles(list);
+      })
+      .catch(() => {});
+  }, [companyId]);
 
   // 6. Attendance Settings State (persisted in MongoDB per companyId)
   const [attendanceSettings, setAttendanceSettings] = useState({
@@ -1137,12 +1168,20 @@ function Preferences() {
                     </div>
 
                     <div style={{ fontSize: '12px', color: '#64748b' }}>
-                      Configured Workflow Chain: <code>Employee → {approvalConfig.reimbursement.levels.map(l => l.role).join(' → ')}</code>
+                      Configured Workflow Chain: <code>
+                        Employee → {(approvalConfig.reimbursement.type === 'single'
+                          ? approvalConfig.reimbursement.levels.slice(0, 1)
+                          : approvalConfig.reimbursement.levels
+                        ).map(l => l.role).join(' → ')}
+                      </code>
                     </div>
 
                     {/* Levels List */}
                     <div className={styles.levelsChain}>
-                      {approvalConfig.reimbursement.levels.map((lvl, index) => (
+                      {(approvalConfig.reimbursement.type === 'single'
+                        ? approvalConfig.reimbursement.levels.slice(0, 1)
+                        : approvalConfig.reimbursement.levels
+                      ).map((lvl, index) => (
                         <div key={lvl.id || index} className={styles.levelRow}>
                           <span className={styles.levelBadge}>{lvl.level}</span>
                           <span style={{ fontSize: '13px', fontWeight: 600, color: '#334155', minWidth: '60px' }}>
@@ -1153,7 +1192,7 @@ function Preferences() {
                             value={lvl.role}
                             onChange={(e) => handleLevelRoleChange('reimbursement', index, e.target.value)}
                           >
-                            {APPROVER_ROLES.map(role => (
+                            {approverRoleOptions.map(role => (
                               <option key={role} value={role}>{role}</option>
                             ))}
                           </select>
@@ -1226,7 +1265,10 @@ function Preferences() {
                     </div>
 
                     <div className={styles.levelsChain}>
-                      {approvalConfig.leave.levels.map((lvl, index) => (
+                      {(approvalConfig.leave.type === 'single'
+                        ? approvalConfig.leave.levels.slice(0, 1)
+                        : approvalConfig.leave.levels
+                      ).map((lvl, index) => (
                         <div key={lvl.id || index} className={styles.levelRow}>
                           <span className={styles.levelBadge}>{lvl.level}</span>
                           <span style={{ fontSize: '13px', fontWeight: 600, color: '#334155', minWidth: '60px' }}>
@@ -1237,7 +1279,7 @@ function Preferences() {
                             value={lvl.role}
                             onChange={(e) => handleLevelRoleChange('leave', index, e.target.value)}
                           >
-                            {APPROVER_ROLES.map(role => (
+                            {approverRoleOptions.map(role => (
                               <option key={role} value={role}>{role}</option>
                             ))}
                           </select>
@@ -1311,7 +1353,10 @@ function Preferences() {
                     </div>
 
                     <div className={styles.levelsChain}>
-                      {approvalConfig.overtime.levels.map((lvl, index) => (
+                      {(approvalConfig.overtime.type === 'single'
+                        ? approvalConfig.overtime.levels.slice(0, 1)
+                        : approvalConfig.overtime.levels
+                      ).map((lvl, index) => (
                         <div key={lvl.id || index} className={styles.levelRow}>
                           <span className={styles.levelBadge}>{lvl.level}</span>
                           <span style={{ fontSize: '13px', fontWeight: 600, color: '#334155', minWidth: '60px' }}>
@@ -1322,7 +1367,7 @@ function Preferences() {
                             value={lvl.role}
                             onChange={(e) => handleLevelRoleChange('overtime', index, e.target.value)}
                           >
-                            {APPROVER_ROLES.map(role => (
+                            {approverRoleOptions.map(role => (
                               <option key={role} value={role}>{role}</option>
                             ))}
                           </select>
@@ -1396,7 +1441,10 @@ function Preferences() {
                     </div>
 
                     <div className={styles.levelsChain}>
-                      {approvalConfig.employeeRequests.levels.map((lvl, index) => (
+                      {(approvalConfig.employeeRequests.type === 'single'
+                        ? approvalConfig.employeeRequests.levels.slice(0, 1)
+                        : approvalConfig.employeeRequests.levels
+                      ).map((lvl, index) => (
                         <div key={lvl.id || index} className={styles.levelRow}>
                           <span className={styles.levelBadge}>{lvl.level}</span>
                           <span style={{ fontSize: '13px', fontWeight: 600, color: '#334155', minWidth: '60px' }}>
@@ -1407,7 +1455,7 @@ function Preferences() {
                             value={lvl.role}
                             onChange={(e) => handleLevelRoleChange('employeeRequests', index, e.target.value)}
                           >
-                            {APPROVER_ROLES.map(role => (
+                            {approverRoleOptions.map(role => (
                               <option key={role} value={role}>{role}</option>
                             ))}
                           </select>

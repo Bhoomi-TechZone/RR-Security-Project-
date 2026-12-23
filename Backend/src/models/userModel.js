@@ -161,6 +161,10 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    lastLogin: {
+      type: String,
+      default: null,
+    },
     status: {
       type: String,
       enum: ['Active', 'Inactive', 'Suspended'],

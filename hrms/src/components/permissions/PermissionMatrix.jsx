@@ -43,6 +43,7 @@ function PermissionMatrix({
   role: directRole,
   roles = [],
   initialSelectedRoleId,
+  onSelectRole,
   onSavePermissions,
   onBack
 }) {
@@ -90,8 +91,8 @@ function PermissionMatrix({
 
   // Check if permissions have been modified (dirty state)
   const isDirty = useMemo(() => {
-    if (!currentRole || !currentRole.permissions) return false;
-    const normalizedSaved = normalizePermissions(currentRole.permissions);
+    if (!currentRole) return false;
+    const normalizedSaved = normalizePermissions(currentRole.permissions || {});
     return JSON.stringify(workingPerms) !== JSON.stringify(normalizedSaved);
   }, [workingPerms, currentRole]);
 
@@ -192,7 +193,7 @@ function PermissionMatrix({
   const handleSave = () => {
     if (!allowEditPerms) return;
     if (currentRole && onSavePermissions) {
-      onSavePermissions(currentRole.id || currentRole.roleId, workingPerms);
+      onSavePermissions(currentRole._id || currentRole.id || currentRole.roleId, workingPerms);
     }
   };
 
@@ -232,6 +233,7 @@ function PermissionMatrix({
                     const selected = roles.find(r => (r.id || r.roleId) === e.target.value);
                     if (selected) {
                       setCurrentRole(selected);
+                      if (onSelectRole) onSelectRole(selected);
                     }
                   }}
                 >

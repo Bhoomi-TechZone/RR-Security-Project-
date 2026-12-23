@@ -17,7 +17,7 @@ import { useCompany } from '../../context/CompanyContext';
 import authService from '../../services/authService';
 import leaveService from '../../services/leaveService';
 import reimbursementService from '../../services/reimbursementService';
-import storageService from '../../services/storageService';
+import storageService, { resolveFileUrl } from '../../services/storageService';
 import hrRequestService from '../../services/hrRequestService';
 import { leaveTypeOptions } from '../../data/leaveTypes';
 import { employeeLeaveBalances, currentEmployeeProfile } from '../../data/employeeLeaveData';
@@ -96,6 +96,7 @@ export default function EmployeeRequestCategory() {
   const [selectedRequest, setSelectedRequest] = useState(null);
   const [isApplyLeaveOpen, setIsApplyLeaveOpen] = useState(false);
   const [isAttCorrectionOpen, setIsAttCorrectionOpen] = useState(false);
+  const [uploadingReceipt, setUploadingReceipt] = useState(false);
   const [showNewModal, setShowNewModal] = useState(false);
   const todayStr = new Date().toISOString().slice(0, 10);
   const [newForm, setNewForm] = useState({
@@ -308,6 +309,7 @@ export default function EmployeeRequestCategory() {
   const handleReimbursementReceiptChange = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setUploadingReceipt(true);
     setNewForm((prev) => ({ ...prev, receiptName: file.name }));
     try {
       const uploaded = await storageService.uploadFile(file, 'documents', compId);
@@ -316,8 +318,10 @@ export default function EmployeeRequestCategory() {
         receiptName: file.name,
         billAttachmentUrl: uploaded?.url || ''
       }));
-    } catch {
-      // keep filename even if upload falls back
+    } catch (err) {
+      showToast(err.message || 'Failed to upload receipt file.', 'error');
+    } finally {
+      setUploadingReceipt(false);
     }
   };
 
@@ -333,7 +337,7 @@ export default function EmployeeRequestCategory() {
 
   const handleSubmitNewRequest = async (e) => {
     e.preventDefault();
-    if (!category) return;
+    if (!category || uploadingReceipt) return;
     if (categoryId === 'resignation') {
       if (!newForm.subType) {
         showToast('Please choose a reason of exit.', 'error');
@@ -930,6 +934,27 @@ export default function EmployeeRequestCategory() {
                             <td>Comments</td>
                             <td>{selectedRequest.reason || selectedRequest.summary || '—'}</td>
                           </tr>
+                          {(selectedRequest.billAttachmentUrl || selectedRequest.attachment) && (
+                            <tr>
+                              <td>Attached Bill / Receipt</td>
+                              <td>
+                                <a
+                                  href={resolveFileUrl(
+                                    selectedRequest.billAttachmentUrl || selectedRequest.attachment
+                                  )}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  style={{
+                                    color: '#2563eb',
+                                    fontWeight: 600,
+                                    textDecoration: 'underline'
+                                  }}
+                                >
+                                  View / Download Attached Bill
+                                </a>
+                              </td>
+                            </tr>
+                          )}
                         </tbody>
                       </table>
                     </div>
@@ -938,17 +963,84 @@ export default function EmployeeRequestCategory() {
                   <div className={styles.modalSection}>
                     <h4 className={styles.sectionLabel}>Approval Workflow</h4>
                     <div className={styles.workflowBox}>
-                      {selectedRequest.status === 'Pending' ? (
-                        <span>{selectedRequest.stage || 'Pending Review'}</span>
-                      ) : (
-                        <span>
-                          {selectedRequest.status}
-                          {selectedRequest.actionBy
-                            ? ` • Action taken by ${selectedRequest.actionBy}`
-                            : ''}
-                          {selectedRequest.actionAt ? ` (${selectedRequest.actionAt})` : ''}
-                        </span>
-                      )}
+                      <div>
+                        {selectedRequest.status === 'Pending' ? (
+                          <span>{selectedRequest.stage || 'Pending Review'}</span>
+                        ) : (
+                          <span>
+                            {selectedRequest.status}
+                            {selectedRequest.actionBy
+                              ? ` • Action taken by ${selectedRequest.actionBy}`
+                              : ''}
+                            {selectedRequest.actionAt ? ` (${selectedRequest.actionAt})` : ''}
+                          </span>
+                        )}
+                      </div>
+                      {Array.isArray(selectedRequest.approvalLevels) &&
+                        selectedRequest.approvalLevels.length > 0 && (
+                          <div
+                            style={{
+                              marginTop: '0.65rem',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: '0.45rem'
+                            }}
+                          >
+                            {selectedRequest.approvalLevels.map((lvl) => {
+                              const st = lvl.status || 'Pending';
+                              const isCurr =
+                                selectedRequest.status === 'Pending' &&
+                                Number(selectedRequest.currentApprovalLevel) === Number(lvl.level);
+                              const badgeColor =
+                                st === 'Approved'
+                                  ? '#15803d'
+                                  : st === 'Rejected'
+                                  ? '#b91c1c'
+                                  : isCurr
+                                  ? '#b45309'
+                                  : '#475569';
+                              const badgeBg =
+                                st === 'Approved'
+                                  ? '#dcfce7'
+                                  : st === 'Rejected'
+                                  ? '#fee2e2'
+                                  : isCurr
+                                  ? '#fef3c7'
+                                  : '#f1f5f9';
+                              return (
+                                <div
+                                  key={lvl.level}
+                                  style={{
+                                    display: 'flex',
+                                    justifyContent: 'space-between',
+                                    alignItems: 'center',
+                                    padding: '0.4rem 0.65rem',
+                                    borderRadius: '6px',
+                                    backgroundColor: '#ffffff',
+                                    border: '1px solid #e2e8f0',
+                                    fontSize: '0.8rem'
+                                  }}
+                                >
+                                  <span>
+                                    <strong>Level {lvl.level}:</strong> {lvl.role}
+                                    {lvl.actionBy ? ` (${lvl.actionBy})` : ''}
+                                  </span>
+                                  <span
+                                    style={{
+                                      fontWeight: 700,
+                                      padding: '2px 8px',
+                                      borderRadius: '999px',
+                                      color: badgeColor,
+                                      backgroundColor: badgeBg
+                                    }}
+                                  >
+                                    {st === 'Pending' && isCurr ? 'Awaiting Approval' : st}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
                     </div>
                   </div>
 
@@ -1519,7 +1611,11 @@ export default function EmployeeRequestCategory() {
                         }}
                       >
                         <Upload size={15} />
-                        <span>{newForm.receiptName || 'Click to attach invoice PDF or photo (JPG, PNG, PDF)'}</span>
+                        <span>
+                          {uploadingReceipt
+                            ? 'Uploading receipt...'
+                            : (newForm.receiptName || 'Click to attach invoice PDF or photo (JPG, PNG, PDF)')}
+                        </span>
                         <input
                           type="file"
                           accept=".pdf,.jpg,.jpeg,.png"

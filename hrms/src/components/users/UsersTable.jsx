@@ -263,11 +263,12 @@ function UsersTable({
                       <td>
                         <div className={styles.dateCell}>
                           <span className={styles.createdDate}>{user.createdOn || '—'}</span>
-                          {user.lastLogin && (
-                            <span className={styles.lastLoginText} title={`Last login: ${user.lastLogin}`}>
-                              <Clock size={11} /> {user.lastLogin.split(' ')[0]}
-                            </span>
-                          )}
+                          <span
+                            className={styles.lastLoginText}
+                            title={user.lastLogin ? `Last login: ${user.lastLogin}` : 'Never logged in'}
+                          >
+                            <Clock size={11} /> {user.lastLogin || 'Never'}
+                          </span>
                         </div>
                       </td>
 
@@ -413,6 +414,10 @@ function UsersTable({
                   <div className={styles.mobileGridItem} style={{ gridColumn: '1 / -1' }}>
                     <span className={styles.mobileLabel}>Email</span>
                     <span className={styles.mobileValueText}>{user.email}</span>
+                  </div>
+                  <div className={styles.mobileGridItem} style={{ gridColumn: '1 / -1' }}>
+                    <span className={styles.mobileLabel}>Last Login</span>
+                    <span className={styles.mobileValueText}>{user.lastLogin || 'Never'}</span>
                   </div>
                 </div>
 

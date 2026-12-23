@@ -1,6 +1,7 @@
 import React from 'react';
 import { ChevronDown, CheckCircle2, XCircle, Clock, AlertCircle, CheckCheck, RefreshCw } from 'lucide-react';
 import Dropdown from '../common/Dropdown';
+import { usePermissions } from '../../context/PermissionContext';
 import styles from '../../pages/admin/Reimbursements.module.css';
 
 export default function ReimbursementTable({
@@ -10,6 +11,7 @@ export default function ReimbursementTable({
   onReject,
   onProcessPayment
 }) {
+  const { isAdmin, canApprove } = usePermissions();
   return (
     <div className={styles.tableContainer}>
       <table className={styles.dataTable}>
@@ -82,7 +84,7 @@ export default function ReimbursementTable({
                   )}
                 </td>
                 <td style={{ whiteSpace: 'nowrap' }}>
-                  <TableApprovalBadge status={claim.approvalStatus} />
+                  <TableApprovalBadge status={claim.approvalStatus} pendingRole={claim.pendingApproverRole} />
                 </td>
                 <td style={{ whiteSpace: 'nowrap' }}>
                   <TablePaymentBadge status={claim.paymentStatus} />
@@ -110,7 +112,9 @@ export default function ReimbursementTable({
                         >
                           View Details
                         </button>
-                        {(claim.approvalStatus.includes('Pending') || claim.approvalStatus === 'Submitted') && (
+                        {(claim.approvalStatus.includes('Pending') || claim.approvalStatus === 'Submitted') &&
+                          canApprove('reimbursements') &&
+                          (isAdmin || claim.canApproveCurrentLevel !== false) && (
                           <>
                             <button
                               type="button"
@@ -153,12 +157,13 @@ export default function ReimbursementTable({
   );
 }
 
-function TableApprovalBadge({ status }) {
+function TableApprovalBadge({ status, pendingRole }) {
   if (status === 'Approved') {
     return <span className={`${styles.badge} ${styles.badgeApproved}`}><CheckCircle2 size={12} /> Approved</span>;
   }
   if (status.includes('Pending') || status === 'Submitted') {
-    return <span className={`${styles.badge} ${styles.badgePending}`}><Clock size={12} /> {status}</span>;
+    const label = pendingRole ? `Pending (${pendingRole})` : status;
+    return <span className={`${styles.badge} ${styles.badgePending}`}><Clock size={12} /> {label}</span>;
   }
   if (status === 'Rejected') {
     return <span className={`${styles.badge} ${styles.badgeRejected}`}><XCircle size={12} /> Rejected</span>;

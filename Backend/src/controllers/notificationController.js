@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import Notification from '../models/notificationModel.js';
 import ComplianceConfig from '../models/documentComplianceModel.js';
 import Employee from '../models/employeeModel.js';
@@ -5,6 +6,69 @@ import Leave from '../models/leaveModel.js';
 import { ReimbursementClaim } from '../models/reimbursementModel.js';
 import { AdvanceLoanRequest } from '../models/advanceLoanModel.js';
 import { syncComplianceExpiryNotifications } from './complianceController.js';
+import {
+  getCompanyApprovalWorkflow,
+  canUserViewReimbursementClaim,
+  applyReimbursementApprovalStep
+} from '../services/approvalWorkflowService.js';
+
+const isReimbursementNotification = (n) => {
+  if (!n) return false;
+  if (n.type === 'reimbursement' || n.targetModule === 'reimbursements') return true;
+  if (n.type === 'hr-request' && String(n.targetUrl || '').endsWith('/reimbursement')) return true;
+  return false;
+};
+
+const filterNotificationsForUserScope = async (notifications, companyId, user) => {
+  if (!Array.isArray(notifications) || notifications.length === 0) return notifications;
+  if (!user || user.role !== 'user') return notifications;
+
+  const reimbNotifs = notifications.filter(isReimbursementNotification);
+  if (reimbNotifs.length === 0) return notifications;
+
+  const refIds = [...new Set(reimbNotifs.map((n) => String(n.referenceId || '').trim()).filter(Boolean))];
+  const objectIds = refIds.filter((id) => mongoose.isValidObjectId(id));
+  const claimOr = [];
+  if (refIds.length > 0) claimOr.push({ claimId: { $in: refIds } });
+  if (objectIds.length > 0) claimOr.push({ _id: { $in: objectIds } });
+
+  const claims = claimOr.length > 0
+    ? await ReimbursementClaim.find({ companyId, $or: claimOr })
+        .select('claimId employeeId employeeCode approvalStatus approvalLevels currentApprovalLevel pendingApproverRole workflowType')
+        .lean()
+    : [];
+
+  const claimByRef = new Map();
+  for (const c of claims) {
+    if (c.claimId) claimByRef.set(String(c.claimId), c);
+    claimByRef.set(String(c._id), c);
+  }
+
+  const empIds = [...new Set(claims.map((c) => c.employeeId || c.employeeCode).filter(Boolean))];
+  const employees = empIds.length > 0
+    ? await Employee.find({
+        companyId,
+        $or: [{ employeeId: { $in: empIds } }, { employeeCode: { $in: empIds } }]
+      })
+        .select('employeeId employeeCode reportingManager')
+        .lean()
+    : [];
+  const empMap = new Map();
+  for (const emp of employees) {
+    if (emp.employeeId) empMap.set(emp.employeeId, emp);
+    if (emp.employeeCode) empMap.set(emp.employeeCode, emp);
+  }
+
+  const workflow = await getCompanyApprovalWorkflow(companyId, 'reimbursement');
+
+  return notifications.filter((n) => {
+    if (!isReimbursementNotification(n)) return true;
+    const claim = claimByRef.get(String(n.referenceId || '').trim());
+    if (!claim) return false;
+    const empDoc = empMap.get(claim.employeeId) || empMap.get(claim.employeeCode) || null;
+    return canUserViewReimbursementClaim(user, claim, workflow, empDoc);
+  });
+};
 
 // Throttle cache to avoid hammering MongoDB Atlas on repeated poll requests
 const lastAdminSyncMap = new Map();
@@ -438,15 +502,30 @@ export const getNotifications = async (req, res) => {
       unreadCountQuery.type = { $nin: ['document-expiry', 'compliance_alert'] };
     }
 
-    const [notifications, total, unreadCount] = await Promise.all([
+    const [notifications, total, rawUnreadNotifications] = await Promise.all([
       Notification.find(query).sort({ createdAt: -1 }).skip(skip).limit(limitNum),
       Notification.countDocuments(query),
-      Notification.countDocuments(unreadCountQuery)
+      user?.role === 'user'
+        ? Notification.find(unreadCountQuery)
+            .select('_id type targetModule targetUrl referenceId')
+            .lean()
+        : Promise.resolve(null)
     ]);
+
+    let unreadCount = 0;
+    if (user?.role === 'user' && Array.isArray(rawUnreadNotifications)) {
+      const visibleUnread = await filterNotificationsForUserScope(rawUnreadNotifications, companyId, user);
+      unreadCount = visibleUnread.length;
+    } else {
+      unreadCount = await Notification.countDocuments(unreadCountQuery);
+    }
 
     // When viewing as an employee, ensure celebration greetings are strictly deduplicated
     // and suppress any legacy broadcast feed announcement items
     let finalNotifications = notifications;
+    if (user && user.role === 'user') {
+      finalNotifications = await filterNotificationsForUserScope(notifications, companyId, user);
+    }
     if (user && user.role === 'employee') {
       const seenGreetings = new Set();
       finalNotifications = notifications.filter(n => {
@@ -528,7 +607,16 @@ export const getUnreadNotificationCount = async (req, res) => {
       query.recipientRole = { $in: ['admin', 'all'] };
     }
 
-    const unreadCount = await Notification.countDocuments(query);
+    let unreadCount = 0;
+    if (user && user.role === 'user') {
+      const rawUnread = await Notification.find(query)
+        .select('_id type targetModule targetUrl referenceId')
+        .lean();
+      const filteredUnread = await filterNotificationsForUserScope(rawUnread, companyId, user);
+      unreadCount = filteredUnread.length;
+    } else {
+      unreadCount = await Notification.countDocuments(query);
+    }
 
     res.status(200).json({
       success: true,
@@ -659,6 +747,41 @@ export const updateNotificationAction = async (req, res) => {
     const actionCap = actionStatus === 'approved' ? 'Approved' : 'Rejected';
     const actionLower = actionStatus === 'approved' ? 'approved' : 'rejected';
 
+    const existingNotification = await Notification.findOne({ _id: id, companyId });
+    if (!existingNotification) {
+      return res.status(404).json({ success: false, message: 'Notification not found' });
+    }
+
+    let stepMeta = null;
+    if (isReimbursementNotification(existingNotification) && existingNotification.referenceId) {
+      const refId = String(existingNotification.referenceId).trim();
+      const claimQuery = {
+        companyId,
+        $or: [
+          { claimId: refId },
+          ...(mongoose.isValidObjectId(refId) ? [{ _id: refId }] : [])
+        ]
+      };
+      const claim = await ReimbursementClaim.findOne(claimQuery);
+      if (claim) {
+        const stepAction = actionStatus === 'approved' ? 'approve' : 'reject';
+        const stepResult = await applyReimbursementApprovalStep({
+          claim,
+          user: req.user,
+          action: stepAction,
+          remarks: `${actionCap} via notifications by ${adminUser}`
+        });
+        if (!stepResult.ok) {
+          return res.status(stepResult.statusCode || 403).json({
+            success: false,
+            message: stepResult.message || 'Not authorized to approve this reimbursement at its current workflow level.'
+          });
+        }
+        await claim.save();
+        stepMeta = { claim, stepResult };
+      }
+    }
+
     const notification = await Notification.findOneAndUpdate(
       { _id: id, companyId },
       {
@@ -676,8 +799,50 @@ export const updateNotificationAction = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Notification not found' });
     }
 
+    if (stepMeta) {
+      try {
+        const { claim, stepResult } = stepMeta;
+        if (!stepResult.isFinalApproval && stepResult.nextRole) {
+          await createSystemNotification({
+            companyId,
+            adminEmail: notification.adminEmail,
+            recipientRole: 'admin',
+            recipientId: 'admin',
+            type: 'reimbursement',
+            title: `Escalated Claim: ${claim.expenseType} (Level ${stepResult.nextLevel} - ${stepResult.nextRole})`,
+            message: `${claim.employeeName} (${claim.employeeId}) reimbursement approved by ${stepResult.completedRole}. Pending Level ${stepResult.nextLevel} (${stepResult.nextRole}) approval.`,
+            employeeId: claim.employeeId,
+            employeeName: claim.employeeName,
+            clientName: claim.clientName || '',
+            targetModule: 'reimbursements',
+            targetUrl: '/admin/reimbursements',
+            referenceId: claim.claimId || String(claim._id),
+            priority: 'important'
+          });
+        } else {
+          await createSystemNotification({
+            companyId,
+            adminEmail: notification.adminEmail,
+            recipientRole: 'employee',
+            recipientId: claim.employeeId,
+            employeeId: claim.employeeId,
+            employeeName: claim.employeeName || 'Employee',
+            type: 'reimbursement',
+            title: `Reimbursement ${actionCap}: ${claim.expenseType}`,
+            message: `Your reimbursement claim (${claim.claimId}) for ₹${Number(claim.claimedAmount || 0).toLocaleString('en-IN')} has been ${actionLower} by ${adminUser}.`,
+            targetModule: 'reimbursements',
+            targetUrl: '/employee/reimbursements',
+            referenceId: claim.claimId || String(claim._id),
+            priority: actionStatus === 'approved' ? 'normal' : 'important'
+          });
+        }
+      } catch (reimbNotifErr) {
+        console.warn('Non-critical reimbursement sync warning in updateNotificationAction:', reimbNotifErr.message);
+      }
+    }
+
     // Proactively sync underlying module status and notify employee
-    if (notification.referenceId || notification.employeeId) {
+    if (!stepMeta && (notification.referenceId || notification.employeeId)) {
       try {
         if (notification.targetModule === 'inventory' || notification.type?.includes('request') || notification.type === 'inventory') {
           const InventoryRequest = (await import('../models/inventoryRequestModel.js')).default;
