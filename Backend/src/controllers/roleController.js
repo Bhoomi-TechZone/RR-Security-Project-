@@ -4,7 +4,8 @@ import UserRole from '../models/userRoleModel.js';
 import Company from '../models/companyModel.js';
 
 /**
- * Helper to get all company identifier variations (companyId + _id)
+ * Helper to get all company identifier variations (companyId + _id + name)
+ * strictly for the requested company so multi-company data stays isolated.
  */
 const getCompanyIdVariations = async (companyId, adminEmail) => {
   let companyIds = [companyId].filter(Boolean);
@@ -16,10 +17,11 @@ const getCompanyIdVariations = async (companyId, adminEmail) => {
       if (mongoose.Types.ObjectId.isValid(companyId)) {
         orConditions.push({ _id: companyId });
       }
-    }
-    if (adminEmail) {
+    } else if (adminEmail) {
       orConditions.push({ adminEmail });
     }
+
+    if (orConditions.length === 0) return companyIds;
 
     const comps = await Company.find({ $or: orConditions })
       .select('companyId name _id')
@@ -35,6 +37,47 @@ const getCompanyIdVariations = async (companyId, adminEmail) => {
     companyIds = Array.from(ids);
   } catch (_) {}
   return companyIds;
+};
+
+/**
+ * Helper to build a safe company-isolated scope filter.
+ */
+const buildCompanyScopeFilter = (companyIds, adminEmail) => {
+  if (companyIds.length > 0) {
+    return { companyId: { $in: companyIds } };
+  }
+  return adminEmail ? { adminEmail } : {};
+};
+
+/**
+ * Helper to lookup a role by roleId or Mongo _id strictly within company scope.
+ */
+const buildRoleLookupQuery = (id, companyIds, adminEmail) => {
+  const idConditions = [{ roleId: id }];
+  if (mongoose.Types.ObjectId.isValid(id)) {
+    idConditions.push({ _id: id });
+  }
+  const scopeFilter = buildCompanyScopeFilter(companyIds, adminEmail);
+  if (Object.keys(scopeFilter).length > 0) {
+    return {
+      $and: [{ $or: idConditions }, scopeFilter],
+    };
+  }
+  return { $or: idConditions };
+};
+
+/**
+ * Helper to find a role by Mongo _id or roleId strictly within company scope.
+ */
+const findScopedRoleById = async (id, companyIds, adminEmail) => {
+  const scopeFilter = buildCompanyScopeFilter(companyIds, adminEmail);
+  if (mongoose.Types.ObjectId.isValid(id)) {
+    const byObjectId = await Role.findOne(
+      Object.keys(scopeFilter).length > 0 ? { _id: id, ...scopeFilter } : { _id: id }
+    );
+    if (byObjectId) return byObjectId;
+  }
+  return Role.findOne(buildRoleLookupQuery(id, companyIds, adminEmail));
 };
 
 /**
@@ -55,27 +98,18 @@ export const getRoles = async (req, res) => {
     }
 
     const companyIds = await getCompanyIdVariations(companyId, adminEmail);
+    const scopeFilter = buildCompanyScopeFilter(companyIds, adminEmail);
 
     // Clean up any legacy auto-seeded static system mock roles if requested/existing
     await Role.deleteMany({
-      companyId: { $in: companyIds },
+      ...scopeFilter,
       roleId: { $in: ['role-admin', 'role-hr-manager', 'role-field-officer', 'role-auditor'] }
     });
 
-    const roles = await Role.find({
-      $or: [
-        { companyId: { $in: companyIds } },
-        ...(adminEmail ? [{ adminEmail }] : [])
-      ]
-    }).sort({ createdAt: 1 });
+    const roles = await Role.find(scopeFilter).sort({ createdAt: 1 });
 
     // Update user counts dynamically for this specific company
-    const userRoles = await UserRole.find({
-      $or: [
-        { companyId: { $in: companyIds } },
-        ...(adminEmail ? [{ adminEmail }] : [])
-      ]
-    });
+    const userRoles = await UserRole.find(scopeFilter);
 
     const rolesWithCounts = roles.map((r) => {
       const count = userRoles.filter((u) => 
@@ -108,13 +142,9 @@ export const getRoles = async (req, res) => {
  */
 export const calculateNextRoleId = async (companyId, adminEmail) => {
   const companyIds = await getCompanyIdVariations(companyId, adminEmail);
+  const scopeFilter = buildCompanyScopeFilter(companyIds, adminEmail);
   const roles = await Role.find(
-    {
-      $or: [
-        { companyId: { $in: companyIds } },
-        ...(adminEmail ? [{ adminEmail }] : [])
-      ]
-    },
+    scopeFilter,
     { roleId: 1 }
   ).lean();
 
@@ -135,7 +165,7 @@ export const calculateNextRoleId = async (companyId, adminEmail) => {
   let candidateId = `ROLE-${String(nextNum).padStart(3, '0')}`;
 
   // Double check uniqueness within this company and increment if needed
-  while (await Role.exists({ roleId: candidateId, $or: [{ companyId: { $in: companyIds } }, ...(adminEmail ? [{ adminEmail }] : [])] })) {
+  while (await Role.exists({ roleId: candidateId, ...scopeFilter })) {
     nextNum += 1;
     candidateId = `ROLE-${String(nextNum).padStart(3, '0')}`;
   }
@@ -193,6 +223,7 @@ export const createRole = async (req, res) => {
     }
 
     const companyIds = await getCompanyIdVariations(companyId, adminEmail);
+    const scopeFilter = buildCompanyScopeFilter(companyIds, adminEmail);
     const { name, description, status, permissions, roleId: customRoleId } = req.body;
 
     if (!name || !name.trim()) {
@@ -204,11 +235,8 @@ export const createRole = async (req, res) => {
 
     // Check for duplicate name within this isolated company
     const existingName = await Role.findOne({
-      name: { $regex: new RegExp(`^${name.trim()}$`, 'i') },
-      $or: [
-        { companyId: { $in: companyIds } },
-        ...(adminEmail ? [{ adminEmail }] : [])
-      ]
+      name: { $regex: new RegExp(`^${name.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
+      ...scopeFilter
     });
 
     if (existingName) {
@@ -224,10 +252,7 @@ export const createRole = async (req, res) => {
     if (assignedRoleId) {
       const existingId = await Role.findOne({
         roleId: assignedRoleId,
-        $or: [
-          { companyId: { $in: companyIds } },
-          ...(adminEmail ? [{ adminEmail }] : [])
-        ]
+        ...scopeFilter
       });
 
       if (existingId) {
@@ -278,16 +303,9 @@ export const updateRole = async (req, res) => {
     const adminEmail = (req.user.adminEmail || req.user.email || '').toLowerCase();
     const companyId = req.headers['x-company-id'] || req.body.companyId;
     const companyIds = await getCompanyIdVariations(companyId, adminEmail);
+    const scopeFilter = buildCompanyScopeFilter(companyIds, adminEmail);
 
-    const idConditions = [{ roleId: id }];
-    if (mongoose.Types.ObjectId.isValid(id)) {
-      idConditions.push({ _id: id });
-    }
-
-    const role = await Role.findOne({
-      $or: idConditions,
-      ...(companyIds.length > 0 ? { $or: [{ companyId: { $in: companyIds } }, { adminEmail }] } : {})
-    });
+    const role = await findScopedRoleById(id, companyIds, adminEmail);
 
     if (!role) {
       return res.status(404).json({
@@ -299,7 +317,15 @@ export const updateRole = async (req, res) => {
     const fields = ['name', 'description', 'status', 'permissions'];
     fields.forEach((f) => {
       if (req.body[f] !== undefined) {
-        role[f] = req.body[f];
+        if (f === 'permissions') {
+          role.permissions =
+            req.body.permissions && typeof req.body.permissions === 'object'
+              ? { ...req.body.permissions }
+              : {};
+          role.markModified('permissions');
+        } else {
+          role[f] = req.body[f];
+        }
       }
     });
 
@@ -310,7 +336,7 @@ export const updateRole = async (req, res) => {
       await UserRole.updateMany(
         {
           roleId: role.roleId,
-          $or: [{ companyId: { $in: companyIds } }, { adminEmail }]
+          ...scopeFilter
         },
         { roleName: req.body.name }
       );
@@ -343,15 +369,7 @@ export const updateRolePermissions = async (req, res) => {
     const companyIds = await getCompanyIdVariations(companyId, adminEmail);
     const { permissions } = req.body;
 
-    const idConditions = [{ roleId: id }];
-    if (mongoose.Types.ObjectId.isValid(id)) {
-      idConditions.push({ _id: id });
-    }
-
-    const role = await Role.findOne({
-      $or: idConditions,
-      ...(companyIds.length > 0 ? { $or: [{ companyId: { $in: companyIds } }, { adminEmail }] } : {})
-    });
+    const role = await findScopedRoleById(id, companyIds, adminEmail);
 
     if (!role) {
       return res.status(404).json({
@@ -360,13 +378,29 @@ export const updateRolePermissions = async (req, res) => {
       });
     }
 
-    role.permissions = permissions || {};
+    const sanitizedPermissions = {};
+    if (permissions && typeof permissions === 'object') {
+      Object.entries(permissions).forEach(([modKey, actions]) => {
+        if (Array.isArray(actions) && actions.length > 0) {
+          sanitizedPermissions[modKey] = Array.from(new Set(actions));
+        }
+      });
+    }
+
+    role.permissions = sanitizedPermissions;
+    role.markModified('permissions');
     await role.save();
+
+    const updatedDoc = await Role.findByIdAndUpdate(
+      role._id,
+      { $set: { permissions: sanitizedPermissions } },
+      { new: true }
+    );
 
     return res.status(200).json({
       success: true,
       message: `Permissions for role "${role.name}" updated successfully.`,
-      role: role.toJSON(),
+      role: (updatedDoc || role).toJSON(),
     });
   } catch (error) {
     console.error('Error updating role permissions:', error);
@@ -388,16 +422,9 @@ export const deleteRole = async (req, res) => {
     const adminEmail = (req.user.adminEmail || req.user.email || '').toLowerCase();
     const companyId = req.headers['x-company-id'] || req.query.companyId;
     const companyIds = await getCompanyIdVariations(companyId, adminEmail);
+    const scopeFilter = buildCompanyScopeFilter(companyIds, adminEmail);
 
-    const idConditions = [{ roleId: id }];
-    if (mongoose.Types.ObjectId.isValid(id)) {
-      idConditions.push({ _id: id });
-    }
-
-    const role = await Role.findOne({
-      $or: idConditions,
-      ...(companyIds.length > 0 ? { $or: [{ companyId: { $in: companyIds } }, { adminEmail }] } : {})
-    });
+    const role = await findScopedRoleById(id, companyIds, adminEmail);
 
     if (!role) {
       return res.status(404).json({
@@ -411,7 +438,7 @@ export const deleteRole = async (req, res) => {
     // Also remove user assignments associated with this role within this company
     await UserRole.deleteMany({
       roleId: role.roleId || role.id,
-      $or: [{ companyId: { $in: companyIds } }, { adminEmail }]
+      ...scopeFilter
     });
 
     return res.status(200).json({
@@ -445,13 +472,9 @@ export const getAssignedUsers = async (req, res) => {
     }
 
     const companyIds = await getCompanyIdVariations(companyId, adminEmail);
+    const scopeFilter = buildCompanyScopeFilter(companyIds, adminEmail);
 
-    const assignments = await UserRole.find({
-      $or: [
-        { companyId: { $in: companyIds } },
-        ...(adminEmail ? [{ adminEmail }] : [])
-      ]
-    }).sort({ createdAt: -1 });
+    const assignments = await UserRole.find(scopeFilter).sort({ createdAt: -1 });
 
     return res.status(200).json({
       success: true,
@@ -485,6 +508,7 @@ export const assignUserToRole = async (req, res) => {
     }
 
     const companyIds = await getCompanyIdVariations(companyId, adminEmail);
+    const scopeFilter = buildCompanyScopeFilter(companyIds, adminEmail);
     const { name, email, employeeId, roleId, roleName, department, status } = req.body;
 
     if (!name || !email || !roleId) {
@@ -497,10 +521,7 @@ export const assignUserToRole = async (req, res) => {
     // Check if user is already assigned for this company
     let assignment = await UserRole.findOne({
       email: email.toLowerCase().trim(),
-      $or: [
-        { companyId: { $in: companyIds } },
-        ...(adminEmail ? [{ adminEmail }] : [])
-      ]
+      ...scopeFilter
     });
 
     if (assignment) {
@@ -557,11 +578,13 @@ export const removeUserFromRole = async (req, res) => {
     if (mongoose.Types.ObjectId.isValid(userId)) {
       idConditions.push({ _id: userId });
     }
+    const scopeFilter = buildCompanyScopeFilter(companyIds, adminEmail);
 
-    const assignment = await UserRole.findOneAndDelete({
-      $or: idConditions,
-      ...(companyIds.length > 0 ? { $or: [{ companyId: { $in: companyIds } }, { adminEmail }] } : {})
-    });
+    const assignment = await UserRole.findOneAndDelete(
+      Object.keys(scopeFilter).length > 0
+        ? { $and: [{ $or: idConditions }, scopeFilter] }
+        : { $or: idConditions }
+    );
 
     if (!assignment) {
       return res.status(404).json({

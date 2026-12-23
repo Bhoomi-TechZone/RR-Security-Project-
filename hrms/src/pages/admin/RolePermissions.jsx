@@ -46,9 +46,10 @@ function RolePermissions() {
 
   const { activeCompany } = useCompany();
   const { canAdd, canEdit, canDelete } = usePermissions();
-  const companyId = activeCompany?.companyId || activeCompany?.id || 'comp_rr_security';
+  const companyId = activeCompany?.companyId || activeCompany?.id || 'RRS8392014SEC';
 
   const tabParam = searchParams.get('tab');
+  const roleIdParam = searchParams.get('roleId');
 
   // Page mode: 'roles' | 'permissions'
   const [viewMode, setViewMode] = useState(() =>
@@ -85,9 +86,10 @@ function RolePermissions() {
   };
 
   const handleOpenMatrix = (role = null) => {
+    const targetId = role ? (role.id || role.roleId) : roleIdParam;
     if (role) setSelectedRoleForPermissions(role);
     setViewMode('permissions');
-    setSearchParams({ tab: 'permissions' });
+    setSearchParams(targetId ? { tab: 'permissions', roleId: targetId } : { tab: 'permissions' });
   };
 
   const handleBackToRoles = () => {
@@ -131,7 +133,20 @@ function RolePermissions() {
         roleService.getAssignedUsers(companyId),
         userService.getUsers(companyId).catch(() => []),
       ]);
-      setRoles(Array.isArray(fetchedRoles) ? fetchedRoles : []);
+      const normalizedRoles = Array.isArray(fetchedRoles) ? fetchedRoles : [];
+      setRoles(normalizedRoles);
+      if (roleIdParam && normalizedRoles.length > 0) {
+        const matched = normalizedRoles.find(
+          (r) => r.id === roleIdParam || r.roleId === roleIdParam || r._id === roleIdParam
+        );
+        if (matched) setSelectedRoleForPermissions(matched);
+      } else if (normalizedRoles.length > 0) {
+        setSelectedRoleForPermissions((prev) => {
+          if (!prev) return prev;
+          const prevId = prev.id || prev.roleId || prev._id;
+          return normalizedRoles.find((r) => (r.id || r.roleId || r._id) === prevId) || prev;
+        });
+      }
       setUsers(Array.isArray(fetchedUsers) ? fetchedUsers : []);
       setCompanyUsers(Array.isArray(fetchedCompanyUsers) ? fetchedCompanyUsers : []);
     } catch (err) {
@@ -277,33 +292,59 @@ function RolePermissions() {
 
   // Open Permission Matrix View
   const handleEditPermissions = (role) => {
-    setSelectedRoleForPermissions(role);
-    setViewMode('permissions');
+    handleOpenMatrix(role);
   };
 
   // Save Permissions from Matrix
   const handleSavePermissions = async (roleId, updatedPermissions) => {
     try {
-      const updated = await roleService.updateRolePermissions(companyId, roleId, updatedPermissions);
+      const updatedRole = await roleService.updateRolePermissions(companyId, roleId, updatedPermissions);
+      const updatedMatchesRequested = !updatedRole || (
+        updatedRole._id === roleId ||
+        updatedRole.id === roleId ||
+        updatedRole.roleId === roleId
+      );
+      if (!updatedMatchesRequested) {
+        throw new Error(
+          `Backend returned "${updatedRole.name}" (${updatedRole.roleId || updatedRole.id}) instead of the selected role. Please restart the Backend server so the latest update takes effect.`
+        );
+      }
+
+      const savedPermissions = updatedRole?.permissions || updatedPermissions;
       window.dispatchEvent(new CustomEvent('roles-updated'));
+
+      const savedRoleKey = updatedRole?._id || updatedRole?.id || updatedRole?.roleId || roleId;
       setRoles((prev) =>
-        prev.map((r) => (r.id === roleId || r.roleId === roleId ? { ...r, permissions: updatedPermissions } : r))
+        prev.map((r) => {
+          const matches =
+            (r._id && (r._id === roleId || r._id === savedRoleKey)) ||
+            (r.id && (r.id === roleId || r.id === savedRoleKey)) ||
+            (r.roleId && (r.roleId === roleId || r.roleId === savedRoleKey));
+          if (matches) {
+            return updatedRole ? { ...r, ...updatedRole, permissions: savedPermissions } : { ...r, permissions: savedPermissions };
+          }
+          return r;
+        })
       );
 
-      if (selectedRoleForPermissions && (selectedRoleForPermissions.id === roleId || selectedRoleForPermissions.roleId === roleId)) {
-        setSelectedRoleForPermissions((prev) => ({
-          ...prev,
-          permissions: updatedPermissions,
-        }));
-      }
+      setSelectedRoleForPermissions((prev) => {
+        if (updatedRole) return { ...(prev || {}), ...updatedRole, permissions: savedPermissions };
+        return prev ? { ...prev, permissions: savedPermissions } : prev;
+      });
 
       // If active user belongs to this role, immediately sync their active session
       try {
         const activeUserStr = localStorage.getItem('novaspark_active_user');
         if (activeUserStr) {
           const activeUser = JSON.parse(activeUserStr);
-          if (activeUser.roleId === roleId || activeUser.role === roleId) {
-            activeUser.permissions = updatedPermissions;
+          if (
+            activeUser.roleId === roleId ||
+            activeUser.roleId === updatedRole?.roleId ||
+            activeUser.roleId === updatedRole?.id ||
+            activeUser.role === roleId ||
+            (updatedRole?.name && activeUser.roleName === updatedRole.name)
+          ) {
+            activeUser.permissions = savedPermissions;
             localStorage.setItem('novaspark_active_user', JSON.stringify(activeUser));
             window.dispatchEvent(new Event('storage'));
           }
@@ -652,9 +693,14 @@ function RolePermissions() {
           {viewMode === 'permissions' ? (
             <div className={styles.matrixWrapper}>
               <PermissionMatrix
-                role={selectedRoleForPermissions || roles[0]}
+                role={selectedRoleForPermissions || roles.find((r) => (r.id || r.roleId) === roleIdParam) || roles[0]}
                 roles={roles}
-                initialSelectedRoleId={selectedRoleForPermissions ? (selectedRoleForPermissions.id || selectedRoleForPermissions.roleId) : roles[0]?.id}
+                initialSelectedRoleId={
+                  selectedRoleForPermissions
+                    ? (selectedRoleForPermissions.id || selectedRoleForPermissions.roleId)
+                    : (roleIdParam || roles[0]?.id)
+                }
+                onSelectRole={(role) => handleOpenMatrix(role)}
                 onSavePermissions={handleSavePermissions}
                 onBack={handleBackToRoles}
               />

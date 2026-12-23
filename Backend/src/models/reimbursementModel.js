@@ -7,6 +7,20 @@ const auditTrailSchema = new mongoose.Schema({
   notes: { type: String, default: '' },
 }, { _id: false });
 
+const approvalLevelSchema = new mongoose.Schema({
+  level: { type: Number, required: true },
+  role: { type: String, required: true, trim: true },
+  status: {
+    type: String,
+    enum: ['Pending', 'Approved', 'Rejected', 'Sent Back'],
+    default: 'Pending',
+  },
+  actionBy: { type: String, default: '' },
+  actionByRole: { type: String, default: '' },
+  actionAt: { type: String, default: '' },
+  remarks: { type: String, default: '' },
+}, { _id: false });
+
 const reimbursementClaimSchema = new mongoose.Schema({
   companyId: {
     type: String,
@@ -119,6 +133,24 @@ const reimbursementClaimSchema = new mongoose.Schema({
     enum: ['Pending Approval', 'Approved', 'Rejected', 'Sent Back', 'Draft', 'Withdrawn'],
     default: 'Pending Approval',
     index: true,
+  },
+  workflowType: {
+    type: String,
+    enum: ['single', 'multi'],
+    default: 'multi',
+  },
+  approvalLevels: {
+    type: [approvalLevelSchema],
+    default: [],
+  },
+  currentApprovalLevel: {
+    type: Number,
+    default: 1,
+  },
+  pendingApproverRole: {
+    type: String,
+    default: '',
+    trim: true,
   },
   paymentStatus: {
     type: String,

@@ -21,7 +21,7 @@ import RequestBackButton from '../../components/common/RequestBackButton';
 import { useCompany } from '../../context/CompanyContext';
 import authService from '../../services/authService';
 import reimbursementService from '../../services/reimbursementService';
-import storageService from '../../services/storageService';
+import storageService, { resolveFileUrl } from '../../services/storageService';
 import styles from './EmployeeModulePage.module.css';
 
 const formatINR = (val) => `₹${Number(val || 0).toLocaleString('en-IN')}`;
@@ -79,6 +79,7 @@ export default function MyReimbursements() {
   const [expenseTypes, setExpenseTypes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [uploadingReceipt, setUploadingReceipt] = useState(false);
 
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('All');
@@ -161,6 +162,7 @@ export default function MyReimbursements() {
   const handleReceiptChange = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setUploadingReceipt(true);
     setForm((prev) => ({ ...prev, receiptName: file.name }));
     try {
       const uploaded = await storageService.uploadFile(file, 'documents', companyId);
@@ -169,8 +171,10 @@ export default function MyReimbursements() {
         receiptName: file.name,
         billAttachmentUrl: uploaded?.url || ''
       }));
-    } catch {
-      // Keep filename even if storage upload falls back
+    } catch (err) {
+      showToast(err.message || 'Failed to upload receipt file.', 'error');
+    } finally {
+      setUploadingReceipt(false);
     }
   };
 
@@ -441,9 +445,22 @@ export default function MyReimbursements() {
                         <strong>{formatINR(claim.claimedAmount)}</strong>
                       </td>
                       <td>
-                        <span className={styles.fileChip}>
-                          <FileText size={12} /> {claim.receiptName}
-                        </span>
+                        {claim.billAttachmentUrl ? (
+                          <a
+                            href={resolveFileUrl(claim.billAttachmentUrl)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className={styles.fileChip}
+                            style={{ color: '#2563eb', textDecoration: 'underline' }}
+                            title="Open uploaded bill"
+                          >
+                            <FileText size={12} /> {claim.receiptName}
+                          </a>
+                        ) : (
+                          <span className={styles.fileChip}>
+                            <FileText size={12} /> {claim.receiptName}
+                          </span>
+                        )}
                       </td>
                       <td>
                         <span className={claim.paymentStatus === 'Paid' ? styles.paidPill : styles.unpaidPill}>
@@ -585,7 +602,11 @@ export default function MyReimbursements() {
                 </label>
                 <label className={styles.uploadBox}>
                   <Upload size={16} />
-                  <span>{form.receiptName || 'Click to attach invoice PDF or photo'}</span>
+                  <span>
+                    {uploadingReceipt
+                      ? 'Uploading receipt...'
+                      : (form.receiptName || 'Click to attach invoice PDF or photo')}
+                  </span>
                   <input
                     type="file"
                     accept=".pdf,.jpg,.jpeg,.png"
@@ -611,8 +632,8 @@ export default function MyReimbursements() {
                 <button type="button" className={styles.secondaryBtn} onClick={() => setIsModalOpen(false)}>
                   Cancel
                 </button>
-                <button type="submit" className={styles.primaryBtn} disabled={submitting}>
-                  {submitting ? 'Submitting...' : 'Submit Claim'}
+                <button type="submit" className={styles.primaryBtn} disabled={submitting || uploadingReceipt}>
+                  {uploadingReceipt ? 'Uploading...' : submitting ? 'Submitting...' : 'Submit Claim'}
                 </button>
               </div>
             </form>

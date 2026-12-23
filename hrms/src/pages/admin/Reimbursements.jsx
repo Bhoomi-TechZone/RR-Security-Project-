@@ -184,6 +184,13 @@ export default function Reimbursements({ embedded = false }) {
       clientName: c.clientName || c.client || '',
       date: c.expenseDate || '',
       submittedDate: c.createdAt ? new Date(c.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : (c.expenseDate || ''),
+      receipt: c.receipt || ((c.billAttachmentUrl || c.receiptName) ? {
+        fileName: c.receiptName || 'Bill / Receipt Attachment',
+        fileSize: 'Uploaded',
+        uploadedAt: c.expenseDate || '',
+        url: c.billAttachmentUrl || '',
+        previewUrl: c.billAttachmentUrl || ''
+      } : null),
       approvalHistory: Array.isArray(c.auditTrail) && c.auditTrail.length > 0 ? c.auditTrail.map(a => ({
         action: a.action,
         person: a.by,
@@ -271,14 +278,21 @@ export default function Reimbursements({ embedded = false }) {
   // 2. Approve Claim Handler in MongoDB
   const handleApproveClaim = async (claimId, approvedAmt, remark) => {
     try {
-      await reimbursementService.reviewClaim(compId, claimId, {
+      const updated = await reimbursementService.reviewClaim(compId, claimId, {
         action: 'approve',
         approvedAmount: Number(approvedAmt),
         remarks: remark
       });
       setApproveModalClaim(null);
       if (selectedClaimForDrawer) setSelectedClaimForDrawer(null);
-      showToast(`✓ Claim approved for ₹${Number(approvedAmt).toLocaleString('en-IN')}.`);
+      if (updated && updated.approvalStatus !== 'Approved' && updated.pendingApproverRole) {
+        showToast(
+          `✓ Level approved! Forwarded to ${updated.pendingApproverRole} (Level ${updated.currentApprovalLevel || ''}).`,
+          'info'
+        );
+      } else {
+        showToast(`✓ Claim approved for ₹${Number(approvedAmt).toLocaleString('en-IN')}.`);
+      }
       fetchReimbursementData();
     } catch (err) {
       showToast(err.message || 'Failed to approve claim', 'danger');

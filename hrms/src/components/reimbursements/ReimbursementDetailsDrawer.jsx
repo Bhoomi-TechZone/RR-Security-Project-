@@ -5,6 +5,8 @@ import {
   ShieldCheck, CreditCard, Landmark, Wallet 
 } from 'lucide-react';
 import styles from '../../pages/admin/Reimbursements.module.css';
+import { usePermissions } from '../../context/PermissionContext';
+import { resolveFileUrl } from '../../services/storageService';
 
 import ReimbursementApprovalStepper from './ReimbursementApprovalStepper';
 import ReimbursementApprovalHistory from './ReimbursementApprovalHistory';
@@ -19,7 +21,11 @@ export default function ReimbursementDetailsDrawer({
   onProcessPayment,
   onToast
 }) {
+  const { isAdmin, canApprove } = usePermissions();
   if (!claim) return null;
+  const allowActionOnClaim =
+    canApprove('reimbursements') && (isAdmin || claim.canApproveCurrentLevel !== false);
+  const receiptUrl = resolveFileUrl(claim.receipt?.url || claim.receipt?.previewUrl || claim.billAttachmentUrl || '');
 
   return (
     <div className={styles.drawerOverlay} onClick={onClose}>
@@ -151,7 +157,13 @@ export default function ReimbursementDetailsDrawer({
                     type="button"
                     className={styles.btnSecondary}
                     style={{ padding: '6px 10px', fontSize: '12px' }}
-                    onClick={() => onToast && onToast(`Opening ${claim.receipt.fileName}...`, 'info')}
+                    onClick={() => {
+                      if (receiptUrl) {
+                        window.open(receiptUrl, '_blank', 'noopener,noreferrer');
+                      } else if (onToast) {
+                        onToast(`No bill preview URL stored for ${claim.receipt.fileName}.`, 'info');
+                      }
+                    }}
                   >
                     <ExternalLink size={13} />
                     <span>Preview</span>
@@ -160,7 +172,19 @@ export default function ReimbursementDetailsDrawer({
                     type="button"
                     className={styles.btnSecondary}
                     style={{ padding: '6px 10px', fontSize: '12px' }}
-                    onClick={() => onToast && onToast(`Downloading ${claim.receipt.fileName}...`, 'info')}
+                    onClick={() => {
+                      if (receiptUrl) {
+                        const a = document.createElement('a');
+                        a.href = receiptUrl;
+                        a.download = claim.receipt.fileName || 'receipt';
+                        a.target = '_blank';
+                        document.body.appendChild(a);
+                        a.click();
+                        document.body.removeChild(a);
+                      } else if (onToast) {
+                        onToast(`No downloadable file URL stored for ${claim.receipt.fileName}.`, 'info');
+                      }
+                    }}
                   >
                     <Download size={13} />
                   </button>
@@ -259,7 +283,7 @@ export default function ReimbursementDetailsDrawer({
           </div>
 
           <div style={{ display: 'flex', gap: '8px' }}>
-            {(claim.approvalStatus.includes('Pending') || claim.approvalStatus === 'Submitted') && (
+            {(claim.approvalStatus.includes('Pending') || claim.approvalStatus === 'Submitted') && allowActionOnClaim && (
               <>
                 <button
                   type="button"
